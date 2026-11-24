@@ -10,9 +10,9 @@ local buildings = {
     spread2 = {group="spread", spread=4},
 }
 local sites = {
-    wei = {name="Вэй-Цзинь", gdp=8000, provinces=2, targets=3},
+    wei = {name="Вэй-Цзинь", gdp=8000, provinces=1, targets=3},
     hai = {name="Хайчай", gdp=2200, provinces=0, targets=0},
-    red = {name="Красная крепость", gdp=2700, provinces=1, targets=2},
+    red = {name="Красная крепость", gdp=2700, provinces=2, targets=2},
     fort = {name="Форт Оберштир", gdp=1600, provinces=4, targets=5},
 }
 local function job(region, slot, level, current, kind, gold, supplies)

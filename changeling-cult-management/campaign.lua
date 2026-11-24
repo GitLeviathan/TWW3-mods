@@ -10,7 +10,7 @@ local tab_names = {gold="Доход", books="Гримуары", spread="Расп
 local criteria = {
     gold = "Сначала быстрее окупится · только постройки с долей дохода поселения",
     books = "Сначала дешевле по золоту, затем по ресурсам культа",
-    spread = "Сначала без постройки, затем больше доступных провинций",
+    spread = "Сначала без постройки, затем по числу доступных регионов",
     remove = "Постройки распространения в культах без доступных соседних поселений",
 }
 local modes = {"off", "offer", "auto"}
@@ -66,28 +66,23 @@ local function balances()
     return faction:treasury(), resource:is_null_interface() and 0 or resource:value()
 end
 
-local function target_counts(region)
-    local provinces, province_count, settlement_count = {}, 0, 0
+local function target_count(region)
+    local count = 0
     local neighbors = region:adjacent_region_list()
     for i = 0, neighbors:num_items() - 1 do
         local neighbor = neighbors:item_at(i)
         local owner = neighbor:owning_faction()
         if not neighbor:is_abandoned() and not owner:is_null_interface() and owner:name() ~= catalog.faction
             and neighbor:foreign_slot_manager_for_faction(catalog.faction):is_null_interface() then
-            settlement_count = settlement_count + 1
-            local province = neighbor:province_name()
-            if not provinces[province] then
-                provinces[province] = true
-                province_count = province_count + 1
-            end
+            count = count + 1
         end
     end
-    return province_count, settlement_count
+    return count
 end
 
 local function site_of(region, manager)
     local key = region:name()
-    local provinces, targets = target_counts(region)
+    local targets = target_count(region)
     local has_spread = false
     local slots = manager:slots()
     for i = 0, slots:num_items() - 1 do
@@ -99,7 +94,7 @@ local function site_of(region, manager)
     end
     local province = region:province_name()
     return {name=settlement_name(key), province=localise("provinces_onscreen_" .. province, nil),
-        gdp=region:gdp(), provinces=provinces, targets=targets, has_spread=has_spread}
+        gdp=region:gdp(), targets=targets, has_spread=has_spread}
 end
 
 local function control(id)
@@ -187,7 +182,7 @@ local function effect(job)
     elseif job.group == "books" then
         return "+" .. tostring(job.gain) .. " гримуаров / ход"
     end
-    local targets = tostring(job.site.provinces) .. " пров. · " .. tostring(job.site.targets) .. " посел."
+    local targets = tostring(job.site.targets)
     return job.new_spread and (targets .. "\nНет строения распространения") or targets
 end
 
@@ -231,7 +226,8 @@ function render()
     local current = rows[tab]
     write("sort", scanning and "Обновляю список работ…" or (#current == 0 and "Подходящих поселений нет." or criteria[tab]))
     write("heading_place", "Поселение и постройка")
-    write("heading_effect", tab == "gold" and "Прибавка и окупаемость" or tab == "books" and "Прибавка" or "Доступные цели")
+    write("heading_effect", tab == "gold" and "Прибавка и окупаемость" or tab == "books" and "Прибавка"
+        or tab == "spread" and "Доступные регионы" or "Доступные цели")
     write("heading_cost", "Цена и срок")
     local last_page = math.max(1, math.ceil(#current / per_page))
     page = math.min(page, last_page)
@@ -394,8 +390,7 @@ local function queue_valid(job)
     if job.kind == "remove" then
         local region = cm:get_region(job.region)
         if region:is_null_interface() then return false end
-        local _, nearby = target_counts(region)
-        return nearby == 0
+        return target_count(region) == 0
     end
     return true
 end
@@ -656,5 +651,5 @@ cm:add_first_tick_callback(function()
             if not busy then refresh() end
         end, 150)
     end, true)
-    log("ready|test.5")
+    log("ready|test.6")
 end)

@@ -3,7 +3,6 @@ local management = {}
 local function before(a, b)
     if a.group == "spread" then
         if a.new_spread ~= b.new_spread then return a.new_spread end
-        if a.site.provinces ~= b.site.provinces then return a.site.provinces > b.site.provinces end
         if a.site.targets ~= b.site.targets then return a.site.targets > b.site.targets end
         if a.gain ~= b.gain then return a.gain > b.gain end
     end
