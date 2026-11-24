@@ -13,13 +13,9 @@ local criteria = {
 }
 local modes = {"off", "offer", "auto"}
 local mode_name = {off="Вручную", offer="Предложить пресет", auto="Автоматически при основании"}
-local preset = {mode="off", levels={"", "", ""}}
-local draft = {mode="off", levels={"", "", ""}}
-local options = {""}
-for key, building in pairs(catalog.builds) do
-    if building.tier == 1 and (building.group ~= "gold" or building.share) then options[#options + 1] = key end
-end
-table.sort(options)
+local preset = {mode="off", levels={}}
+for i = 1, catalog.preset_slots do preset.levels[i] = "" end
+local draft
 
 local opener, panel
 local controls, pending, selections, selected_slots, recent = {}, {}, {}, {}, {}
@@ -28,7 +24,7 @@ local queue_page, offer_index = 1, 1
 local reviewing, scanning, busy = nil, false, false
 local scan_id = 0
 local feedback = ""
-local show_preset = false
+local show_preset, picker_slot = false, nil
 local page_jobs = {}
 local render, refresh, drain_presets
 
@@ -47,8 +43,8 @@ end
 
 local function building_name(key)
     if key == "" then return "Пропустить" end
-    local level = catalog.builds[key]
-    local generic = tab_names[level.group] .. (level.branch == "symbiotic" and " · симбиоз" or " · паразитизм")
+    local level = catalog.builds[key] or catalog.preset_builds[key]
+    local generic = level.label or tab_names[level.group] .. (level.branch == "symbiotic" and " · симбиоз" or " · паразитизм")
     local name = localise("building_culture_variants_name_" .. key .. catalog.faction,
         localise("building_levels_onscreen_name_" .. key, generic))
     return name .. " " .. ({"I", "II", "III"})[level.tier]
@@ -136,8 +132,31 @@ local function update_opener()
     if opener then
         local count = 0
         for _ in pairs(pending) do count = count + 1 end
-        opener:SetStateText(count > 0 and ("Культы · " .. count) or "Управление культами")
+        opener:SetStateText("Культы")
+        opener:SetTooltipText(count > 0 and ("Новые культы для пресета: " .. count) or "Управление культами", true)
     end
+end
+
+local function place_opener()
+    local root = core:get_ui_root()
+    local provinces = find_uicomponent(root, "tab_regions")
+    local dropdown = find_uicomponent(root, "dropdown_regions")
+    local header = dropdown and dropdown:Visible() and find_uicomponent(dropdown, "panel", "panel_clip", "header")
+    local width, height = opener:Dimensions()
+    local screen_width = root:Dimensions()
+    if screen_width <= 0 then return end
+    local x, y = screen_width - width - 12, 62
+    if header and header:Visible() then
+        local header_x, header_y = header:Position()
+        local header_width, header_height = header:Dimensions()
+        x, y = math.min(x, header_x + header_width - width - 8), header_y + (header_height - height) / 2
+    elseif provinces and provinces:Visible() then
+        local tab_x, tab_y = provinces:Position()
+        local tab_width, tab_height = provinces:Dimensions()
+        x, y = math.min(x, tab_x + tab_width + 6), tab_y + tab_height + 4
+    end
+    opener:MoveTo(x, math.floor(y))
+    opener:SetVisible(not provinces or provinces:Visible())
 end
 
 local function reset_selection()
@@ -172,7 +191,8 @@ local function effect(job)
     elseif job.group == "books" then
         return "+" .. tostring(job.gain) .. " гримуаров / ход"
     end
-    return tostring(job.site.provinces) .. " пров. · " .. tostring(job.site.targets) .. " посел."
+    local targets = tostring(job.site.provinces) .. " пров. · " .. tostring(job.site.targets) .. " посел."
+    return job.new_spread and (targets .. "\nНет строения распространения") or targets
 end
 
 local function short_place(job)
@@ -212,17 +232,17 @@ function render()
     for _, id in ipairs({"sort", "header", "heading_place", "heading_effect", "heading_cost", "previous", "next", "all", "page"}) do
         visible(id, active)
     end
-    write("sort", scanning and "Читаю доступные работы в культах…" or criteria[tab])
+    local current = rows[tab]
+    write("sort", scanning and "Обновляю список работ…" or (#current == 0 and "Подходящих поселений нет." or criteria[tab]))
     write("heading_place", "Поселение и постройка")
     write("heading_effect", tab == "gold" and "Прибавка и окупаемость" or tab == "books" and "Прибавка" or "Доступные цели")
     write("heading_cost", "Цена и срок")
-    local current = rows[tab]
     local last_page = math.max(1, math.ceil(#current / per_page))
     page = math.min(page, last_page)
     page_jobs = {}
     local all_selected = true
     for i = 1, per_page do
-        local job = active and not scanning and current[(page - 1) * per_page + i]
+        local job = active and current[(page - 1) * per_page + i]
         local selected = job and is_selected(job)
         for _, id in ipairs({"row_bg", "place", "building", "effect", "price", "pick"}) do visible(id .. i, not not job) end
         visible("row_mark" .. i, not not selected)
@@ -235,13 +255,13 @@ function render()
             write("effect" .. i, effect(job))
             local cost = job.kind == "remove" and "Снос" or string.format("%d зол. · %d рес.\n%d х.", job.gold, job.supplies, job.turns)
             write("price" .. i, cost)
-            button("pick" .. i, selected and "Убрать" or "Выбрать", not busy, selected)
+            button("pick" .. i, selected and "Убрать" or "Выбрать", not busy and not scanning, selected)
         end
     end
     write("page", page .. " / " .. last_page)
     button("previous", "Назад", page > 1 and not busy)
     button("next", "Далее", page < last_page and not busy)
-    button("all", all_selected and #page_jobs > 0 and "Снять на странице" or "Выбрать страницу", #page_jobs > 0 and not busy)
+    button("all", all_selected and #page_jobs > 0 and "Снять на странице" or "Выбрать страницу", #page_jobs > 0 and not busy and not scanning)
     write("disclosure", active and (tab == "gold" and "Окупаемость приблизительная. Она рассчитана по приросту дохода от одной работы." or "Цены, срок и наличие ресурсов проверяются при отправке работ.") or "Очередь создаётся для нового культа только при наличии всех выбранных построек и ресурсов.")
 
     visible("preset_heading", show_preset)
@@ -257,11 +277,32 @@ function render()
         or "Нет новых культов для применения пресета.")
     button("preset_next", "Следующий культ", offer_count > 1 and not busy)
     button("preset_apply", "Подготовить работы для нового культа", offer ~= nil and not busy)
-    for i = 1, 3 do
+    for i = 1, catalog.preset_slots do
         visible("preset_label" .. i, show_preset)
         visible("preset_slot" .. i, show_preset)
-        write("preset_label" .. i, ({"Первая постройка", "Вторая постройка", "Третья постройка"})[i])
-        button("preset_slot" .. i, building_name(draft.levels[i]), not busy)
+        local level = catalog.preset_builds[draft.levels[i]]
+        local icon = control("slot_icon" .. i)
+        visible("slot_icon" .. i, show_preset and level ~= nil)
+        if icon and show_preset and level then icon:SetImagePath(level.icon, 0, true) end
+        write("preset_label" .. i, level and building_name(draft.levels[i]) or "Пусто")
+        button("preset_slot" .. i, level and "" or "+", not busy, picker_slot == i)
+        local slot = control("preset_slot" .. i)
+        if slot then slot:SetTooltipText(level and building_name(draft.levels[i]) or "Выбрать постройку", true) end
+    end
+    local choosing = show_preset and picker_slot ~= nil
+    for _, id in ipairs({"picker_bg", "picker_hint", "picker_clear", "picker_cancel"}) do visible(id, choosing) end
+    write("picker_hint", choosing and ("Выбери постройку для ячейки " .. picker_slot) or "")
+    button("picker_clear", "Оставить пустой", not busy)
+    button("picker_cancel", "Отмена", not busy)
+    for i, key in ipairs(catalog.preset_options) do
+        visible("preset_option" .. i, choosing)
+        visible("option_icon" .. i, choosing)
+        if choosing then
+            local option, icon = control("preset_option" .. i), control("option_icon" .. i)
+            button("preset_option" .. i, "", not busy, draft.levels[picker_slot] == key)
+            if option then option:SetTooltipText(building_name(key), true) end
+            if icon then icon:SetImagePath(catalog.preset_builds[key].icon, 0, true) end
+        end
     end
     write("mode_label", "При основании")
     button("mode", mode_name[draft.mode], not busy)
@@ -299,7 +340,6 @@ function refresh()
     scan_id = scan_id + 1
     local token = scan_id
     scanning = true
-    rows = empty
     render()
     local managers = player():foreign_slot_managers()
     local count, index = managers:num_items(), 0
@@ -371,7 +411,16 @@ local function execute(queue, origin)
         busy = false
         if completed > 0 then
             recent = {}
-            for i = 1, completed do recent[i] = queue[i] end
+            local accepted = {}
+            for i = 1, completed do
+                recent[i] = queue[i]
+                accepted[queue[i].slot] = true
+            end
+            for _, jobs in pairs(rows) do
+                for i = #jobs, 1, -1 do
+                    if accepted[jobs[i].slot] then table.remove(jobs, i) end
+                end
+            end
         end
         reset_selection()
         feedback = completed .. " из " .. #queue .. " работ приняты игрой." .. (reason and ("\n" .. reason) or "")
@@ -422,9 +471,9 @@ local function prepare_preset(region)
     local offered = type(pending[region]) == "table" and pending[region] or preset.levels
     for _, value in ipairs(offered) do if value ~= "" then levels[#levels + 1] = value end end
     if #levels == 0 then return nil, "В пресете нет построек." end
-    local ok, jobs = pcall(native.scan, player(), catalog.builds, region)
+    local ok, jobs = pcall(native.scan, player(), catalog.preset_builds, region)
     if not ok then log(jobs); return nil, "Не удалось прочитать новый культ." end
-    local plan = management.preset(jobs, catalog.builds, region, levels)
+    local plan = management.preset(jobs, catalog.preset_builds, region, levels)
     if not plan then return nil, "Не все постройки пресета доступны в этом культе." end
     local gold, supplies = management.total(plan)
     local shortage = allowance(gold, supplies)
@@ -445,7 +494,7 @@ local function save_preset()
     local groups = {}
     for _, key in ipairs(draft.levels) do
         if key ~= "" then
-            local group = catalog.builds[key].group
+            local group = catalog.preset_builds[key].group
             if groups[group] then feedback = "Выбери только одну постройку из каждой категории."; return end
             groups[group] = true
         end
@@ -485,18 +534,22 @@ end
 
 local function click(id)
     if id == "cmgr_open" then
-        if panel and panel:Visible() then panel:SetVisible(false) else open_management() end
+        if panel and panel:Visible() then picker_slot = nil; panel:SetVisible(false) else open_management() end
         return
     end
     if not panel or not panel:Visible() then return end
     local action = id:sub(6)
-    if action == "close" then panel:SetVisible(false); return end
+    if action == "close" then picker_slot = nil; panel:SetVisible(false); return end
     if busy then return end
     feedback = ""
     if tab_names[action] then
-        tab, page, show_preset = action, 1, false
+        tab, page, show_preset, picker_slot = action, 1, false, nil
     elseif action == "preset" then
-        show_preset = not show_preset
+        show_preset, picker_slot = not show_preset, nil
+    elseif show_preset and picker_slot and action == "picker_clear" then
+        draft.levels[picker_slot], picker_slot = "", nil
+    elseif action == "picker_cancel" then
+        picker_slot = nil
     elseif action == "previous" then
         page = math.max(1, page - 1)
     elseif action == "next" then
@@ -538,10 +591,14 @@ local function click(id)
         local row = tonumber(action:match("^pick(%d)$"))
         local job = row and page_jobs[row]
         if job and not scanning then choose(job, not is_selected(job)) end
-        local slot = tonumber(action:match("^preset_slot(%d)$"))
-        if slot then
-            for i, key in ipairs(options) do
-                if key == draft.levels[slot] then draft.levels[slot] = options[i % #options + 1]; break end
+        if show_preset then
+            local slot = tonumber(action:match("^preset_slot(%d+)$"))
+            local option = tonumber(action:match("^preset_option(%d+)$"))
+            local level = catalog.preset_options[option]
+            if slot and draft.levels[slot] ~= nil then
+                picker_slot = picker_slot ~= slot and slot or nil
+            elseif picker_slot and level then
+                draft.levels[picker_slot], picker_slot = level, nil
             end
         end
     end
@@ -553,9 +610,9 @@ cm:add_first_tick_callback(function()
     local saved = cm:get_saved_value(saved_key)
     if type(saved) == "table" and mode_name[saved.mode] and type(saved.levels) == "table" then
         preset.mode = saved.mode
-        for i = 1, 3 do
+        for i = 1, catalog.preset_slots do
             local key = saved.levels[i]
-            if type(key) == "string" and catalog.builds[key] and catalog.builds[key].tier == 1 then preset.levels[i] = key end
+            if type(key) == "string" and catalog.preset_builds[key] then preset.levels[i] = key end
         end
     end
     draft = {mode=preset.mode, levels={unpack(preset.levels)}}
@@ -563,11 +620,11 @@ cm:add_first_tick_callback(function()
     if type(stored_inbox) == "table" then pending = stored_inbox end
     opener = core:get_or_create_component("cmgr_open", layout_root .. "open.twui.xml")
     if not opener then log("could not create launcher button"); return end
-    opener:SetDockOffset(28, 75)
     opener:PropagatePriority(80)
-    opener:SetVisible(true)
     opener:SetInteractive(true)
     update_opener()
+    place_opener()
+    cm:repeat_real_callback(place_opener, 400, "changeling_cult_management_launcher")
     core:add_listener("changeling_cult_management_click", "ComponentLClickUp", function(ctx)
         return ctx.string:sub(1, 5) == "cmgr_"
     end, function(ctx)
@@ -577,7 +634,7 @@ cm:add_first_tick_callback(function()
     core:add_listener("changeling_cult_management_found", "ForeignSlotManagerCreatedEvent", function(ctx)
         return ctx:requesting_faction():name() == catalog.faction and not ctx:is_allied()
     end, function(ctx)
-        if preset.levels[1] == "" and preset.levels[2] == "" and preset.levels[3] == "" then return end
+        if table.concat(preset.levels) == "" then return end
         pending[ctx:region():name()] = true
         save_inbox()
         if preset.mode == "auto" then cm:real_callback(drain_presets, 250) end
@@ -598,5 +655,5 @@ cm:add_first_tick_callback(function()
             if not busy then refresh() end
         end, 150)
     end, true)
-    log("ready|test.3")
+    log("ready|test.4")
 end)

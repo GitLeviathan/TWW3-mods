@@ -2,6 +2,7 @@ local catalog = dofile("catalog.lua")
 local management = dofile("management.lua")
 local key = catalog.faction
 local income = "wh3_dlc24_tze_the_changeling_income_symbiotic_1"
+local spread = "wh3_dlc24_tze_the_changeling_expansion_parasitic_1"
 local entries, callbacks, listeners, save, issued, enqueued = {}, {}, {}, {}, {}, {}
 local gold, supplies = 4200, 50
 
@@ -18,7 +19,15 @@ local function region(name, gdp)
     }
 end
 
-local locations = {wei=region("wei", 2400), hai=region("hai", 1000), new=region("new", 1000)}
+local locations = {wei=region("wei", 2400), hai=region("hai", 1000), new=region("new", 1000),
+    expand=region("expand", 1000)}
+locations.expand.adjacent_region_list = function()
+    return list({{
+        is_abandoned=function() return false end, province_name=function() return "target" end,
+        owning_faction=function() return {name=function() return "other" end, is_null_interface=function() return false end} end,
+        foreign_slot_manager_for_faction=function() return {is_null_interface=function() return true end} end,
+    }})
+end
 local faction = {
     treasury=function() return gold end,
     foreign_slot_managers=function() return list(entries) end,
@@ -26,11 +35,13 @@ local faction = {
         is_null_interface=function() return false end, value=function() return supplies end,
     } end} end,
 }
-local function add_site(name, slot)
+local function add_site(name, slot, level, kind)
     entries[#entries+1] = {
         region=function() return locations[name] end,
         slots=function() return list({{has_building=function() return false end}}) end,
-        job={region=name, slot=slot, kind="build", level=income, gold=1000, supplies=10, turns=2},
+        job={region=name, slot=slot, kind=kind or "build", level=level or income,
+            current=kind == "remove" and level or nil, gold=kind == "remove" and 0 or 1000,
+            supplies=kind == "remove" and 0 or 10, turns=2},
     }
 end
 add_site("wei", 5)
@@ -43,17 +54,31 @@ local function button()
         SetVisible=function(self,value) self.visible=value end,
         Visible=function(self) return self.visible end,
         SetInteractive=function(self,value) self.enabled=value end,
+        SetImagePath=function(self,value) self.image=value end,
+        SetTooltipText=function(self,value) self.tooltip=value end,
     }
 end
 local buttons = setmetatable({}, {__index=function(self,id) local v=button(); rawset(self,id,v); return v end})
 local open, panel = button(), button()
-local root = {}
-function open:SetDockOffset(x, y) self.dock_x, self.dock_y = x, y end
+local root = {Dimensions=function() return 1920,1080 end}
+local provinces = {Visible=function() return true end, Position=function() return 1770,0 end,
+    Dimensions=function() return 40,52 end}
+local provinces_open = true
+local header = {Visible=function() return provinces_open end, Position=function() return 1550,256 end,
+    Dimensions=function() return 345,34 end}
+function open:MoveTo(x, y) self.x, self.y = x, y end
+function open:Dimensions() return 80,28 end
 function open:PropagatePriority(value) self.priority = value end
 local env = setmetatable({catalog=catalog, management=management}, {__index=_G})
 env.out = function() end
 env.common = {get_localised_string=function(name) return name end}
-env.find_uicomponent = function(_,id) return buttons[id] end
+env.find_uicomponent = function(parent,id)
+    if parent == root then
+        if id == "tab_regions" then return provinces end
+        if id == "dropdown_regions" then return header end
+    elseif parent == header and id == "panel" then return header end
+    return buttons[id]
+end
 env.native = {
     scan_manager=function(manager,_,jobs)
         if not enqueued[manager.job.slot] then jobs[#jobs+1] = manager.job end
@@ -89,6 +114,7 @@ env.cm = {
     get_faction=function() return faction end,
     get_region=function(_,name) return locations[name] end,
     real_callback=function(_,fn) callbacks[#callbacks+1]=fn end,
+    repeat_real_callback=function(_,fn) env.place_opener=fn end,
     set_saved_value=function(_,name,value) save[name]=value end,
     get_saved_value=function(_,name) return save[name] end,
 }
@@ -103,7 +129,10 @@ local function step() assert(table.remove(callbacks,1))() end
 local function flush() while #callbacks>0 do step() end end
 
 assert(open.parent == root, "Cult launcher must be anchored to the screen root")
-assert(open.dock_x == 28 and open.dock_y == 75, "Cult launcher must be offset below the toolbar")
+assert(open.x and open.x > 1722 and open.y >= 256, "Cult launcher must be at the right of the provinces heading")
+provinces_open = false
+env.place_opener()
+assert(open.x >= 1810 and open.y >= 52 and open.y < 75, "Closed sidebar keeps the launcher below the provinces tab")
 assert(open:Visible() and open.enabled and open.priority > 20, "Cult launcher must be visible and clickable above the HUD")
 assert(open.path:sub(-9) == ".twui.xml", "Cult launcher must load the full layout path")
 click("open")
@@ -130,7 +159,7 @@ event("ForeignSlotManagerCreatedEvent", {
     requesting_faction=function() return {name=function() return key end} end,
     is_allied=function() return false end, region=function() return locations.new end,
 })
-assert(open.text:find("1",1,true) and #issued==2)
+assert(open.text=="Культы" and open.tooltip:find("1",1,true) and #issued==2)
 click("preset")
 click("preset_apply")
 assert(#issued==2 and buttons.cmgr_review.text=="Поставить в очередь")
@@ -142,5 +171,35 @@ click("review")
 assert(#issued==3 and issued[3].region=="new")
 enqueued[12]=true
 flush()
-assert(open.text=="Управление культами")
+assert(open.text=="Культы")
+
+add_site("wei",15,spread,"remove")
+add_site("hai",16,spread,"remove")
+add_site("expand",17,spread,"build")
+click("open")
+click("open")
+flush()
+click("spread")
+assert(buttons.cmgr_effect1.text:find("Нет строения распространения",1,true))
+click("remove")
+assert(buttons.cmgr_place1.text=="hai" and buttons.cmgr_place2.text=="wei")
+click("pick1")
+click("review")
+click("review")
+enqueued[16]=true
+step()
+assert(buttons.cmgr_place1.visible and buttons.cmgr_place1.text=="wei", "Keep other settlements visible while refreshing after dismantling")
+assert(not buttons.cmgr_pick1.enabled, "Wait for fresh data before choosing another job")
+flush()
+assert(buttons.cmgr_pick1.enabled)
+
+click("preset")
+assert(buttons.cmgr_preset_slot4.visible, "A new cult has four preset slots")
+click("preset_slot4")
+assert(buttons.cmgr_preset_option1.visible and buttons.cmgr_option_icon1.image:find("ui/buildings/icons/",1,true))
+local before = save.changeling_cult_management_preset.levels[4]
+click("preset_option1")
+click("preset_save")
+assert(save.changeling_cult_management_preset.levels[4] ~= before, "The icon chooser writes to the selected fourth slot")
+assert(not buttons.cmgr_preset_option1.visible)
 print("Cult management campaign: opening, ranked rows, native queue sequencing, offer, insufficient resources and completion passed")

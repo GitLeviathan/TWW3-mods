@@ -49,6 +49,14 @@ local preset = logic.preset(jobs, buildings, "wei", {"books1", "spread1"})
 assert(#preset==2 and preset[1].slot~=preset[2].slot)
 assert(not logic.preset(jobs, buildings, "wei", {"books1","books1"}))
 assert(not logic.preset(jobs, buildings, "hai", {"books1"}))
+local catalog = dofile("catalog.lua")
+local full_preset_levels = {catalog.preset_options[1], catalog.preset_options[2], catalog.preset_options[3], catalog.preset_options[4]}
+local full_preset_jobs = {}
+for i, level in ipairs(full_preset_levels) do
+    full_preset_jobs[i] = job("wei", i, level, nil, "build")
+end
+local full_preset = logic.preset(full_preset_jobs, catalog.preset_builds, "wei", full_preset_levels)
+assert(#full_preset == catalog.preset_slots and full_preset[4].slot == 4)
 local gold,supplies = logic.total(preset)
 assert(gold==2000 and supplies==20)
 assert(not logic.same(jobs[1], job("wei",1,"income2","income1","upgrade",1999,20)))

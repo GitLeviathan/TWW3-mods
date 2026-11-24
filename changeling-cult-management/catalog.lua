@@ -1,10 +1,40 @@
 -- Undamaged building effects from the installed campaign DB. Spread is in percentage points.
+local prefix = "wh3_dlc24_tze_the_changeling_"
+-- First levels from the Changeling cult's permitted building chains, with their faction icons.
+local starters = {
+    {"growth_symbiotic_1", "books", "tze_the_changeling_growth_symbiotic", "Симбиоз · гримуары"},
+    {"income_symbiotic_1", "gold", "tze_the_changeling_income_symbiotic", "Симбиоз · доход"},
+    {"expansion_symbiotic_1", "spread", "tze_the_changeling_expansion_symbiotic", "Симбиоз · распространение"},
+    {"diplomacy_symbiotic_1", "diplomacy", "tze_the_changeling_diplomacy_symbiotic", "Симбиоз · дипломатия"},
+    {"raise_army_symbiotic_1", "consume", "tze_the_changeling_raise_army_symbiotic", "Симбиоз · призыв армии"},
+    {"horror_barracks_1", "horrors", "tzeentch_slither_of_potential", "Казармы ужасов"},
+    {"flamer_0", "flamers", "tzeentch_the_spark", "Огнемётчики"},
+    {"caster_1", "casters", "tzeentch_cult_of_deceits", "Культ обмана"},
+    {"growth_parasitic_1", "books", "tze_the_changeling_growth_parasitic", "Паразитизм · гримуары"},
+    {"income_parasitic_1", "gold", "tze_the_changeling_income_parasitic", "Паразитизм · доход"},
+    {"expansion_parasitic_1", "spread", "tze_the_changeling_expansion_parasitic", "Паразитизм · распространение"},
+    {"diplomacy_parasitic_1", "diplomacy", "tze_the_changeling_diplomacy_parasitic", "Паразитизм · дипломатия"},
+    {"raise_army_parasitic_1", "consume", "tze_the_changeling_raise_army_parasitic", "Паразитизм · призыв армии"},
+    {"plunder_1", "consume", "tze_the_changeling_plunder_parasitic", "Разграбление"},
+    {"monster_barracks_1", "monsters", "tzeentch_many_eyed_tribute", "Казармы чудовищ"},
+    {"mounted_1", "mounted", "tzeentch_transmogrification_locus", "Конница"},
+}
+local preset_options, preset_builds = {}, {}
+for _, starter in ipairs(starters) do
+    local key = prefix .. starter[1]
+    preset_options[#preset_options + 1] = key
+    preset_builds[key] = {group=starter[2], tier=1, icon="ui/buildings/icons/" .. starter[3] .. ".png", label=starter[4]}
+end
+
 return {
     faction = "wh3_dlc24_tze_the_deceivers",
     slot_set = "wh3_dlc24_slot_set_tze_changeling",
     slot_template = "wh3_dlc24_tze_cult_changeling",
     resource = "wh3_dlc24_tze_cult_supplies",
     grimoire = "wh3_main_tze_grimoires",
+    preset_slots = 4,
+    preset_options = preset_options,
+    preset_builds = preset_builds,
     category_names = {
         gold = "Доход",
         books = "Гримуары",

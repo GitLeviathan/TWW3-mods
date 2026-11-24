@@ -44,7 +44,8 @@ function guid(key) {
 const links = [];
 const components = [];
 function component(id, x, y, width, height, options = {}) {
-  const { color = '#F8E9CFFF', size = 14, text = true, action = false, art = [], position = '', layer = 5 } = options;
+  const { color = '#F8E9CFFF', size = 14, text = true, action = false, art = [], position = '', layer = 5,
+    align = action ? 'Center' : 'Left', textOffset = action ? '8.00,8.00' : '0.00,0.00' } = options;
   const idGuid = guid(id);
   const defaultState = guid(id + 'active');
   const states = action ? ['active', 'selected', 'inactive'] : ['active'];
@@ -61,8 +62,8 @@ function component(id, x, y, width, height, options = {}) {
     }).join('');
     const selected = action && state === 'selected' ? '#AFF0FFFF' : color;
     const ink = state === 'inactive' ? '#8FA8B1FF' : selected;
-    const content = text ? `<component_text textvalign="Center" texthalign="${action ? 'Center' : 'Left'}"
-      texthbehaviour="Never split" textxoffset="${action ? '8.00,8.00' : '0.00,0.00'}" textyoffset="0.00,0.00"
+    const content = text ? `<component_text textvalign="Center" texthalign="${align}"
+      texthbehaviour="Never split" textxoffset="${textOffset}" textyoffset="0.00,0.00"
       font_m_font_name="${size >= 16 ? 'brand_header' : 'body'}" font_m_size="${size}"
       font_m_colour="${ink}" font_m_leading="2" fontcat_name="${size >= 16 ? 'header_16' : 'body_12'}"/>` : '';
     return `<${state} this="${stateGuid}" uniqueguid="${stateGuid}" name="${state}" width="${width}"
@@ -76,9 +77,9 @@ function component(id, x, y, width, height, options = {}) {
   links.push(`<${id} this="${idGuid}"/>`);
 }
 
-function button(id, x, y, width, height, position = '') {
+function button(id, x, y, width, height, textOffset) {
   component(id, x, y, width, height, {
-    action: true, position,
+    action: true, textOffset,
     art: [[skin + 'button_square_medium_text_active.png', '0.00,25.00,0.00,25.00']],
   });
 }
@@ -98,62 +99,75 @@ function layout(owner) {
 const panel = 'changeling_cult_management';
 const child = name => 'cmgr_' + name;
 const label = (name, x, y, w, h, options) => component(child(name), x, y, w, h, options);
-const control = (name, x, y, w, h) => button(child(name), x, y, w, h);
+const control = (name, x, y, w, h, textOffset) => button(child(name), x, y, w, h, textOffset);
 const border = [skin + 'tooltip_frame.png', '16.00,20.00,16.00,20.00'];
-label('top_line', 18, 60, 1084, 2, {text:false, art:[[palette.line]], layer:1});
-label('header', 18, 125, 724, 28, {text:false, art:[[palette.header]], layer:1});
-label('queue_bg', 756, 103, 345, 403, {text:false, art:[[palette.queue]], layer:1});
+label('top_line', 18, 60, 1260, 2, {text:false, art:[[palette.line]], layer:1});
+label('header', 18, 131, 842, 30, {text:false, art:[[palette.header]], layer:1});
+label('queue_bg', 874, 108, 404, 492, {text:false, art:[[palette.queue]], layer:1});
 label('emblem', 20, 12, 43, 43, {text:false, art:[['ui/flags/wh3_dlc24_tze_the_deceivers/mon_64.png']]});
 label('title', 75, 12, 530, 29, {size:20});
-label('faction', 75, 38, 300, 20, {size:12, color:'#A6E4F4FF'});
-label('balance', 619, 15, 426, 32, {color:'#E9CB7EFF'});
-control('close', 1054, 14, 48, 34);
+label('faction', 75, 38, 300, 20, {size:14, color:'#A6E4F4FF'});
+label('balance', 741, 15, 462, 32, {color:'#E9CB7EFF'});
+control('close', 1230, 14, 48, 34);
 control('gold', 18, 67, 134, 31);
 control('books', 159, 67, 146, 31);
 control('spread', 312, 67, 182, 31);
 control('remove', 501, 67, 112, 31);
-control('preset', 910, 67, 192, 31);
-label('sort', 19, 102, 720, 23, {size:12, color:'#B8DDE5FF'});
-label('heading_place', 28, 126, 270, 26);
-label('heading_effect', 343, 126, 192, 26);
-label('heading_cost', 547, 126, 184, 26);
+control('preset', 1080, 67, 198, 31);
+label('sort', 19, 104, 842, 24, {size:14, color:'#B8DDE5FF'});
+label('heading_place', 28, 132, 355, 28);
+label('heading_effect', 394, 132, 233, 28);
+label('heading_cost', 632, 132, 212, 28);
 for (let index = 1; index <= 6; index++) {
-  const y = 154 + (index-1) * 55;
-  label('row_bg'+index, 18, y, 724, 54, {text:false, art:[[index%2 ? palette.row : palette.alt]], layer:1});
-  label('row_mark'+index, 18, y, 4, 54, {text:false, art:[[palette.line]], layer:2});
-  label('place'+index, 28, y+2, 300, 23, {size:16});
-  label('building'+index, 28, y+24, 308, 26, {size:12, color:'#B8CBD2FF'});
-  label('effect'+index, 343, y, 195, 52, {color:'#A6E4F4FF'});
-  label('price'+index, 547, y, 97, 52, {size:12});
-  control('pick'+index, 649, y+9, 88, 34);
+  const y = 162 + (index-1) * 66;
+  label('row_bg'+index, 18, y, 842, 65, {text:false, art:[[index%2 ? palette.row : palette.alt]], layer:1});
+  label('row_mark'+index, 18, y, 4, 65, {text:false, art:[[palette.line]], layer:2});
+  label('place'+index, 28, y+1, 355, 24, {size:17});
+  label('building'+index, 28, y+25, 355, 38, {size:15, color:'#B8CBD2FF'});
+  label('effect'+index, 394, y+2, 233, 61, {size:14, color:'#A6E4F4FF'});
+  label('price'+index, 632, y+2, 118, 61, {size:14});
+  control('pick'+index, 754, y+15, 100, 34);
 }
-control('previous', 19, 489, 94, 34);
-control('next', 240, 489, 94, 34);
-control('all', 363, 489, 173, 34);
-label('page', 127, 489, 105, 34, {color:'#B8CBD2FF'});
-label('queue_title', 767, 109, 320, 30, {size:16});
-label('queue_items', 767, 141, 319, 187, {size:12});
-control('queue_previous', 763, 329, 61, 29);
-label('queue_page', 835, 329, 190, 29, {size:12, color:'#B8CBD2FF'});
-control('queue_next', 1030, 329, 65, 29);
-label('total', 767, 362, 319, 30, {color:'#E9CB7EFF'});
-control('clear', 763, 398, 87, 34);
-control('review', 855, 398, 240, 34);
-label('feedback', 766, 435, 327, 72, {size:12, color:'#A6E4F4FF'});
-label('preset_heading', 21, 107, 720, 33, {size:16});
-for (let index = 1; index <= 3; index++) {
-  const y = 160 + (index-1) * 56;
-  label('preset_label'+index, 24, y, 158, 38);
-  control('preset_slot'+index, 185, y, 524, 38);
+control('previous', 19, 566, 104, 36);
+control('next', 240, 566, 104, 36);
+control('all', 365, 566, 198, 36);
+label('page', 132, 566, 105, 36, {color:'#B8CBD2FF'});
+label('queue_title', 886, 114, 378, 34, {size:18});
+label('queue_items', 886, 155, 378, 238, {size:14});
+control('queue_previous', 883, 397, 66, 33, '0.00,0.00');
+label('queue_page', 960, 397, 230, 33, {size:14, color:'#B8CBD2FF'});
+control('queue_next', 1202, 397, 66, 33, '0.00,0.00');
+label('total', 886, 437, 378, 33, {color:'#E9CB7EFF'});
+control('clear', 883, 477, 106, 36);
+control('review', 996, 477, 272, 36);
+label('feedback', 886, 517, 378, 75, {size:14, color:'#A6E4F4FF'});
+label('preset_heading', 21, 107, 824, 33, {size:18});
+const iconPlaceholder = 'ui/buildings/icons/tze_the_changeling_growth_symbiotic.png';
+for (let index = 1; index <= 4; index++) {
+  const x = 24 + (index-1) * 208;
+  control('preset_slot'+index, x+45, 153, 108, 70, '0.00,0.00');
+  label('slot_icon'+index, x+70, 159, 58, 58, {text:false, art:[[iconPlaceholder]], layer:6});
+  label('preset_label'+index, x, 225, 198, 38, {size:14, align:'Center'});
 }
-label('mode_label', 24, 340, 158, 38);
-control('mode', 185, 340, 323, 38);
-control('preset_save', 520, 340, 189, 38);
-label('preset_offer', 24, 392, 501, 29, {color:'#A6E4F4FF'});
-control('preset_next', 525, 392, 184, 31);
-control('preset_apply', 185, 429, 524, 38);
-label('disclosure', 19, 537, 1080, 25, {size:12, color:'#B8CBD2FF'});
-component(panel, 0, 0, 1120, 573, {text:false, layer:250,
+label('picker_bg', 18, 271, 842, 243, {text:false, art:[[palette.queue], border], layer:1});
+label('picker_hint', 31, 278, 785, 29, {size:15});
+for (let index = 1; index <= 16; index++) {
+  const x = 33 + (index-1) % 8 * 103;
+  const y = 311 + Math.floor((index-1) / 8) * 77;
+  component(child('preset_option'+index), x, y, 71, 70, {action:true, text:false,
+    art:[[palette.alt, '', 'active'], [palette.header, '', 'selected'], border]});
+  label('option_icon'+index, x+7, y+7, 57, 56, {text:false, art:[[iconPlaceholder]], layer:6});
+}
+control('picker_clear', 31, 468, 184, 33);
+control('picker_cancel', 713, 468, 126, 33);
+label('mode_label', 24, 526, 167, 38);
+control('mode', 198, 526, 388, 38);
+control('preset_save', 596, 526, 255, 38);
+label('preset_offer', 24, 572, 391, 36, {color:'#A6E4F4FF'});
+control('preset_next', 420, 572, 145, 36);
+control('preset_apply', 571, 572, 280, 36);
+label('disclosure', 19, 620, 1260, 26, {size:14, color:'#B8CBD2FF'});
+component(panel, 0, 0, 1296, 660, {text:false, layer:250,
   position:'docking="Center" component_anchor_point="0.50,0.50" clipchildren="true"',
   art:[[palette.window], border]});
 assets.set(entryPath(prefix + '/panel.twui.xml'), Buffer.from(layout(panel)));
@@ -161,7 +175,7 @@ assets.set(entryPath(prefix + '/panel.twui.xml'), Buffer.from(layout(panel)));
 links.length = 0;
 components.length = 0;
 const open = 'cmgr_open';
-button(open, 0, 0, 174, 33, 'docking="Top Left" component_anchor_point="0.00,0.00"');
+button(open, 0, 0, 80, 28, '0.00,0.00');
 assets.set(entryPath(prefix + '/open.twui.xml'), Buffer.from(layout(open)));
 
 const parts = await Promise.all(['catalog', 'management', 'native'].map(async name =>
