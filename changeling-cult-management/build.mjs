@@ -161,7 +161,7 @@ assets.set(entryPath(prefix + '/panel.twui.xml'), Buffer.from(layout(panel)));
 links.length = 0;
 components.length = 0;
 const open = 'cmgr_open';
-button(open, 28, 75, 174, 33, 'docking="Top Left"');
+button(open, 0, 0, 174, 33, 'docking="Top Left" component_anchor_point="0.00,0.00"');
 assets.set(entryPath(prefix + '/open.twui.xml'), Buffer.from(layout(open)));
 
 const parts = await Promise.all(['catalog', 'management', 'native'].map(async name =>

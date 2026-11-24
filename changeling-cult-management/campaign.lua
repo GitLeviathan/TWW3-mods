@@ -459,7 +459,7 @@ end
 
 local function open_management()
     if not panel then
-        panel = core:get_or_create_component("changeling_cult_management", layout_root .. "panel")
+        panel = core:get_or_create_component("changeling_cult_management", layout_root .. "panel.twui.xml")
         if not panel then log("could not create panel"); return end
     end
     panel:SetVisible(true)
@@ -561,9 +561,12 @@ cm:add_first_tick_callback(function()
     draft = {mode=preset.mode, levels={unpack(preset.levels)}}
     local stored_inbox = cm:get_saved_value(inbox_key)
     if type(stored_inbox) == "table" then pending = stored_inbox end
-    local hud = find_uicomponent(core:get_ui_root(), "hud_campaign") or core:get_ui_root()
-    opener = core:get_or_create_component("cmgr_open", layout_root .. "open", hud)
+    opener = core:get_or_create_component("cmgr_open", layout_root .. "open.twui.xml")
     if not opener then log("could not create launcher button"); return end
+    opener:SetDockOffset(28, 75)
+    opener:PropagatePriority(80)
+    opener:SetVisible(true)
+    opener:SetInteractive(true)
     update_opener()
     core:add_listener("changeling_cult_management_click", "ComponentLClickUp", function(ctx)
         return ctx.string:sub(1, 5) == "cmgr_"
@@ -595,5 +598,5 @@ cm:add_first_tick_callback(function()
             if not busy then refresh() end
         end, 150)
     end, true)
-    log("ready|test.2")
+    log("ready|test.3")
 end)
