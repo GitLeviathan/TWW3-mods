@@ -3,12 +3,13 @@ import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { moviePack, readEntry } from '../mod-tools/pack.mjs';
-import { addGiftPanel } from './gift-layout.mjs';
+import { addGiftPanel, giftListLayouts } from './gift-layout.mjs';
 import { verifyMaskLayout } from '../changeling-diplomacy/mask-layout.mjs';
 
 const stock = 'D:/Steam/steamapps/workshop/content/1142710/3808547073/talkhammer.pack';
 const defaultOutput = fileURLToPath(new URL('./00_talkhammer_diplomacy_expansion.pack', import.meta.url));
 const [base = stock, output = defaultOutput, mainBase = stock] = process.argv.slice(2);
+const nativeUi = process.env.TWW3_UI_PACK || 'D:/Steam/steamapps/common/Total War WARHAMMER III/data/ui3.pack';
 const rulerPath = 'script\\talkhammer\\lib\\ruler.lua';
 const mainPath = 'script\\talkhammer\\main.lua';
 const layoutPath = 'ui\\talkhammer\\th_panel.twui.xml';
@@ -50,7 +51,7 @@ end)()(getfenv(1), function(why, message)
     file:close()
 end)
 local function log(msg) safe_out(TAG .. tostring(msg)) end
-log("DIPLOMACY|Expansion test.16")`);
+log("DIPLOMACY|Expansion test.17")`);
 main = activate(main, /^local env_ok, env_why = pcall\(setfenv, chunk, getfenv\(1\)\)$/m,
   'local env_ok, env_why = pcall(setfenv, chunk, talkhammer_environment)');
 if (main.includes('mask.install')) {
@@ -69,6 +70,10 @@ if ui then
     if module then
         local ok, result = pcall(module.install, { ui = ui, ruler = ruler, core = core,
             cm = cm, state = state, fold = u8.fold, index_of = u8.index_of, log = log,
+            create = function(id, path, parent)
+                local address = parent:CreateComponent(id, path)
+                return address and UIComponent(address)
+            end,
             language = function() return lang and lang.code end })
         if ok then gift_picker = result else log("EXPANSION|picker failed: " .. tostring(result)) end
     end
@@ -260,6 +265,7 @@ return ruler
 
 const layout = addGiftPanel(readEntry(mainBase, layoutPath).toString('utf8'));
 verifyMaskLayout(layout);
+const giftList = giftListLayouts(readEntry(nativeUi, 'ui\\templates\\listview.twui.xml').toString('utf8'));
 let chronicle = readEntry(stock, chroniclePath).toString('utf8');
 chronicle = activate(chronicle, /^chronicle\.pretty_region = function\(key\) return pretty_region\(key\) end$/m, `$&
 
@@ -321,6 +327,8 @@ json = activate(json, /elseif c == "-" or \(c >= "0" and c <= "9"\) then return 
 const entries = new Map([
   [mainPath, Buffer.from(main, 'utf8')], [rulerPath, Buffer.from(ruler, 'utf8')],
   [layoutPath, Buffer.from(layout, 'utf8')], [pickerPath, picker], [jsonPath, Buffer.from(json, 'utf8')],
+  ['ui\\talkhammer\\th_gift_list.twui.xml', Buffer.from(giftList.list)],
+  ['ui\\talkhammer\\th_gift_row.twui.xml', Buffer.from(giftList.row)],
   [groupChatPath, groupChat], [groupPanelPath, groupPanel],
   [chroniclePath, Buffer.from(chronicle, 'utf8')], [russianPath, Buffer.from(russian, 'utf8')],
 ]);

@@ -1,7 +1,7 @@
 local panel = {}
 local prefix = "th_gift_"
-local page_size = 8
-local control_ids = { "open", "header", "previous", "next", "back", "send" }
+local ui_path = "ui/talkhammer/"
+local control_ids = { "open", "header", "scroll_host", "next", "back", "send" }
 local exits = { th_mask_toggle = true, th_news = true, th_close = true }
 
 function panel.install(deps)
@@ -30,6 +30,7 @@ function panel.install(deps)
         selection = nil
         queued = nil
         if components.picker then pcall(function() components.picker:SetVisible(false) end) end
+        if components.scroll_host then pcall(function() components.scroll_host:DestroyChildren() end) end
         if draft then
             pcall(function()
                 draft.field:SetStateText(draft.text)
@@ -57,63 +58,73 @@ function panel.install(deps)
         end
     end
 
-    local function draw()
+    local function draw(rebuild)
         local step = selection.step
         local review = step == "review"
-        local choices = {}
-        local query = review and "" or deps.fold(selection.filter)
-        for _, choice in ipairs(selection.choices) do
-            if query == "" or deps.index_of(deps.fold(choice.label), query) then choices[#choices + 1] = choice end
+        components.picker:SetVisible(true)
+        if rebuild then
+            components.scroll_host:DestroyChildren()
+            local list = assert(deps.create(prefix .. "list", ui_path .. "th_gift_list.twui.xml", components.scroll_host))
+            local box = assert(ui.deep_find(list, "list_box"))
+            local query = review and "" or deps.fold(selection.filter)
+            selection.rows = {}
+            for _, choice in ipairs(selection.choices) do
+                if query == "" or deps.index_of(deps.fold(choice.label), query) then
+                    local id = "choice_" .. (#selection.rows + 1)
+                    local row = assert(deps.create(prefix .. id, ui_path .. "th_gift_row.twui.xml", box))
+                    row:SetStateText(choice.label)
+                    selection.rows[#selection.rows + 1] = {choice=choice, control=row, mark=ui.deep_find(row, "th_gift_mark")}
+                end
+            end
         end
-        local pages = math.max(1, math.ceil(#choices / page_size))
-        selection.page = math.min(pages, math.max(selection.page, 1))
-        local start = (selection.page - 1) * page_size
-        selection.displayed = {}
-        for index = 1, page_size do
-            local choice = not review and choices[start + index] or nil
-            selection.displayed[index] = choice
-            set("choice_" .. index, choice and choice.label)
+        local donor = selection.cities[1] and selection.cities[1].owner
+        for _, entry in ipairs(selection.rows) do
+            entry.enabled = not review and (step ~= "city" or not donor or entry.choice.owner == donor)
+            entry.control:SetInteractive(entry.enabled)
+            if entry.mark then
+                entry.mark:SetVisible(step == "city" and entry.enabled)
+                if step == "city" and entry.enabled then
+                    local state_name = selection.chosen[entry.choice.key] and "selected" or "active"
+                    entry.mark:SetImagePath("ui/skins/default/checkbox_" .. state_name .. ".png", 0, true)
+                end
+            end
         end
-        local heading = step == "city" and tr("Choose a settlement", "Выбери поселение")
+        local heading = step == "city" and tr("Select settlements from one donor (%d)", "Выбери поселения одного владельца (%d)"):format(#selection.cities)
             or tr("Choose the recipient", "Выбери получателя")
         if review then
-            heading = tr("Propose a gift", "Предложить дар") .. "\n" .. selection.city.label
-                .. tr(" · Recipient: ", " · Получатель: ") .. selection.recipient.label
-        else
-            if pages > 1 then heading = heading .. "  •  " .. selection.page .. "/" .. pages end
-            if #choices == 0 then heading = heading .. "\n" .. tr("No matches", "Ничего не найдено") end
+            heading = tr("Gift (%d) · Recipient: ", "Дар (%d) · Получатель: "):format(#selection.cities) .. selection.recipient.label
+        elseif #selection.rows == 0 then
+            heading = heading .. " · " .. tr("No matches", "Ничего не найдено")
         end
         set("header", heading)
-        set("previous", not review and selection.page > 1 and tr("Previous", "Предыдущая") or nil)
-        set("next", not review and selection.page < pages and tr("Next", "Следующая") or nil)
+        set("next", step == "city" and #selection.cities > 0 and tr("Choose recipient", "Выбрать получателя") or nil)
         set("back", step == "city" and tr("Cancel", "Отмена") or tr("Back", "Назад"))
         set("send", review and tr("Propose gift", "Предложить дар") or nil)
-        components.picker:SetVisible(true)
         refresh()
     end
     local function choose_step(step, choices)
-        selection.step, selection.choices, selection.page, selection.filter = step, choices, 1, ""
+        selection.step, selection.choices, selection.filter = step, choices, ""
         local searching = step ~= "review"
         ui.field:SetStateText("")
         ui.field:SetVisible(searching)
         ui.speak_btn:SetStateText(tr("Search", "Найти"))
         ui.speak_btn:SetVisible(searching)
-        draw()
+        draw(true)
     end
     local function update_search()
         if selection.step == "review" then return end
         local raw = ui.field:GetStateText()
         local query = type(raw) == "string" and raw:match("^%s*(.-)%s*$") or ""
         if query ~= selection.filter then
-            selection.filter, selection.page = query, 1
-            draw()
+            selection.filter = query
+            draw(true)
         end
     end
     local function click(id)
         if id == "open" then
             if not open_shown or not available() or not components.picker then return end
             local key = ruler.counterpart
-            selection = { key = key, turn = cm:turn_number(), campaign = state.data, draft = {
+            selection = { key = key, turn = cm:turn_number(), campaign = state.data, cities={}, chosen={}, draft = {
                 field = ui.field, button = ui.speak_btn, text = ui.field:GetStateText() or "",
                 caption = ui.speak_btn:GetStateText() or tr("Speak", "Сказать"),
                 field_visible = ui.field:Visible(), button_visible = ui.speak_btn:Visible(),
@@ -124,7 +135,7 @@ function panel.install(deps)
         if not current() then close(); refresh(); return end
         if id == "back" then
             if selection.step == "review" then
-                choose_step("recipient", ruler.gift_choices(selection.key, selection.city.key))
+                choose_step("recipient", ruler.gift_choices(selection.key, selection.cities[1].key))
             elseif selection.step == "recipient" then
                 choose_step("city", ruler.gift_choices(selection.key))
             else
@@ -132,22 +143,30 @@ function panel.install(deps)
                 refresh()
             end
         elseif id == "send" and selection.step == "review" then
-            local key, region, recipient = selection.key, selection.city.key, selection.recipient.key
+            local key, regions, recipient = selection.key, {}, selection.recipient.key
+            for i, city in ipairs(selection.cities) do regions[i] = city.key end
             close()
             refresh()
-            ruler.offer_settlement_gift(key, region, recipient)
-        elseif id == "previous" or id == "next" then
-            selection.page = selection.page + (id == "next" and 1 or -1)
-            draw()
+            ruler.offer_settlement_gift(key, regions, recipient)
+        elseif id == "next" and selection.step == "city" and #selection.cities > 0 then
+            choose_step("recipient", ruler.gift_choices(selection.key, selection.cities[1].key))
         else
             local index = tonumber(id:match("^choice_(%d+)$"))
-            local picked = index and selection.displayed[index]
+            local row = index and selection.rows[index]
+            local picked = row and row.enabled and row.choice
             if picked and selection.step == "city" then
-                selection.city = picked
-                choose_step("recipient", ruler.gift_choices(selection.key, picked.key))
+                if selection.chosen[picked.key] then
+                    selection.chosen[picked.key] = nil
+                    for i, city in ipairs(selection.cities) do
+                        if city.key == picked.key then table.remove(selection.cities, i); break end
+                    end
+                else
+                    selection.cities[#selection.cities+1], selection.chosen[picked.key] = picked, true
+                end
+                draw()
             elseif picked and selection.step == "recipient" then
                 selection.recipient = picked
-                choose_step("review", {})
+                choose_step("review", selection.cities)
             end
         end
     end
@@ -161,9 +180,6 @@ function panel.install(deps)
             if components.picker then
                 components.picker:SetVisible(false)
                 for _, id in ipairs(control_ids) do components[id] = ui.deep_find(root, prefix .. id) end
-                for index = 1, page_size do
-                    components["choice_" .. index] = ui.deep_find(root, prefix .. "choice_" .. index)
-                end
                 refresh()
             end
         end
@@ -177,7 +193,8 @@ function panel.install(deps)
         queued = nil
         guard(function()
             refresh()
-            if event and event.key == ruler.counterpart and event.selection == selection and event.root == root then
+            if event and event.key == ruler.counterpart and event.selection == selection and event.root == root
+                and (not selection or selection.rows == event.rows) then
                 click(event.id)
             end
             if selection then update_search() end
@@ -196,7 +213,8 @@ function panel.install(deps)
         if exits[id] then
             close()
         else
-            queued = { id = id:sub(#prefix + 1), key = ruler.counterpart, selection = selection, root = root }
+            queued = { id = id:sub(#prefix + 1), key = ruler.counterpart, selection = selection, root = root,
+                rows = selection and selection.rows }
         end
     end, true)
     return { is_active = function() return selection ~= nil end, consume_speak = function()

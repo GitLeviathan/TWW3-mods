@@ -52,6 +52,16 @@ local function valid(interface)
     return interface and not interface:is_null_interface()
 end
 
+local function unique_regions(values)
+    if type(values) ~= "table" then return end
+    local result, seen = {}, {}
+    for _, key in ipairs(values) do
+        if type(key) ~= "string" or key == "" then return end
+        if not seen[key] then result[#result+1], seen[key] = key, true end
+    end
+    if #result > 0 then return result end
+end
+
 function gifts.install(deps)
     local cm, ruler, state, world = deps.cm, deps.ruler, deps.state, deps.world
     local actions, fold = deps.actions, deps.fold
@@ -84,6 +94,7 @@ function gifts.install(deps)
 
     local function title(gift)
         if gift and gift.kind == influence_kind then return tr("Mediated confederation", "Конфедерация по договорённости") end
+        if gift and gift.regions then return tr("Settlement gifts", "Дар поселений") end
         return tr("Settlement gift", "Дар поселения")
     end
 
@@ -95,8 +106,16 @@ function gifts.install(deps)
         return tr("Donor: ", "Даритель: ") .. from .. separator .. tr("Recipient: ", "Получатель: ") .. to
     end
 
-    local function details(gift)
+    local function place_list(regions, limit)
+        local names = {}
+        for i = 1, math.min(#regions, limit or #regions) do names[i] = place_name(regions[i]) end
+        if limit and #regions > limit then names[#names + 1] = tr("and %d more", "и ещё %d"):format(#regions-limit) end
+        return table.concat(names, ", ")
+    end
+
+    local function details(gift, limit)
         local sides = parties(gift, " · ")
+        if gift.regions then return place_list(gift.regions, limit) .. " · " .. sides end
         return gift.region and (place_name(gift.region) .. " · " .. sides) or sides
     end
 
@@ -132,8 +151,12 @@ function gifts.install(deps)
         if not counterpart or counterpart:is_human() then
             return false, tr("The counterpart must be an active AI faction.", "Собеседником должна быть действующая фракция ИИ.")
         end
-        if not living_faction(gift.from) or owner_of(gift.region) ~= gift.from then
-            return false, tr("The settlement no longer belongs to the donor.", "Поселение уже не принадлежит дарителю.")
+        local donor = living_faction(gift.from)
+        for _, region in ipairs(gift.regions or {gift.region}) do
+            if not donor or owner_of(region) ~= gift.from then
+                return false, tr("The settlement no longer belongs to the donor: ",
+                    "Поселение уже не принадлежит дарителю: ") .. place_name(region)
+            end
         end
         if not living_faction(gift.to) then
             return false, tr("The recipient is no longer an active faction.", "Фракция получателя больше не действует.")
@@ -371,9 +394,10 @@ function gifts.install(deps)
     end
 
     local function prepare(key, text, player, turn, selection)
-        local subject, receiver, explicit
+        local subject, receiver, explicit, regions
         if selection then
-            subject, receiver, explicit = selection.region, selection.recipient, true
+            if selection.regions ~= nil then regions = unique_regions(selection.regions) end
+            subject, receiver, explicit = regions and regions[1] or selection.region, selection.recipient, true
         else
             subject, receiver, explicit = fields(text or "", fold)
         end
@@ -405,13 +429,26 @@ function gifts.install(deps)
         if occupied(key, turn) or (negotiation and negotiation.busy(key)) then
             return nil, tr("Resolve the offer on the table first.", "Сначала подтверди или отклони сделку на столе.")
         end
-        local recipient = automatic and receiver or resolve_faction(receiver, player, key)
+        local recipient
+        if selection then
+            if living_faction(receiver) then recipient = receiver end
+        else
+            recipient = automatic and receiver or resolve_faction(receiver, player, key)
+        end
         if not recipient then
             return nil, tr("Name one active recipient faction.", "Укажи точное название одной действующей фракции-получателя.")
         end
         local region, donor
         if kind == gift_kind then
-            if automatic then region, donor = subject, key
+            if regions then
+                region, donor = regions[1], owner_of(regions[1])
+                if donor ~= player and donor ~= key then region = nil end
+                for _, city in ipairs(regions) do
+                    if owner_of(city) ~= donor then
+                        return nil, tr("Choose settlements from one donor.", "Выбери поселения одного дарителя.")
+                    end
+                end
+            elseif automatic then region, donor = subject, key
             else region, donor = resolve_region(subject, player, key) end
             if not region then
                 return nil, tr("Name one settlement held by you or the counterpart.", "Укажи точное название одного поселения игрока или собеседника.")
@@ -428,7 +465,8 @@ function gifts.install(deps)
         end
         next_id = next_id + 1
         local gift = { kind = kind, campaign = state.data, turn = turn, player = player, key = key,
-            from = donor, to = recipient, region = region, id = next_id, automatic = automatic }
+            from = donor, to = recipient, region = region, regions = regions and #regions > 1 and regions or nil,
+            id = next_id, automatic = automatic }
         local ok, why = can_transfer(gift)
         if not ok then return nil, why end
         requested[key] = gift
@@ -439,10 +477,10 @@ function gifts.install(deps)
     function ruler.gift_choices(counterpart, settlement)
         local player = cm:get_local_faction_name(true)
         local choices, seen = {}, {}
-        local function add(key, label)
+        local function add(key, label, owner)
             if seen[key] then return end
             seen[key] = true
-            choices[#choices + 1] = { key = key, label = label, order = fold(label) }
+            choices[#choices + 1] = { key = key, label = label, owner = owner, order = fold(label) }
         end
         if settlement then
             local donor = owner_of(settlement)
@@ -463,7 +501,7 @@ function gifts.install(deps)
                         local city = regions:item_at(index):name()
                         local name = place_name(city)
                         if key == player then name = name .. " · " .. world.name_of(player) end
-                        add(city, name)
+                        add(city, name, key)
                     end
                 end
             end
@@ -477,6 +515,18 @@ function gifts.install(deps)
 
     function ruler.offer_settlement_gift(counterpart, region, recipient)
         if counterpart ~= ruler.counterpart or (ruler.expansion_mask_active and ruler.expansion_mask_active()) then return end
+        if type(region) == "table" then
+            local regions = unique_regions(region)
+            if not regions then return end
+            if #regions > 1 then
+                local mine = owner_of(regions[1]) == cm:get_local_faction_name(true)
+                local line = mine and tr("I offer these settlements to %s: %s.", "Предлагаю подарить фракции «%s» поселения: %s.")
+                    or tr("Would you give these settlements to %s: %s?", "Передайте фракции «%s» в дар поселения: %s.")
+                return talk_to(counterpart, line:format(world.name_of(recipient), place_list(regions)),
+                    { regions = regions, recipient = recipient })
+            end
+            region = regions[1]
+        end
         local mine = owner_of(region) == cm:get_local_faction_name(true)
         local line = mine and tr("I offer «%s» as a gift to «%s».", "Предлагаю подарить поселение «%s» фракции «%s».")
             or tr("Would you give «%s» to «%s» as a gift?", "Передайте поселение «%s» в дар фракции «%s».")
@@ -491,7 +541,7 @@ function gifts.install(deps)
             .. " Acknowledge your decision; the transfer has not been executed yet."
             or " The gift awaits the player's confirmation; no settlement has changed hands."
         return "\n\nSETTLEMENT GIFT FOR THIS AUDIENCE: " .. details(gift)
-            .. ". This is one unconditional gift. You are " .. world.name_of(gift.key)
+            .. ". This is one unconditional gift. For a list of settlements, accept all listed settlements or decline the proposal. You are " .. world.name_of(gift.key)
             .. (gift.key == gift.from and ", its donor." or ", its recipient.")
             .. " You may agree or decline in character. Set gift_agreed=true only for clear agreement"
             .. " to this exact gift with no price or condition. Otherwise set gift_agreed=false."
@@ -547,7 +597,7 @@ function gifts.install(deps)
             if ok then
                 if gift.kind == gift_kind or influence.consent(gift, true) then
                     pending[key] = gift
-                    note(key, title(gift) .. " · " .. details(gift))
+                    note(key, title(gift) .. " · " .. details(gift, 4))
                 else
                     note(key, tr("Consent recorded. Ask the other side about the same confederation.",
                         "Согласие записано. Обсуди ту же конфедерацию со второй стороной.") .. " " .. world.name_of(influence.other_party(gift)))
@@ -562,7 +612,8 @@ function gifts.install(deps)
     end
 
     local function fingerprint(gift)
-        return table.concat({ gift.kind, gift.id, gift.turn, gift.from, gift.region or "", gift.to }, "|")
+        return table.concat({ gift.kind, gift.id, gift.turn, gift.from,
+            gift.regions and table.concat(gift.regions, ",") or gift.region or "", gift.to }, "|")
     end
 
     ruler.table_action = function(key, turn)
@@ -572,10 +623,12 @@ function gifts.install(deps)
         return {
             kind = gift.kind, expansion = true,
             label = confederation and tr("ACCEPT CONFEDERATION", "ПРИНЯТЬ КОНФЕДЕРАЦИЮ")
+                or gift.regions and tr("ACCEPT GIFT (%d SETTLEMENTS)", "ПРИНЯТЬ ДАР (%d ПОСЕЛ.)"):format(#gift.regions)
                 or tr("ACCEPT SETTLEMENT GIFT", "ПРИНЯТЬ ДАР ПОСЕЛЕНИЯ"),
             confirm = confederation and tr("CONFIRM CONFEDERATION", "ПОДТВЕРДИТЬ КОНФЕДЕРАЦИЮ")
+                or gift.regions and tr("CONFIRM GIFT (%d SETTLEMENTS)", "ПОДТВЕРДИТЬ ДАР (%d ПОСЕЛ.)"):format(#gift.regions)
                 or tr("CONFIRM GIFT: ", "ПОДТВЕРДИТЬ ДАР: ") .. place_name(gift.region),
-            what = details(gift),
+            what = details(gift, 4),
             print = fingerprint(gift),
         }
     end
@@ -593,7 +646,9 @@ function gifts.install(deps)
         end
         if not gift then return text, card end
         local body = parties(gift, "\n")
-        if gift.region then body = tr("Settlement: ", "Поселение: ") .. place_name(gift.region) .. "\n" .. body end
+        if gift.regions then
+            body = tr("Settlements (%d): ", "Поселения (%d): "):format(#gift.regions) .. place_list(gift.regions, 3) .. "\n" .. body
+        elseif gift.region then body = tr("Settlement: ", "Поселение: ") .. place_name(gift.region) .. "\n" .. body end
         local description = title(gift) .. "\n" .. body .. "\n" .. tr("Confirm or /reject.", "Подтверди или введи /reject.")
         if split then return text, description end
         return description .. "\n\n" .. (text or ""), description
@@ -605,8 +660,51 @@ function gifts.install(deps)
     end
 
     local function conflicts(first, second)
-        if first.region and second.region then return first.region == second.region end
+        if first.region and second.region then
+            for _, city in ipairs(first.regions or {first.region}) do
+                for _, other in ipairs(second.regions or {second.region}) do
+                    if city == other then return true end
+                end
+            end
+            return false
+        end
         return first.from == second.from or first.from == second.to or first.to == second.from or first.to == second.to
+    end
+
+    local function transfer_batch(gift, history)
+        local pending_transfers, failed, transferred = {}, {}, 0
+        local function result(entry, success)
+            if history then history.finish_settlement_gift(entry, success) end
+            if success then transferred = transferred + 1 else failed[#failed + 1] = place_name(entry.region) end
+        end
+        local function finish()
+            moving[gift.id] = nil
+            local summary = tr("Settlements transferred: %d of %d", "Передано поселений: %d из %d"):format(transferred, #gift.regions)
+            if #failed > 0 then summary = summary .. ". " .. tr("Not transferred: ", "Не переданы: ") .. table.concat(failed, ", ") end
+            if transferred > 0 then note(gift.key, summary) end
+            return transferred > 0, summary
+        end
+        for _, region in ipairs(gift.regions) do
+            if owner_of(region) ~= gift.from or not living_faction(gift.to) then
+                failed[#failed + 1] = place_name(region)
+            else
+                local entry = {region=region, from=gift.from, to=gift.to, campaign=gift.campaign}
+                if history then history.begin_settlement_gift(entry) end
+                local ok, issued = pcall(cm.transfer_region_to_faction, cm, region, gift.to)
+                if completed(entry) then result(entry, true)
+                elseif not ok or issued == false then result(entry, false)
+                else pending_transfers[#pending_transfers + 1] = entry end
+            end
+        end
+        if #pending_transfers == 0 then return finish() end
+        cm:callback(function()
+            if gift.campaign ~= state.data then moving[gift.id] = nil; return end
+            for _, entry in ipairs(pending_transfers) do result(entry, completed(entry)) end
+            local ok, summary = finish()
+            if not ok then note(gift.key, summary) end
+            show(gift.key)
+        end, 1)
+        return true, tr("Waiting for the game to confirm the result.", "Ожидаю подтверждения результата.")
     end
 
     apply_deal = function(gift)
@@ -628,6 +726,7 @@ function gifts.install(deps)
         pending[key] = nil
         moving[gift.id] = gift
         local gift_history = gift.kind == gift_kind and chronicle and chronicle.begin_settlement_gift and chronicle
+        if gift.regions then return transfer_batch(gift, gift_history) end
         if gift_history then gift_history.begin_settlement_gift(gift) end
         ok, why = pcall(function()
             if gift.kind == influence_kind then return influence.apply(gift) end

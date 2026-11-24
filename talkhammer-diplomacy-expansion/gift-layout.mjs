@@ -2,6 +2,55 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { actionRow, placeActionButton, styleConversationLayout } from '../changeling-diplomacy/mask-layout.mjs';
 
+function componentGuid(seed) {
+  const hex = createHash('sha256').update(seed).digest('hex').slice(0, 32).toUpperCase();
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16)}`;
+}
+
+export function giftListLayouts(native) {
+  const adjust = (layout, id, rewrite) => {
+    const section = layout.match(new RegExp('<' + id + '\\r?\\n[\\s\\S]*?</' + id + '>'))?.[0];
+    assert(section, 'Missing native list component: ' + id);
+    return layout.replace(section, rewrite(section));
+  };
+  let list = native.replace(/\s*<sort_header this="[^"]+">[\s\S]*?<\/sort_header>/, '')
+    .replace(/\s*<(?:sort_header|sort_arrow_button)\r?\n[\s\S]*?<\/(?:sort_header|sort_arrow_button)>/g, '');
+  list = adjust(list, 'listview', section => section.replace(/offset="[^"]+"/, 'offset="0.00,0.00"')
+    .replace('width="300"', 'width="722"').replace('height="500"', 'height="217"')
+    .replace(/\s*<componentimages>[\s\S]*?<\/componentimages>/, '')
+    .replace(/\s*<imagemetrics>[\s\S]*?<\/imagemetrics>/, ''));
+  list = adjust(list, 'list_clip', section => section.replace(/(?<!dock_)offset="[^"]+"/, 'offset="3.00,0.00"')
+    .replace('dock_offset="5.00,0.00"', 'dock_offset="3.00,0.00"')
+    .replace('width="270"', 'width="689"').replace('height="480"', 'height="217"')
+    .replace(/\s+shadervars="[^"]+"/, ''));
+  list = adjust(list, 'list_box', section => section.replace('<column width="264"', '<column width="686"'));
+  list = adjust(list, 'vslider', section => section.replace('dimensions="20.00,430.00"', 'dimensions="20.00,165.00"'));
+  assert(list.includes('sizetocontent="true"') && list.includes('dimensions="20.00,165.00"'));
+
+  const [root, row, mark, rootState, rowState, markState, asset, metric] =
+    ['root','row','mark','root-state','row-state','mark-state','asset','metric'].map(name => componentGuid('th_gift_list_row:' + name));
+  const rowLayout = `<?xml version="1.0"?><layout version="142">
+  <hierarchy><root this="${root}"><th_gift_row this="${row}"><th_gift_mark this="${mark}"/></th_gift_row></root></hierarchy>
+  <components>
+    <root this="${root}" id="root" uniqueguid="${root}" currentstate="${rootState}" defaultstate="${rootState}">
+      <states><default this="${rootState}" uniqueguid="${rootState}" name="default" width="686" height="27"/></states>
+    </root>
+    <th_gift_row this="${row}" id="th_gift_row" uniqueguid="${row}" currentstate="${rowState}" defaultstate="${rowState}">
+      <states><active this="${rowState}" uniqueguid="${rowState}" name="active" width="686" height="27" interactive="true">
+        <component_text textvalign="Center" texthalign="Left" textxoffset="33.00,4.00" texthbehaviour="Never split"
+          font_m_font_name="body" font_m_size="14" font_m_colour="#FFF8D7FF" fontcat_name="body_12"/>
+      </active></states>
+    </th_gift_row>
+    <th_gift_mark this="${mark}" id="th_gift_mark" uniqueguid="${mark}" currentstate="${markState}" defaultstate="${markState}" offset="4.00,3.00">
+      <componentimages><component_image this="${asset}" uniqueguid="${asset}" imagepath="ui/skins/default/checkbox_active.png"/></componentimages>
+      <states><default this="${markState}" uniqueguid="${markState}" name="default" width="21" height="21" interactive="false">
+        <imagemetrics><image this="${metric}" uniqueguid="${metric}" componentimage="${asset}" width="21" height="21"/></imagemetrics>
+      </default></states>
+    </th_gift_mark>
+  </components></layout>`;
+  return {list, row:rowLayout};
+}
+
 export function addGiftPanel(layout) {
   layout = styleConversationLayout(layout);
   const definitions = [];
@@ -12,8 +61,7 @@ export function addGiftPanel(layout) {
     let definition = source[0].replaceAll(sourceId, id)
       .replace(/[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{16}/g, (old) => {
         if (!guid.has(old)) {
-          const hex = createHash('sha256').update(id + old).digest('hex').slice(0, 32).toUpperCase();
-          guid.set(old, `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16)}`);
+          guid.set(old, componentGuid(id + old));
         }
         return guid.get(old);
       });
@@ -36,21 +84,14 @@ export function addGiftPanel(layout) {
   }
   const hasMask = layout.includes('id="th_mask_toggle"');
   const open = clone('th_accept', 'th_gift_open', hasMask ? 504 : 710, actionRow.y, hasMask ? 198 : 200, actionRow.height);
-  const picker = clone('th_frame', 'th_gift_picker', 20, 66, 1060, 314, true);
+  const picker = clone('th_frame', 'th_gift_picker', 170, 66, 760, 314, true);
   const children = [
-    clone('th_title', 'th_gift_header', 16, 4, 1028, 40),
+    clone('th_title', 'th_gift_header', 18, 4, 722, 34),
+    clone('th_title', 'th_gift_scroll_host', 19, 40, 722, 217, false),
+    clone('th_accept', 'th_gift_back', 22, 264, 150, 44),
+    clone('th_accept', 'th_gift_next', 495, 264, 243, 44),
+    clone('th_accept', 'th_gift_send', 495, 264, 243, 44),
   ];
-  for (let index = 0; index < 8; index++) {
-    children.push(clone('th_accept', `th_gift_choice_${index + 1}`,
-      16 + index % 2 * 520, 46 + Math.floor(index / 2) * 54, 508, 48));
-  }
-  children.push(
-    clone('th_accept', 'th_gift_previous', 218, 262, 200, 48),
-    clone('th_accept', 'th_gift_back', 430, 262, 200, 48),
-    // Only the confirmation screen shows Send in place of Next.
-    clone('th_accept', 'th_gift_next', 642, 262, 200, 48),
-    clone('th_accept', 'th_gift_send', 642, 262, 200, 48),
-  );
   const groups = clone('th_accept', 'th_group_open', 921, 38, 126, 31);
   const members = clone('th_accept', 'th_group_members', 20, actionRow.y, 178, actionRow.height);
   const groupPicker = clone('th_frame', 'th_group_picker', 20, 66, 1060, 314, true);
