@@ -1,0 +1,76 @@
+local groups = dofile("group-chat.lua")
+local session = { data = {}, save = function() end }
+local alive = {a=true, b=true, c=true}
+local sent, failures = {}, {}
+local deps = {
+    state=session,
+    contacts=function() return alive end,
+    now=function() return 83 end,
+    player=function() return "player" end,
+    ask=function(room, roster, finish)
+        sent[#sent+1] = { room=room, roster=roster, finish=finish }
+        return true
+    end,
+    timeout=function(fn) failures[#failures+1] = fn end,
+}
+local service = groups.new(deps)
+assert(not service.create("Single", {"a", "a"}))
+assert(not service.create("Unmet", {"a", "foreign"}))
+local one = assert(service.create("Border", {"b", "a", "a"}))
+local two = assert(service.create("Trade", {"b", "c"}))
+assert(one.id ~= two.id and #one.members == 2 and #service.list() == 2)
+assert(service.send(one.id, "First question"))
+assert(service.pending(one.id) and not service.pending(two.id))
+assert(not service.send(one.id, "Already waiting"))
+assert(service.send(two.id, "Second question"))
+sent[1].finish({{key="a", line="Reply A"}, {key="foreign", line="Uninvited"},
+    {key="a", line="Duplicate"}, {key="b", line="Reply B"}})
+assert(#one.messages == 3 and one.messages[2].key == "a" and one.messages[3].key == "b")
+assert(#two.messages == 1)
+sent[2].finish(nil)
+assert(not service.pending(two.id) and #two.messages == 2)
+assert(two.messages[2].notice == "unanswered" and two.messages[2].count == 2)
+local reopened = groups.new(deps)
+assert(reopened.get(one.id).messages[2].line == "Reply A")
+assert(service.send(one.id, "Reply only from remaining contacts"))
+alive.b = nil
+sent[3].finish({{key="b", line="Left the campaign"}, {key="a", line="Still here"}})
+assert(one.messages[#one.messages].key == "a")
+assert(service.send(two.id, "New campaign follows"))
+local old = two.messages[#two.messages]
+session.data = {}
+sent[4].finish({{key="c", line="Old campaign"}})
+failures[4]()
+assert(#service.list() == 0 and two.messages[#two.messages] == old)
+
+local request, response
+local player
+local function faction(key, allied, human, dead)
+    return {name=function() return key end, is_null_interface=function() return false end,
+        is_dead=function() return dead end, is_human=function() return human end,
+        is_vassal_of=function() return false end, allied_with=function() return allied end,
+        at_war_with=function() return not allied end}
+end
+player = faction("me")
+local encountered = {faction("ally",true),faction("enemy"),faction("human",true,true),faction("dead",false,false,true)}
+function player:factions_met()
+    return {num_items=function() return #encountered end,item_at=function(_, i) return encountered[i+1] end}
+end
+local built = groups.install({
+    cm={get_local_faction_name=function() return "me" end, get_faction=function() return player end,
+        turn_number=function() return 84 end, real_callback=function() end},
+    state={data={}, save=function() end}, ruler={label_for=function(k) return "Ruler " .. k end, identity=function(k) return k end},
+    world={name_of=function(k) return k end}, cut=function(s) return s end, language=function() return "ru" end,
+    json={encode=function(doc) request=doc; return "json" end, decode=function() return {replies={{key="enemy",line="Reply"}}} end},
+    p2={strict_format=function(name, schema)
+            assert(name=="group_chat_reply" and schema.properties.replies.items.properties.key.enum[2]=="enemy")
+            return schema
+        end,
+        post=function(path, body, cb) assert(path=="/chat/completions" and body.messages[2].content=="json"); response=cb; return "id" end},
+})
+assert(built.contacts().ally.allied and built.contacts().enemy.relation=="at war" and not built.contacts().human and not built.contacts().dead)
+local named = assert(built.create("Border group", {"ally","enemy"}))
+assert(built.send(named.id,"Arrange a meeting") and request.group=="Border group" and request.posts[1].text=="Arrange a meeting")
+response(nil,{choices={{message={content="json"}}}})
+assert(named.messages[2].key=="enemy" and named.messages[3].count==1)
+print("Group chat: durable rooms, membership, attribution and callback isolation passed")

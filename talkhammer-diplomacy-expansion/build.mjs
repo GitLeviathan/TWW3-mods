@@ -13,6 +13,8 @@ const rulerPath = 'script\\talkhammer\\lib\\ruler.lua';
 const mainPath = 'script\\talkhammer\\main.lua';
 const layoutPath = 'ui\\talkhammer\\th_panel.twui.xml';
 const pickerPath = 'script\\talkhammer\\lib\\gift_panel.lua';
+const groupChatPath = 'script\\talkhammer\\lib\\group_chat.lua';
+const groupPanelPath = 'script\\talkhammer\\lib\\group_panel.lua';
 const jsonPath = 'script\\talkhammer\\lib\\json.lua';
 const chroniclePath = 'script\\talkhammer\\lib\\chronicle.lua';
 const russianPath = 'script\\talkhammer\\lib\\lang_ru.lua';
@@ -28,6 +30,8 @@ const services = await Promise.all([
   'local ' + name + ' = (function()\n' + (await readFile(new URL('./' + file, import.meta.url), 'utf8')).trimEnd() + '\nend)()'));
 const protectedOutput = (await readFile(new URL('./protected-output.lua', import.meta.url), 'utf8')).trimEnd();
 const picker = await readFile(new URL('./gift-panel.lua', import.meta.url));
+const groupChat = await readFile(new URL('./group-chat.lua', import.meta.url));
+const groupPanel = await readFile(new URL('./group-panel.lua', import.meta.url));
 const giftChronicle = (await readFile(new URL('./gift-chronicle.lua', import.meta.url), 'utf8')).trimEnd();
 
 function activate(text, pattern, replacement) {
@@ -46,7 +50,7 @@ end)()(getfenv(1), function(why, message)
     file:close()
 end)
 local function log(msg) safe_out(TAG .. tostring(msg)) end
-log("DIPLOMACY|Expansion test.15")`);
+log("DIPLOMACY|Expansion test.16")`);
 main = activate(main, /^local env_ok, env_why = pcall\(setfenv, chunk, getfenv\(1\)\)$/m,
   'local env_ok, env_why = pcall(setfenv, chunk, talkhammer_environment)');
 if (main.includes('mask.install')) {
@@ -59,7 +63,7 @@ if (main.includes('mask.install')) {
             end
         end`);
 }
-main = activate(main, /^voices\.load\(function\(ok\)$/m, `local gift_picker
+main = activate(main, /^voices\.load\(function\(ok\)$/m, `local gift_picker, group_panel
 if ui then
     local module = load_module("talkhammer/lib/gift_panel.lua")
     if module then
@@ -68,10 +72,29 @@ if ui then
             language = function() return lang and lang.code end })
         if ok then gift_picker = result else log("EXPANSION|picker failed: " .. tostring(result)) end
     end
+    local groups = load_module("talkhammer/lib/group_chat.lua")
+    local group_view = load_module("talkhammer/lib/group_panel.lua")
+    if groups and group_view then
+        local ok, result = pcall(function()
+            local function language() return lang and lang.code end
+            local function player() return cm:get_local_faction_name(true) end
+            local chat = groups.install({cm=cm, state=state, ruler=ruler, world=world, p2=p2, json=json,
+                language=language, cut=u8.cut, changed=function(id) if group_panel then group_panel.changed(id) end end})
+            return group_view.install({ui=ui, core=core, ruler=ruler, state=state, chat=chat, language=language,
+                player=player, fold=u8.fold, index_of=u8.index_of, name_of=ruler.label_for, log=log,
+                can_open=function()
+                    return not (gift_picker and gift_picker.is_active())
+                        and not (ruler.mask_preview_active and ruler.mask_preview_active())
+                        and not (ruler.awaiting and ruler.awaiting[ruler.counterpart])
+                end})
+        end)
+        if ok then group_panel = result else log("EXPANSION|group panel failed: " .. tostring(result)) end
+    end
 end
 voices.load(function(ok)`);
 main = activate(main, /^on_speak = function\(\)$/m,
-  '$&\nif gift_picker and gift_picker.consume_speak() then\n'
+  '$&\nif group_panel and group_panel.consume_speak() then return end\n'
+  + 'if gift_picker and gift_picker.consume_speak() then\n'
   + '    if ruler.mask_trace_input then ruler.mask_trace_input("gift_search") end\n'
   + '    return\nend');
 main = activate(main, /^events\.init\(\{$/m, `if chronicle and chronicle.is_settlement_gift_event then
@@ -298,6 +321,7 @@ json = activate(json, /elseif c == "-" or \(c >= "0" and c <= "9"\) then return 
 const entries = new Map([
   [mainPath, Buffer.from(main, 'utf8')], [rulerPath, Buffer.from(ruler, 'utf8')],
   [layoutPath, Buffer.from(layout, 'utf8')], [pickerPath, picker], [jsonPath, Buffer.from(json, 'utf8')],
+  [groupChatPath, groupChat], [groupPanelPath, groupPanel],
   [chroniclePath, Buffer.from(chronicle, 'utf8')], [russianPath, Buffer.from(russian, 'utf8')],
 ]);
 const pack = moviePack(entries);

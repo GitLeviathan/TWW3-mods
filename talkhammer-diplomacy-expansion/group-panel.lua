@@ -1,0 +1,270 @@
+local panel = {}
+local prefix = "th_group_"
+local page_size = 8
+
+function panel.install(deps)
+    local ui, ruler, state, chat = deps.ui, deps.ruler, deps.state, deps.chat
+    local root, controls, draft, queued
+    local stage, room_id, page, title, chosen, filter, notice
+    local displayed = {}
+
+    local function tr(en, ru) return deps.language() == "ru" and ru or en end
+    local function plain(text) return state.untag and state.untag(text) or text end
+    local function visible() return root and ui.frame and ui.frame:Visible() end
+    local function available()
+        return visible() and ui.mode == "talk" and ui.field and ui.speak_btn
+            and state.data and not ruler.accept_shown and (not deps.can_open or deps.can_open())
+    end
+    local function set(id, text)
+        local component = controls and controls[id]
+        if not component then return end
+        if type(text) == "string" then component:SetStateText(text) end
+        component:SetVisible(not not text)
+    end
+    local function compose(enabled, caption)
+        ui.field:SetVisible(enabled)
+        ui.speak_btn:SetVisible(caption ~= nil)
+        if caption then ui.speak_btn:SetStateText(caption) end
+    end
+    local function refresh_opener()
+        set("open", (stage and visible() or available()) and tr("Groups", "Группы") or nil)
+    end
+
+    local function leave()
+        if not draft then return end
+        local old = draft
+        stage, room_id, draft, queued = nil, nil, nil, nil
+        if ui.mode == "group" then ui.mode = old.mode end
+        if ui.field == old.field and ui.speak_btn == old.button then
+            local same = old.campaign == state.data and old.counterpart == ruler.counterpart
+            ui.compose = same and old.compose or ""
+            ui.field:SetStateText(same and old.text or "")
+            ui.field:SetVisible(old.field_visible)
+            ui.speak_btn:SetStateText(old.caption)
+            ui.speak_btn:SetVisible(old.button_visible)
+        end
+        set("picker", nil)
+        set("members", nil)
+        refresh_opener()
+    end
+
+    local function error_text(code)
+        if code == "name" then return tr("Enter a group name.", "Введи название группы.") end
+        if code == "members" then return tr("Select at least two rulers.", "Выбери хотя бы двух правителей.") end
+        if code == "waiting" then return tr("Waiting for replies to your last message.", "Жду ответы на предыдущее сообщение.") end
+        if code == "unavailable" then return tr("No members are available to reply.", "Сейчас ни один участник не может ответить.") end
+        if code == "empty" then return tr("Enter a message.", "Введи сообщение.") end
+        return tr("Campaign data is unavailable.", "Данные кампании пока недоступны.")
+    end
+
+    local function member_name(key, known)
+        local record = known and known[key]
+        return record and record.name or deps.name_of(key)
+    end
+    local function draw_room()
+        local room = chat.get(room_id)
+        if not room then return end
+        local known, lines = chat.contacts(), {}
+        for _, post in ipairs(room.messages) do
+            if post.notice == "unanswered" then
+                lines[#lines+1] = tr("Replies missing: %d", "Без ответа: %d"):format(post.count)
+            elseif post.key and post.line then
+                local name = post.key == deps.player() and tr("You", "Ты") or member_name(post.key, known)
+                lines[#lines+1] = plain(name) .. " — " .. plain(post.line)
+            end
+        end
+        local pending = chat.pending(room.id)
+        if pending then lines[#lines+1] = error_text("waiting") end
+        if notice then lines[#lines+1] = notice end
+        if #lines > 0 then ui.show_history("", lines, plain(room.title))
+        else ui.show(tr("Write to the group.", "Напиши сообщение участникам группы."), plain(room.title)) end
+        if ui.set_sub then ui.set_sub(tr("Group chat", "Групповой чат")) end
+        if ui.set_ledger then
+            local names = {tr("Members", "Участники")}
+            for i = 1, math.min(5, #room.members) do names[#names+1] = plain(member_name(room.members[i], known)) end
+            if #room.members > 5 then names[#names+1] = tr("And %d more", "И ещё %d"):format(#room.members-5) end
+            ui.set_ledger(table.concat(names, "\n"))
+        end
+        set("picker", nil)
+        set("members", tr("Members", "Участники"))
+        compose(true, tr("Send", "Отправить"))
+    end
+
+    local function draw()
+        if stage == "room" then draw_room(); return end
+        local rows, heading = {}, ""
+        if stage == "list" then
+            heading = tr("Group chats", "Групповые чаты")
+            for _, room in ipairs(chat.list()) do
+                rows[#rows+1] = {key=room.id, label=room.title .. " · " .. #room.members}
+            end
+            if #rows == 0 then heading = heading .. "\n" .. tr("Create your first group.", "Создай первую группу.") end
+        elseif stage == "name" then
+            heading = tr("Enter a name for the new group below.", "Введи название новой группы в поле внизу.")
+        elseif stage == "select" then
+            local count = 0
+            for key, contact in pairs(chat.contacts()) do
+                if chosen[key] then count = count + 1 end
+                local label = contact.name .. (contact.name ~= contact.faction and " · " .. contact.faction or "")
+                if filter == "" or deps.index_of(deps.fold(label), filter) then
+                    rows[#rows+1] = {key=key, label=(chosen[key] and "✓ " or "") .. label, sort=label}
+                end
+            end
+            table.sort(rows, function(a, b) return a.sort == b.sort and a.key < b.key or a.sort < b.sort end)
+            heading = tr("Choose rulers. Selected: %d", "Выбери правителей. Выбрано: %d"):format(count)
+            if #rows == 0 then heading = heading .. "\n" .. tr("No matching rulers.", "Никого не найдено.") end
+        elseif stage == "roster" then
+            local room, known = chat.get(room_id), chat.contacts()
+            if not room then return end
+            heading = tr("Members of %s", "Участники группы «%s»"):format(plain(room.title))
+            for _, key in ipairs(room.members) do
+                local label = member_name(key, known)
+                if not known[key] then label = label .. tr(" (unavailable)", " (недоступен)") end
+                rows[#rows+1] = {label=label}
+            end
+        end
+        local pages = math.max(1, math.ceil(#rows/page_size))
+        page = math.min(pages, math.max(page, 1))
+        displayed = {}
+        for i = 1, page_size do
+            local item = rows[(page-1)*page_size+i]
+            displayed[i] = item
+            set("choice_" .. i, item and plain(item.label))
+            if item then controls["choice_" .. i]:SetInteractive(stage ~= "roster") end
+        end
+        if pages > 1 then heading = heading .. "  ·  " .. page .. "/" .. pages end
+        if notice then heading = heading .. "\n" .. notice end
+        set("heading", heading)
+        set("previous", page > 1 and tr("Previous", "Назад по списку"))
+        set("next", page < pages and tr("Next", "Далее по списку"))
+        set("back", tr("Back", "Назад"))
+        set("quick", stage == "select" and tr("All allies and vassals", "Все союзники и вассалы"))
+        set("action", stage == "list" and tr("New group", "Новая группа")
+            or stage == "select" and tr("Create", "Создать") or nil)
+        set("members", nil)
+        set("picker", true)
+        compose(stage == "name" or stage == "select", stage == "name" and tr("Continue", "Далее") or nil)
+    end
+
+    local function enter(next_stage)
+        stage, page, filter, notice = next_stage, 1, "", nil
+        ui.compose = ""
+        ui.field:SetStateText("")
+        draw()
+    end
+
+    local function click(id)
+        if id == "open" then
+            if stage then enter("list"); return end
+            if not available() then return end
+            draft = {mode=ui.mode, campaign=state.data, counterpart=ruler.counterpart, field=ui.field, button=ui.speak_btn,
+                text=ui.field:GetStateText(), compose=ui.compose, caption=ui.speak_btn:GetStateText(),
+                field_visible=ui.field:Visible(), button_visible=ui.speak_btn:Visible()}
+            ui.mode = "group"
+            ui.show("", tr("Groups", "Группы"))
+            enter("list")
+        elseif not stage then return
+        elseif id == "members" and stage == "room" then enter("roster")
+        elseif id == "back" then
+            if stage == "list" then
+                local counterpart = ruler.counterpart
+                leave()
+                if counterpart then ruler.show_conversation(counterpart) else ui.hide() end
+            elseif stage == "roster" then enter("room")
+            else enter("list") end
+        elseif id == "previous" or id == "next" then
+            page = page + (id == "next" and 1 or -1)
+            draw()
+        elseif id == "quick" and stage == "select" then
+            for key, contact in pairs(chat.contacts()) do if contact.allied then chosen[key] = true end end
+            notice = nil
+            draw()
+        elseif id == "action" and stage == "list" then enter("name")
+        elseif id == "action" and stage == "select" then
+            local keys = {}
+            for key in pairs(chosen) do keys[#keys+1] = key end
+            table.sort(keys)
+            local room, why = chat.create(title, keys)
+            if room then room_id = room.id; enter("room")
+            else notice = error_text(why); draw() end
+        else
+            local index = tonumber(id:match("^choice_(%d+)$"))
+            local item = index and displayed[index]
+            if item and stage == "list" then room_id = item.key; enter("room")
+            elseif item and stage == "select" then
+                chosen[item.key], notice = not chosen[item.key] or nil, nil
+                draw()
+            end
+        end
+    end
+
+    local function guard(fn)
+        local ok, error = pcall(fn)
+        if not ok then
+            pcall(leave)
+            if deps.log then deps.log("EXPANSION|group panel: " .. tostring(error)) end
+        end
+    end
+    local init, tick, hide, show_conversation = ui.init, ruler.tick, ui.hide, ruler.show_conversation
+    ui.init = function(...)
+        local result = init(...)
+        if result and ui.panel and ui.panel ~= root then
+            leave()
+            root, controls = ui.panel, {}
+            for _, id in ipairs({"open", "members", "picker", "heading", "previous", "next", "back", "quick", "action"}) do
+                controls[id] = ui.deep_find(root, prefix .. id)
+            end
+            for i = 1, page_size do controls["choice_" .. i] = ui.deep_find(root, prefix .. "choice_" .. i) end
+            set("picker", nil)
+            set("members", nil)
+        end
+        return result
+    end
+    ui.hide = function(...) leave(); return hide(...) end
+    ruler.show_conversation = function(...) leave(); return show_conversation(...) end
+    ruler.tick = function(...)
+        local result = tick(...)
+        guard(function()
+            if draft and (draft.campaign ~= state.data or ui.mode ~= "group" or not visible()) then leave() end
+            local action = queued
+            queued = nil
+            if action and action.root == root and action.stage == stage then click(action.id) end
+            if stage == "select" then
+                local text = deps.fold(ui.field_text())
+                if text ~= filter then filter, page = text, 1; draw() end
+            end
+            refresh_opener()
+        end)
+        return result
+    end
+    deps.core:add_listener("TalkHammerGroupChat", "ComponentLClickUp", function(context)
+        return type(context.string) == "string" and context.string:sub(1, #prefix) == prefix
+    end, function(context)
+        queued = {id=context.string:sub(#prefix+1), stage=stage, root=root}
+    end, true)
+
+    return {
+        changed=function(id)
+            if stage == "room" and room_id == id and visible() and ui.mode == "group" then guard(draw_room) end
+        end,
+        consume_speak=function()
+            if not stage or ui.mode ~= "group" then return false end
+            guard(function()
+                if stage == "name" then
+                    local text = ui.compose_take():match("^%s*(.-)%s*$")
+                    if text == "" then notice = error_text("name"); draw()
+                    else title, chosen = text, {}; enter("select") end
+                elseif stage == "room" then
+                    local text = ui.compose_take()
+                    local sent, why = chat.send(room_id, text)
+                    notice = not sent and error_text(why) or nil
+                    if not sent then ui.field:SetStateText(text) end
+                    draw_room()
+                end
+            end)
+            return true
+        end,
+    }
+end
+
+return panel

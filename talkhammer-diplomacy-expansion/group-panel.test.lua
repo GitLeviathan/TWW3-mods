@@ -1,0 +1,69 @@
+local panel_module = dofile("group-panel.lua")
+local groups = dofile("group-chat.lua")
+local replies, listeners, controls = {}, {}, {}
+local function component()
+    return {visible=true, text="", Visible=function(self) return self.visible end,
+        SetVisible=function(self, value) self.visible=value end,
+        SetStateText=function(self, value) self.text=value end,
+        SetInteractive=function(self, value) self.interactive=value end,
+        GetStateText=function(self) return self.text end}
+end
+local ui = {panel=component(), frame=component(), field=component(), speak_btn=component(), mode="talk", compose="Draft: "}
+ui.field.text = "personal text"
+ui.speak_btn.text = "Сказать"
+function ui.init() return true end
+function ui.hide() ui.frame.visible=false end
+function ui.deep_find(_, id) controls[id] = controls[id] or component(); return controls[id] end
+function ui.field_text() return ui.field.text end
+function ui.compose_take()
+    local text = ui.compose .. ui.field.text
+    ui.field.text, ui.compose = "", ""
+    return text
+end
+function ui.clear_ledger() end
+function ui.show(text, title) ui.text, ui.title = text, title end
+function ui.show_history(_, lines, title) ui.text, ui.title = table.concat(lines, "\n"), title end
+function ui.set_ledger(text) ui.ledger = text end
+local ruler = {counterpart="a", tick=function() end, show_conversation=function() ui.mode="talk" end}
+local current = {data={}, save=function() end, untag=function(text) return text end}
+local panel
+local chat = groups.new({state=current, player=function() return "me" end, now=function() return 84 end,
+    contacts=function() return {a={name="Alarielle", faction="Avelorn", allied=true},
+        h={name="Hellebron", faction="Har Ganeth"}, m={name="Morathi", faction="Cult of Pleasure", allied=true}} end,
+    ask=function(_, _, done) replies[#replies+1] = done; return true end, timeout=function() end,
+    changed=function(id) panel.changed(id) end})
+panel = panel_module.install({ui=ui, ruler=ruler, state=current, chat=chat,
+    core={add_listener=function(_,_,_,filter,callback) listeners[1], listeners[2]=filter,callback end},
+    player=function() return "me" end, language=function() return "ru" end, fold=string.lower,
+    index_of=function(text, filter) return text:find(filter, 1, true) end,
+    name_of=function(key) return key end, log=function(message) error(message) end})
+local function click(id)
+    local event = {string="th_group_" .. id}
+    assert(listeners[1](event))
+    listeners[2](event)
+    ruler.tick()
+end
+ui.init()
+ruler.tick()
+assert(controls.th_group_open.visible)
+click("open")
+click("action")
+ui.field.text = "Border talks"
+assert(panel.consume_speak())
+ui.field.text = "hellebron"
+ruler.tick()
+assert(controls.th_group_choice_1.text:find("Hellebron",1,true))
+click("choice_1")
+click("quick")
+click("action")
+assert(chat.list()[1].title=="Border talks" and #chat.list()[1].members==3)
+ui.field.text = "Plan"
+assert(panel.consume_speak())
+click("open")
+replies[1]({{key="h",line="Reply"}})
+click("choice_1")
+assert(ui.text:find("Reply",1,true) and ui.title=="Border talks")
+ui.hide()
+assert(ui.mode=="talk" and ui.field.text=="personal text" and ui.compose=="Draft: ")
+assert(not panel.consume_speak(), "Normal diplomacy receives input after closing groups")
+print("Group panel: list, creation, filter, send, reopen and draft restoration passed")

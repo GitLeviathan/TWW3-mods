@@ -199,7 +199,7 @@ function panel.install(deps)
             queued = { id = id:sub(#prefix + 1), key = ruler.counterpart, selection = selection, root = root }
         end
     end, true)
-    return { consume_speak = function()
+    return { is_active = function() return selection ~= nil end, consume_speak = function()
         if not selection then return false end
         if current() then guard(update_search) else close(); guard(refresh) end
         return true
