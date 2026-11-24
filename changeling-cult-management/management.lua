@@ -43,7 +43,6 @@ function management.rank(jobs, sites, buildings)
                     local old_income = gdp * (current.share or 0) + (current.flat_gold or 0)
                     entry.gain = math.floor(new_gdp * level.share - old_income + .5)
                     if entry.gain > 0 then entry.payback = entry.gold / entry.gain end
-                    entry.old_share, entry.share = current.share or 0, level.share
                 elseif level.group == "books" then
                     entry.gain = level.books - (current.books or 0)
                 elseif level.group == "spread" and site.targets > 0

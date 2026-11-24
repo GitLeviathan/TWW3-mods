@@ -1,4 +1,6 @@
 local layout_root = "ui/campaign ui/changeling_cult_management/"
+local empty_slot_icon = "ui/skins/default/build_slot_empty.png"
+local building_image_index = 1 -- The tile's first image is the parchment behind the icon.
 local saved_key = "changeling_cult_management_preset"
 local inbox_key = "changeling_cult_management_new_cults"
 local per_page = 6
@@ -123,7 +125,7 @@ local function button(id, value, enabled, active)
     local child = control(id)
     if child then
         child:SetState(enabled and (active and "selected" or "active") or "inactive")
-        child:SetStateText(value)
+        if value ~= nil then child:SetStateText(value) end
         child:SetInteractive(enabled)
     end
 end
@@ -132,7 +134,6 @@ local function update_opener()
     if opener then
         local count = 0
         for _ in pairs(pending) do count = count + 1 end
-        opener:SetStateText("Культы")
         opener:SetTooltipText(count > 0 and ("Новые культы для пресета: " .. count) or "Управление культами", true)
     end
 end
@@ -140,23 +141,18 @@ end
 local function place_opener()
     local root = core:get_ui_root()
     local provinces = find_uicomponent(root, "tab_regions")
+    if not (provinces and provinces:Visible() and provinces:CurrentState():match("^selected")) then
+        opener:SetVisible(false)
+        return
+    end
     local dropdown = find_uicomponent(root, "dropdown_regions")
     local header = dropdown and dropdown:Visible() and find_uicomponent(dropdown, "panel", "panel_clip", "header")
+    if not (header and header:Visible()) then opener:SetVisible(false); return end
     local width, height = opener:Dimensions()
-    local screen_width = root:Dimensions()
-    if screen_width <= 0 then return end
-    local x, y = screen_width - width - 12, 62
-    if header and header:Visible() then
-        local header_x, header_y = header:Position()
-        local header_width, header_height = header:Dimensions()
-        x, y = math.min(x, header_x + header_width - width - 8), header_y + (header_height - height) / 2
-    elseif provinces and provinces:Visible() then
-        local tab_x, tab_y = provinces:Position()
-        local tab_width, tab_height = provinces:Dimensions()
-        x, y = math.min(x, tab_x + tab_width + 6), tab_y + tab_height + 4
-    end
-    opener:MoveTo(x, math.floor(y))
-    opener:SetVisible(not provinces or provinces:Visible())
+    local x, y = header:Position()
+    local header_width, header_height = header:Dimensions()
+    opener:MoveTo(x + header_width - width - 8, math.floor(y + (header_height - height) / 2))
+    opener:SetVisible(true)
 end
 
 local function reset_selection()
@@ -187,7 +183,7 @@ end
 
 local function effect(job)
     if job.group == "gold" then
-        return string.format("+%d зол. / ход\n%d → %d%% · %.1f х.", job.gain, job.old_share * 100, job.share * 100, job.payback)
+        return string.format("+%d зол. / ход\nОкупится за %.1f х.", job.gain, job.payback)
     elseif job.group == "books" then
         return "+" .. tostring(job.gain) .. " гримуаров / ход"
     end
@@ -281,13 +277,16 @@ function render()
         visible("preset_label" .. i, show_preset)
         visible("preset_slot" .. i, show_preset)
         local level = catalog.preset_builds[draft.levels[i]]
-        local icon = control("slot_icon" .. i)
-        visible("slot_icon" .. i, show_preset and level ~= nil)
-        if icon and show_preset and level then icon:SetImagePath(level.icon, 0, true) end
-        write("preset_label" .. i, level and building_name(draft.levels[i]) or "Пусто")
-        button("preset_slot" .. i, level and "" or "+", not busy, picker_slot == i)
-        local slot = control("preset_slot" .. i)
-        if slot then slot:SetTooltipText(level and building_name(draft.levels[i]) or "Выбрать постройку", true) end
+        if show_preset then
+            local name = level and building_name(draft.levels[i]) or "Пусто"
+            write("preset_label" .. i, name)
+            button("preset_slot" .. i, nil, not busy, picker_slot == i)
+            local slot = control("preset_slot" .. i)
+            if slot then
+                slot:SetImagePath(level and level.icon or empty_slot_icon, building_image_index, true)
+                slot:SetTooltipText(level and name or "Выбрать постройку", true)
+            end
+        end
     end
     local choosing = show_preset and picker_slot ~= nil
     for _, id in ipairs({"picker_bg", "picker_hint", "picker_clear", "picker_cancel"}) do visible(id, choosing) end
@@ -296,12 +295,13 @@ function render()
     button("picker_cancel", "Отмена", not busy)
     for i, key in ipairs(catalog.preset_options) do
         visible("preset_option" .. i, choosing)
-        visible("option_icon" .. i, choosing)
         if choosing then
-            local option, icon = control("preset_option" .. i), control("option_icon" .. i)
-            button("preset_option" .. i, "", not busy, draft.levels[picker_slot] == key)
-            if option then option:SetTooltipText(building_name(key), true) end
-            if icon then icon:SetImagePath(catalog.preset_builds[key].icon, 0, true) end
+            button("preset_option" .. i, nil, not busy, draft.levels[picker_slot] == key)
+            local option = control("preset_option" .. i)
+            if option then
+                option:SetImagePath(catalog.preset_builds[key].icon, building_image_index, true)
+                option:SetTooltipText(building_name(key), true)
+            end
         end
     end
     write("mode_label", "При основании")
@@ -326,8 +326,8 @@ function render()
         or (#queue == 0 and #recent > 0 and "Последние принятые работы" or "К постановке в очередь"))
     write("queue_items", #names > 0 and table.concat(names, "\n") or (#current == 0 and active and not scanning and "Подходящих работ на вкладке нет." or "Выбери работы слева."))
     write("queue_page", #display > 0 and ("Работ " .. #display .. " · " .. queue_page .. " / " .. last_queue_page) or "")
-    button("queue_previous", "←", queue_page > 1)
-    button("queue_next", "→", queue_page < last_queue_page)
+    button("queue_previous", nil, queue_page > 1)
+    button("queue_next", nil, queue_page < last_queue_page)
     write("total", "Всего   " .. cost_gold .. " зол. · " .. cost_supplies .. " рес.")
     write("feedback", feedback ~= "" and feedback or shortage or "")
     button("clear", "Очистить", #queue > 0 and not busy)
@@ -534,6 +534,7 @@ end
 
 local function click(id)
     if id == "cmgr_open" then
+        if not opener:Visible() then return end
         if panel and panel:Visible() then picker_slot = nil; panel:SetVisible(false) else open_management() end
         return
     end
@@ -624,7 +625,7 @@ cm:add_first_tick_callback(function()
     opener:SetInteractive(true)
     update_opener()
     place_opener()
-    cm:repeat_real_callback(place_opener, 400, "changeling_cult_management_launcher")
+    cm:repeat_real_callback(place_opener, 100, "changeling_cult_management_launcher")
     core:add_listener("changeling_cult_management_click", "ComponentLClickUp", function(ctx)
         return ctx.string:sub(1, 5) == "cmgr_"
     end, function(ctx)
@@ -655,5 +656,5 @@ cm:add_first_tick_callback(function()
             if not busy then refresh() end
         end, 150)
     end, true)
-    log("ready|test.4")
+    log("ready|test.5")
 end)

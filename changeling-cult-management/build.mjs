@@ -11,7 +11,7 @@ const entryPath = value => value.replaceAll('/', '\\');
 const skin = 'ui/skins/default/';
 const assets = new Map();
 
-function pixel(name, hex) {
+function texture(name, width, height, pixels) {
   const file = `${prefix}/${name}.png`;
   function chunk(type, contents) {
     const nameAndData = Buffer.concat([Buffer.from(type), contents]);
@@ -22,15 +22,37 @@ function pixel(name, hex) {
     return bytes;
   }
   const header = Buffer.alloc(13);
-  header.writeUInt32BE(1);
-  header.writeUInt32BE(1, 4);
+  header.writeUInt32BE(width);
+  header.writeUInt32BE(height, 4);
   header[8] = 8;
   header[9] = 6;
   assets.set(entryPath(file), Buffer.concat([
     Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', header),
-    chunk('IDAT', deflateSync(Buffer.from('00' + hex + 'ff', 'hex'))), chunk('IEND', Buffer.alloc(0)),
+    chunk('IDAT', deflateSync(pixels)), chunk('IEND', Buffer.alloc(0)),
   ]));
   return file;
+}
+
+function pixel(name, hex) {
+  return texture(name, 1, 1, Buffer.from('00' + hex + 'ff', 'hex'));
+}
+
+function arrowTexture(direction, inactive) {
+  const width = 26;
+  const height = 14;
+  const stride = 1 + width * 4;
+  const pixels = Buffer.alloc(stride * height);
+  const ink = inactive ? [153, 164, 163, 255] : [248, 233, 207, 255];
+  for (let y = 0; y < height; y++) {
+    const fromCenter = Math.abs(y - (height - 1) / 2);
+    for (let x = 0; x < width; x++) {
+      const fromTip = direction === 'left' ? x : width - 1 - x;
+      const head = fromTip < 8 && fromCenter <= fromTip + 0.5;
+      const shaft = fromTip >= 6 && fromCenter <= 1.5;
+      if (head || shaft) pixels.set(ink, y * stride + 1 + x * 4);
+    }
+  }
+  return texture('queue_arrow_' + direction + (inactive ? '_inactive' : ''), width, height, pixels);
 }
 
 const palette = {
@@ -45,7 +67,7 @@ const links = [];
 const components = [];
 function component(id, x, y, width, height, options = {}) {
   const { color = '#F8E9CFFF', size = 14, text = true, action = false, art = [], position = '', layer = 5,
-    align = action ? 'Center' : 'Left', textOffset = action ? '8.00,8.00' : '0.00,0.00' } = options;
+    align = action ? 'Center' : 'Left' } = options;
   const idGuid = guid(id);
   const defaultState = guid(id + 'active');
   const states = action ? ['active', 'selected', 'inactive'] : ['active'];
@@ -56,14 +78,17 @@ function component(id, x, y, width, height, options = {}) {
     const metrics = art.filter(([, , only]) => !only || only === state).map(asset => {
       const index = art.indexOf(asset);
       const image = guid(id + state + 'image' + index);
-      const margin = asset[1] ? ` margin="${asset[1]}" tile="true"` : '';
+      const [, inset, , bounds] = asset;
+      const margin = inset ? ` margin="${inset}" tile="true"` : '';
+      const [imageWidth, imageHeight] = bounds ?? [width, height];
+      const offset = bounds ? ` offset="${((width - imageWidth) / 2).toFixed(2)},${((height - imageHeight) / 2).toFixed(2)}"` : '';
       return `<image this="${image}" uniqueguid="${image}" componentimage="${guid(id+'asset'+index)}"
-        width="${width}" height="${height}"${margin}/>`;
+        width="${imageWidth}" height="${imageHeight}"${offset}${margin}/>`;
     }).join('');
     const selected = action && state === 'selected' ? '#AFF0FFFF' : color;
     const ink = state === 'inactive' ? '#8FA8B1FF' : selected;
     const content = text ? `<component_text textvalign="Center" texthalign="${align}"
-      texthbehaviour="Never split" textxoffset="${textOffset}" textyoffset="0.00,0.00"
+      texthbehaviour="Never split" textxoffset="${action ? '8.00,8.00' : '0.00,0.00'}" textyoffset="0.00,0.00"
       font_m_font_name="${size >= 16 ? 'brand_header' : 'body'}" font_m_size="${size}"
       font_m_colour="${ink}" font_m_leading="2" fontcat_name="${size >= 16 ? 'header_16' : 'body_12'}"/>` : '';
     return `<${state} this="${stateGuid}" uniqueguid="${stateGuid}" name="${state}" width="${width}"
@@ -77,10 +102,10 @@ function component(id, x, y, width, height, options = {}) {
   links.push(`<${id} this="${idGuid}"/>`);
 }
 
-function button(id, x, y, width, height, textOffset) {
+const buttonFrame = [skin + 'button_square_medium_text_active.png', '0.00,25.00,0.00,25.00'];
+function button(id, x, y, width, height) {
   component(id, x, y, width, height, {
-    action: true, textOffset,
-    art: [[skin + 'button_square_medium_text_active.png', '0.00,25.00,0.00,25.00']],
+    action: true, art: [buttonFrame],
   });
 }
 
@@ -99,7 +124,13 @@ function layout(owner) {
 const panel = 'changeling_cult_management';
 const child = name => 'cmgr_' + name;
 const label = (name, x, y, w, h, options) => component(child(name), x, y, w, h, options);
-const control = (name, x, y, w, h, textOffset) => button(child(name), x, y, w, h, textOffset);
+const control = (name, x, y, w, h) => button(child(name), x, y, w, h);
+const queueArrow = (name, x, direction) => component(child(name), x, 397, 66, 34, {action:true, text:false,
+  art:[buttonFrame, [arrowTexture(direction, false), '', 'active', [26,14]],
+    [arrowTexture(direction, true), '', 'inactive', [26,14]]]});
+const buildingTile = (name, x, y) => component(child(name), x, y, 74, 74, {action:true, text:false,
+  art:[[skin + 'building_frame.png'], [skin + 'build_slot_empty.png', '', '', [64,64]],
+    [skin + 'building_frame_selected.png', '', 'selected']]});
 const border = [skin + 'tooltip_frame.png', '16.00,20.00,16.00,20.00'];
 label('top_line', 18, 60, 1260, 2, {text:false, art:[[palette.line]], layer:1});
 label('header', 18, 131, 842, 30, {text:false, art:[[palette.header]], layer:1});
@@ -134,40 +165,36 @@ control('all', 365, 566, 198, 36);
 label('page', 132, 566, 105, 36, {color:'#B8CBD2FF'});
 label('queue_title', 886, 114, 378, 34, {size:18});
 label('queue_items', 886, 155, 378, 238, {size:14});
-control('queue_previous', 883, 397, 66, 33, '0.00,0.00');
+queueArrow('queue_previous', 883, 'left');
 label('queue_page', 960, 397, 230, 33, {size:14, color:'#B8CBD2FF'});
-control('queue_next', 1202, 397, 66, 33, '0.00,0.00');
+queueArrow('queue_next', 1202, 'right');
 label('total', 886, 437, 378, 33, {color:'#E9CB7EFF'});
 control('clear', 883, 477, 106, 36);
 control('review', 996, 477, 272, 36);
 label('feedback', 886, 517, 378, 75, {size:14, color:'#A6E4F4FF'});
 label('preset_heading', 21, 107, 824, 33, {size:18});
-const iconPlaceholder = 'ui/buildings/icons/tze_the_changeling_growth_symbiotic.png';
 for (let index = 1; index <= 4; index++) {
   const x = 24 + (index-1) * 208;
-  control('preset_slot'+index, x+45, 153, 108, 70, '0.00,0.00');
-  label('slot_icon'+index, x+70, 159, 58, 58, {text:false, art:[[iconPlaceholder]], layer:6});
-  label('preset_label'+index, x, 225, 198, 38, {size:14, align:'Center'});
+  buildingTile('preset_slot'+index, x+62, 151);
+  label('preset_label'+index, x, 231, 198, 34, {size:14, align:'Center'});
 }
-label('picker_bg', 18, 271, 842, 243, {text:false, art:[[palette.queue], border], layer:1});
+label('picker_bg', 18, 271, 842, 249, {text:false, art:[[palette.window], border], layer:1});
 label('picker_hint', 31, 278, 785, 29, {size:15});
 for (let index = 1; index <= 16; index++) {
   const x = 33 + (index-1) % 8 * 103;
   const y = 311 + Math.floor((index-1) / 8) * 77;
-  component(child('preset_option'+index), x, y, 71, 70, {action:true, text:false,
-    art:[[palette.alt, '', 'active'], [palette.header, '', 'selected'], border]});
-  label('option_icon'+index, x+7, y+7, 57, 56, {text:false, art:[[iconPlaceholder]], layer:6});
+  buildingTile('preset_option'+index, x, y);
 }
-control('picker_clear', 31, 468, 184, 33);
-control('picker_cancel', 713, 468, 126, 33);
+control('picker_clear', 31, 473, 184, 34);
+control('picker_cancel', 713, 473, 126, 34);
 label('mode_label', 24, 526, 167, 38);
 control('mode', 198, 526, 388, 38);
 control('preset_save', 596, 526, 255, 38);
 label('preset_offer', 24, 572, 391, 36, {color:'#A6E4F4FF'});
 control('preset_next', 420, 572, 145, 36);
 control('preset_apply', 571, 572, 280, 36);
-label('disclosure', 19, 620, 1260, 26, {size:14, color:'#B8CBD2FF'});
-component(panel, 0, 0, 1296, 660, {text:false, layer:250,
+label('disclosure', 19, 629, 1260, 26, {size:14, color:'#B8CBD2FF'});
+component(panel, 0, 0, 1296, 674, {text:false, layer:250,
   position:'docking="Center" component_anchor_point="0.50,0.50" clipchildren="true"',
   art:[[palette.window], border]});
 assets.set(entryPath(prefix + '/panel.twui.xml'), Buffer.from(layout(panel)));
@@ -175,7 +202,11 @@ assets.set(entryPath(prefix + '/panel.twui.xml'), Buffer.from(layout(panel)));
 links.length = 0;
 components.length = 0;
 const open = 'cmgr_open';
-button(open, 0, 0, 80, 28, '0.00,0.00');
+const round = skin + 'button_round_small_';
+component(open, 0, 0, 34, 34, {action:true, text:false, position:'visible="false"',
+  art:[[round + 'active.png', '', 'active'], [round + 'selected.png', '', 'selected'],
+    [round + 'inactive.png', '', 'inactive'],
+    ['ui/skins/wh3_dlc24_tze_the_deceivers/icon_foreign_slot_small.png', '', '', [26,26]]]});
 assets.set(entryPath(prefix + '/open.twui.xml'), Buffer.from(layout(open)));
 
 const parts = await Promise.all(['catalog', 'management', 'native'].map(async name =>

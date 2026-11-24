@@ -54,20 +54,20 @@ local function button()
         SetVisible=function(self,value) self.visible=value end,
         Visible=function(self) return self.visible end,
         SetInteractive=function(self,value) self.enabled=value end,
-        SetImagePath=function(self,value) self.image=value end,
+        SetImagePath=function(self,value,index) self.image,self.image_index=value,index end,
         SetTooltipText=function(self,value) self.tooltip=value end,
     }
 end
 local buttons = setmetatable({}, {__index=function(self,id) local v=button(); rawset(self,id,v); return v end})
 local open, panel = button(), button()
 local root = {Dimensions=function() return 1920,1080 end}
-local provinces = {Visible=function() return true end, Position=function() return 1770,0 end,
-    Dimensions=function() return 40,52 end}
 local provinces_open = true
-local header = {Visible=function() return provinces_open end, Position=function() return 1550,256 end,
+local provinces = {Visible=function() return true end,
+    CurrentState=function() return provinces_open and "selected_hover" or "active" end}
+local header = {Visible=function() return true end, Position=function() return 1550,256 end,
     Dimensions=function() return 345,34 end}
 function open:MoveTo(x, y) self.x, self.y = x, y end
-function open:Dimensions() return 80,28 end
+function open:Dimensions() return 34,34 end
 function open:PropagatePriority(value) self.priority = value end
 local env = setmetatable({catalog=catalog, management=management}, {__index=_G})
 env.out = function() end
@@ -132,7 +132,11 @@ assert(open.parent == root, "Cult launcher must be anchored to the screen root")
 assert(open.x and open.x > 1722 and open.y >= 256, "Cult launcher must be at the right of the provinces heading")
 provinces_open = false
 env.place_opener()
-assert(open.x >= 1810 and open.y >= 52 and open.y < 75, "Closed sidebar keeps the launcher below the provinces tab")
+assert(not open:Visible(), "Closing Provinces must hide the cult launcher")
+click("open")
+assert(not panel:Visible(), "A hidden launcher must not open the cult panel")
+provinces_open = true
+env.place_opener()
 assert(open:Visible() and open.enabled and open.priority > 20, "Cult launcher must be visible and clickable above the HUD")
 assert(open.path:sub(-9) == ".twui.xml", "Cult launcher must load the full layout path")
 click("open")
@@ -140,6 +144,7 @@ assert(panel:Visible())
 assert(panel.path:sub(-9) == ".twui.xml", "Cult panel must load the full layout path")
 flush()
 assert(buttons.cmgr_place1.text=="wei" and buttons.cmgr_place2.text=="hai")
+assert(buttons.cmgr_effect1.text:match("^%+%d+ зол%. / ход\nОкупится за %d+%.%d х%.$"), "Show only gold per turn and payback")
 click("all")
 click("review")
 assert(#issued==0 and buttons.cmgr_review.text=="Поставить в очередь")
@@ -159,7 +164,7 @@ event("ForeignSlotManagerCreatedEvent", {
     requesting_faction=function() return {name=function() return key end} end,
     is_allied=function() return false end, region=function() return locations.new end,
 })
-assert(open.text=="Культы" and open.tooltip:find("1",1,true) and #issued==2)
+assert(open.text==nil and open.tooltip:find("1",1,true) and #issued==2)
 click("preset")
 click("preset_apply")
 assert(#issued==2 and buttons.cmgr_review.text=="Поставить в очередь")
@@ -171,7 +176,7 @@ click("review")
 assert(#issued==3 and issued[3].region=="new")
 enqueued[12]=true
 flush()
-assert(open.text=="Культы")
+assert(open.text==nil and open.tooltip=="Управление культами")
 
 add_site("wei",15,spread,"remove")
 add_site("hai",16,spread,"remove")
@@ -195,8 +200,9 @@ assert(buttons.cmgr_pick1.enabled)
 
 click("preset")
 assert(buttons.cmgr_preset_slot4.visible, "A new cult has four preset slots")
+assert(buttons.cmgr_preset_slot4.image=="ui/skins/default/build_slot_empty.png" and buttons.cmgr_preset_slot4.image_index==1)
 click("preset_slot4")
-assert(buttons.cmgr_preset_option1.visible and buttons.cmgr_option_icon1.image:find("ui/buildings/icons/",1,true))
+assert(buttons.cmgr_preset_option1.visible and buttons.cmgr_preset_option1.image:find("ui/buildings/icons/",1,true))
 local before = save.changeling_cult_management_preset.levels[4]
 click("preset_option1")
 click("preset_save")
