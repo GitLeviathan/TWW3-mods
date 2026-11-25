@@ -85,7 +85,7 @@ function component(id, x, y, width, height, options = {}) {
       return `<image this="${image}" uniqueguid="${image}" componentimage="${guid(id+'asset'+index)}"
         width="${imageWidth}" height="${imageHeight}"${offset}${margin}/>`;
     }).join('');
-    const selected = action && state === 'selected' ? '#AFF0FFFF' : color;
+    const selected = action && state === 'selected' ? '#FFF2CFFF' : color;
     const ink = state === 'inactive' ? '#8FA8B1FF' : selected;
     const content = text ? `<component_text textvalign="Center" texthalign="${align}"
       texthbehaviour="Never split" textxoffset="${action ? '8.00,8.00' : '0.00,0.00'}" textyoffset="0.00,0.00"
@@ -102,10 +102,11 @@ function component(id, x, y, width, height, options = {}) {
   links.push(`<${id} this="${idGuid}"/>`);
 }
 
-const buttonFrame = [skin + 'button_square_medium_text_active.png', '0.00,25.00,0.00,25.00'];
+const buttonFrames = ['active', 'selected', 'inactive'].map(state =>
+  [skin + `button_square_medium_text_${state}.png`, '0.00,25.00,0.00,25.00', state]);
 function button(id, x, y, width, height) {
   component(id, x, y, width, height, {
-    action: true, art: [buttonFrame],
+    action: true, art: buttonFrames,
   });
 }
 
@@ -126,7 +127,7 @@ const child = name => 'cmgr_' + name;
 const label = (name, x, y, w, h, options) => component(child(name), x, y, w, h, options);
 const control = (name, x, y, w, h) => button(child(name), x, y, w, h);
 const queueArrow = (name, x, direction) => component(child(name), x, 397, 66, 34, {action:true, text:false,
-  art:[buttonFrame, [arrowTexture(direction, false), '', 'active', [26,14]],
+  art:[...buttonFrames, [arrowTexture(direction, false), '', 'active', [26,14]],
     [arrowTexture(direction, true), '', 'inactive', [26,14]]]});
 const buildingTile = (name, x, y) => component(child(name), x, y, 74, 74, {action:true, text:false,
   art:[[skin + 'building_frame.png'], [skin + 'build_slot_empty.png', '', '', [64,64]],

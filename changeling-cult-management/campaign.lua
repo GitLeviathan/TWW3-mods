@@ -15,7 +15,7 @@ local criteria = {
 local tiers = {{1,"I"}, {2,"II"}, {3,"III"}}
 local current_tier = {"current_tier", "Текущий уровень", tiers}
 local building_fields = {{"present", "Наличие постройки", {{false,"Нет"}, {true,"Есть"}}},
-    current_tier, {"tier", "Уровень после работы", tiers}}
+    current_tier}
 local remove_fields = {current_tier}
 local effect_fields = {
     gold = {{"gain", "Золото за ход", {{100,"от 100"}, {250,"от 250"}, {500,"от 500"}}},
