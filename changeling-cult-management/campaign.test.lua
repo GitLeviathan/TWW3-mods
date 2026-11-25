@@ -314,4 +314,15 @@ assert(not buttons.cmgr_clear.enabled)
 click("next")
 assert(buttons.cmgr_effect2.text=="149.5 > 150 зол. / ход\n+0.5 · окупится за 200.0 х.",
     "Fractional income comparison must agree with the displayed gain and payback")
+add_site("hai",60,parasitic2,"upgrade")
+entries[#entries].job.current = parasitic1
+add_site("wei",61,"wh3_dlc24_tze_the_changeling_income_symbiotic_2","upgrade")
+entries[#entries].job.current = income
+click("open"); click("open"); flush(); click("gold")
+assert(buttons.cmgr_place1.text=="hai" and buttons.cmgr_place2.text=="wei")
+assert(buttons.cmgr_building1.text:find("паразитизм",1,true) and buttons.cmgr_building2.text:find("симбиоз",1,true),
+    "Income panel must show upgrades from both branches")
+assert(buttons.cmgr_effect1.text=="+150 зол. / ход\nОкупится за 6.7 х.")
+click("pick1"); click("review")
+assert(buttons.cmgr_review.text=="Поставить в очередь", "Parasitic upgrades use the ordinary confirmation flow")
 print("Cult management campaign: opening, ranked rows, native queue sequencing, offer, insufficient resources and completion passed")

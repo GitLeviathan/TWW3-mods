@@ -64,7 +64,37 @@ assert(#preset==2 and preset[1].slot~=preset[2].slot)
 assert(not logic.preset(jobs, buildings, "wei", {"books1","books1"}))
 assert(not logic.preset(jobs, buildings, "hai", {"books1"}))
 local catalog = dofile("catalog.lua")
+-- Both branches must contribute improvements to each ordinary category.
+local branch_sites, branch_jobs = {}, {}
+for group, chain in pairs({gold="income",books="growth",spread="expansion"}) do
+    for _, branch in ipairs({"symbiotic","parasitic"}) do
+        local region = group .. branch
+        branch_sites[region] = {name=region,gdp=1000,targets=2}
+        local key = "wh3_dlc24_tze_the_changeling_" .. chain .. "_" .. branch .. "_"
+        branch_jobs[#branch_jobs+1] = job(region,#branch_jobs+100,key.."2",key.."1","upgrade",1000)
+    end
+end
+local branch_rows = logic.rank(branch_jobs,branch_sites,catalog.builds)
+for _, group in ipairs({"gold","books","spread"}) do
+    assert(#branch_rows[group]==2, group .. " must consider upgrades from both cult branches")
+    local seen = {}
+    for _, entry in ipairs(branch_rows[group]) do
+        seen[catalog.builds[entry.level].branch] = true
+        if group=="gold" and catalog.builds[entry.level].branch=="parasitic" then
+            assert(entry.gain==150 and math.abs(entry.payback-1000/150)<.001)
+        end
+    end
+    assert(seen.symbiotic and seen.parasitic)
+end
+local flat_build = job("newflat",200,"wh3_dlc24_tze_the_changeling_income_parasitic_1",nil,"build",300)
+local flat_rows = logic.rank({flat_build},{newflat={name="New",gdp=0,targets=0}},catalog.builds).gold
+assert(#flat_rows==1 and flat_rows[1].gain==150 and flat_rows[1].payback==2,
+    "A new parasitic income building is valid even with zero host GDP")
 local prefix = "wh3_dlc24_tze_the_changeling_income_"
+local lower_tier = logic.rank({job("low",201,prefix.."parasitic_1",prefix.."symbiotic_2","upgrade",100)},
+    {low={name="Low",gdp=100,targets=0}},catalog.builds)
+assert(#lower_tier.gold==0 and #lower_tier.conversion==0,
+    "Profitable lower-tier branch changes must not bypass the replacement restriction through Income")
 local conversion_sites = {low={name="Low",gdp=200,targets=0}, other={name="Other",gdp=100,targets=0},
     rich={name="Rich",gdp=2000,targets=0}}
 local conversions = {

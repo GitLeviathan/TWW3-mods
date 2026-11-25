@@ -7,7 +7,7 @@ local per_page = 6
 local tabs = {"gold", "conversion", "books", "spread", "remove"}
 local tab_names = {gold="Доход", books="Гримуары", spread="Распространение", remove="Снос", conversion="Замена"}
 local criteria = {
-    gold = "Сначала быстрее окупится · только постройки с долей дохода поселения",
+    gold = "Сначала быстрее окупится · симбиотические и паразитические постройки",
     books = "Сначала дешевле по золоту, затем по ресурсам культа",
     spread = "Сначала без постройки, затем по числу доступных регионов",
     remove = "Постройки распространения в культах без доступных соседних поселений",
@@ -765,5 +765,5 @@ cm:add_first_tick_callback(function()
             if not busy then refresh() end
         end, 150)
     end, true)
-    log("ready|test.11")
+    log("ready|test.12")
 end)

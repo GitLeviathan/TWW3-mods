@@ -57,10 +57,10 @@ function management.rank(jobs, sites, buildings, filters, reverse)
                     entry.group = "remove"
                     if matches(entry, level, current, filters.remove) then result.remove[#result.remove + 1] = entry end
                 end
-            else
+            elseif not (current.tier and level.tier and level.tier < current.tier) then
                 local conversion = job.kind == "upgrade" and current.group == "gold" and level.group == "gold"
                     and current.branch == "symbiotic" and level.branch == "parasitic" and level.tier >= current.tier
-                if level.group == "gold" and (level.share or conversion) then
+                if level.group == "gold" and (level.share or level.flat_gold) then
                     local old_income, new_income = management.income(site, current, level)
                     entry.gain = math.floor(new_income - old_income + .5)
                     if conversion then
