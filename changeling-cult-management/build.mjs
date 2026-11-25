@@ -146,9 +146,18 @@ control('spread', 312, 67, 182, 31);
 control('remove', 501, 67, 112, 31);
 control('preset', 1080, 67, 198, 31);
 label('sort', 19, 104, 842, 24, {size:14, color:'#B8DDE5FF'});
-label('heading_place', 28, 132, 355, 28);
-label('heading_effect', 394, 132, 233, 28);
-label('heading_cost', 632, 132, 212, 28);
+control('heading_place', 24, 132, 360, 28);
+control('heading_effect', 389, 132, 238, 28);
+control('heading_cost', 632, 132, 222, 28);
+for (let i = 1; i <= 3; i++) {
+  const y = 179 + (i - 1) * 50;
+  label('filter_label_' + i, 31, y, 176, 34);
+  for (let j = 1; j <= 5; j++) {
+    control(`filter_option_${i}_${j}`, 213 + (j - 1) * 125, y, 119, 34);
+  }
+}
+control('filter_done', 621, 351, 232, 36);
+control('filter_reset', 652, 566, 202, 36);
 for (let index = 1; index <= 6; index++) {
   const y = 162 + (index-1) * 66;
   label('row_bg'+index, 18, y, 842, 65, {text:false, art:[[index%2 ? palette.row : palette.alt]], layer:1});

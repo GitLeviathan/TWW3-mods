@@ -1,13 +1,13 @@
 local logic = dofile("management.lua")
 local buildings = {
-    income1 = {group="gold", share=.50, host_bonus=.10},
-    income2 = {group="gold", share=.75, host_bonus=.25},
+    income1 = {group="gold", tier=1, share=.50, host_bonus=.10},
+    income2 = {group="gold", tier=2, share=.75, host_bonus=.25},
     income3 = {group="gold", share=1, host_bonus=.50},
     tribute = {group="gold", flat_gold=150, host_bonus=-.10},
     books1 = {group="books", books=8},
     books2 = {group="books", books=12},
-    spread1 = {group="spread", spread=2},
-    spread2 = {group="spread", spread=4},
+    spread1 = {group="spread", tier=1, spread=2},
+    spread2 = {group="spread", tier=2, spread=4},
 }
 local sites = {
     wei = {name="Вэй-Цзинь", gdp=8000, provinces=1, targets=3},
@@ -45,6 +45,13 @@ assert(#rows.books==3 and rows.books[1].region=="wei" and rows.books[2].region==
 assert(#rows.spread==3 and rows.spread[1].region=="wei" and rows.spread[2].region=="red")
 assert(rows.spread[3].region=="fort" and rows.spread[3].kind=="upgrade")
 assert(#rows.remove==1 and rows.remove[1].region=="hai")
+local filtered = logic.rank(jobs, sites, buildings, {spread={targets=3, present=true, current_tier=1, tier=2}})
+assert(#filtered.spread==1 and filtered.spread[1].region=="fort")
+filtered = logic.rank(jobs, sites, buildings, {spread={targets=4, present=false}})
+assert(#filtered.spread==0)
+local alternatives = {job("wei", 1, "income2", "income1", "upgrade", 1000, 20), job("wei", 2, "income1", nil, "build", 2000, 10)}
+filtered = logic.rank(alternatives, sites, buildings, {gold={tier=1, supplies=10, turns=2}})
+assert(#filtered.gold==1 and filtered.gold[1].slot==2, "Filter before choosing one job per settlement")
 local preset = logic.preset(jobs, buildings, "wei", {"books1", "spread1"})
 assert(#preset==2 and preset[1].slot~=preset[2].slot)
 assert(not logic.preset(jobs, buildings, "wei", {"books1","books1"}))

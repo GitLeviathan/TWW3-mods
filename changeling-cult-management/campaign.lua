@@ -4,7 +4,6 @@ local building_image_index = 1 -- The tile's first image is the parchment behind
 local saved_key = "changeling_cult_management_preset"
 local inbox_key = "changeling_cult_management_new_cults"
 local per_page = 6
-local empty = {gold={}, books={}, spread={}, remove={}}
 local tabs = {"gold", "books", "spread", "remove"}
 local tab_names = {gold="Доход", books="Гримуары", spread="Распространение", remove="Снос"}
 local criteria = {
@@ -12,6 +11,22 @@ local criteria = {
     books = "Сначала дешевле по золоту, затем по ресурсам культа",
     spread = "Сначала без постройки, затем по числу доступных регионов",
     remove = "Постройки распространения в культах без доступных соседних поселений",
+}
+local tiers = {{1,"I"}, {2,"II"}, {3,"III"}}
+local current_tier = {"current_tier", "Текущий уровень", tiers}
+local building_fields = {{"present", "Наличие постройки", {{false,"Нет"}, {true,"Есть"}}},
+    current_tier, {"tier", "Уровень после работы", tiers}}
+local remove_fields = {current_tier}
+local effect_fields = {
+    gold = {{"gain", "Золото за ход", {{100,"от 100"}, {250,"от 250"}, {500,"от 500"}}},
+        {"payback", "Окупаемость", {{1,"до 1 х."}, {3,"до 3 х."}, {5,"до 5 х."}}}},
+    books = {{"gain", "Гримуары за ход", {{4,"от 4"}, {8,"от 8"}, {12,"от 12"}}}},
+    spread = {{"targets", "Доступные регионы", {{1,"от 1"}, {2,"от 2"}, {3,"от 3"}, {5,"от 5"}}}},
+}
+local cost_fields = {
+    {"gold", "Золото", {{1000,"до 1 000"}, {2000,"до 2 000"}, {5000,"до 5 000"}}},
+    {"supplies", "Ресурсы культа", {{10,"до 10"}, {20,"до 20"}, {40,"до 40"}}},
+    {"turns", "Срок", {{1,"до 1 х."}, {3,"до 3 х."}, {5,"до 5 х."}}},
 }
 local modes = {"off", "offer", "auto"}
 local mode_name = {off="Вручную", offer="Предложить пресет", auto="Автоматически при основании"}
@@ -21,7 +36,10 @@ local draft
 
 local opener, panel
 local controls, pending, selections, selected_slots, recent = {}, {}, {}, {}, {}
-local rows, tab, page = empty, "gold", 1
+local scan_jobs, scan_sites = {}, {}
+local rows, tab, page = {gold={}, books={}, spread={}, remove={}}, "gold", 1
+local filters = {gold={}, books={}, spread={}, remove={}}
+local filter_column
 local queue_page, offer_index = 1, 1
 local reviewing, scanning, busy = nil, false, false
 local scan_id = 0
@@ -210,6 +228,52 @@ local function allowance(gold, supplies)
     return "Не хватает " .. math.max(0, gold - purse) .. " зол. и " .. math.max(0, supplies - stock) .. " ресурсов культа."
 end
 
+local function fields_for(column)
+    if column == "heading_place" then return tab == "remove" and remove_fields or building_fields end
+    if column == "heading_effect" then return effect_fields[tab] end
+    if column == "heading_cost" and tab ~= "remove" then return cost_fields end
+end
+
+local function apply_filters()
+    rows = management.rank(scan_jobs, scan_sites, catalog.builds, filters)
+end
+
+local function draw_filters(active, count)
+    local current = filters[tab]
+    for _, column in ipairs({"heading_place", "heading_effect", "heading_cost"}) do
+        local fields = fields_for(column)
+        local filtered = false
+        for _, field in ipairs(fields or {}) do filtered = filtered or current[field[1]] ~= nil end
+        local title = column == "heading_place" and "Поселение и постройка"
+            or column == "heading_cost" and "Цена и срок"
+            or tab == "gold" and "Прибавка и окупаемость" or tab == "books" and "Прибавка"
+            or tab == "spread" and "Доступные регионы" or "Доступные цели"
+        visible(column, active)
+        button(column, title .. (filtered and " ·" or ""), fields ~= nil and not busy, filter_column == column or filtered)
+    end
+    local fields = active and fields_for(filter_column)
+    for i = 1, 3 do
+        local field = fields and fields[i]
+        visible("filter_label_" .. i, not not field)
+        if field then write("filter_label_" .. i, field[2]) end
+        for j = 1, 5 do
+            local option = field and field[3][j-1]
+            local id = "filter_option_" .. i .. "_" .. j
+            local show = field and (j == 1 or option ~= nil)
+            visible(id, not not show)
+            if show then
+                local value
+                if option then value = option[1] end
+                button(id, option and option[2] or "Любой", not busy, current[field[1]] == value)
+            end
+        end
+    end
+    visible("filter_done", not not fields)
+    button("filter_done", "Показать (" .. count .. ")", not busy)
+    visible("filter_reset", active and next(current) ~= nil)
+    button("filter_reset", "Сбросить фильтры", not busy)
+end
+
 function render()
     if not panel or not panel:Visible() then return end
     local gold, supplies = balances()
@@ -220,21 +284,21 @@ function render()
     for _, key in ipairs(tabs) do button(key, tab_names[key], not busy, not show_preset and key == tab) end
     button("preset", "Пресет построек", not busy, show_preset)
     local active = not show_preset
-    for _, id in ipairs({"sort", "header", "heading_place", "heading_effect", "heading_cost", "previous", "next", "all", "page"}) do
+    for _, id in ipairs({"sort", "header"}) do
         visible(id, active)
     end
+    local listing = active and not filter_column
+    for _, id in ipairs({"previous", "next", "all", "page"}) do visible(id, listing) end
     local current = rows[tab]
-    write("sort", scanning and "Обновляю список работ…" or (#current == 0 and "Подходящих поселений нет." or criteria[tab]))
-    write("heading_place", "Поселение и постройка")
-    write("heading_effect", tab == "gold" and "Прибавка и окупаемость" or tab == "books" and "Прибавка"
-        or tab == "spread" and "Доступные регионы" or "Доступные цели")
-    write("heading_cost", "Цена и срок")
+    draw_filters(active, #current)
+    write("sort", scanning and "Обновляю список работ…" or (#current == 0 and "Подходящих работ нет."
+        or next(filters[tab]) and ("Работ по фильтрам: " .. #current) or criteria[tab]))
     local last_page = math.max(1, math.ceil(#current / per_page))
     page = math.min(page, last_page)
     page_jobs = {}
     local all_selected = true
     for i = 1, per_page do
-        local job = active and current[(page - 1) * per_page + i]
+        local job = listing and current[(page - 1) * per_page + i]
         local selected = job and is_selected(job)
         for _, id in ipairs({"row_bg", "place", "building", "effect", "price", "pick"}) do visible(id .. i, not not job) end
         visible("row_mark" .. i, not not selected)
@@ -361,7 +425,8 @@ function refresh()
         end
         index = index + 3
         if index < count then cm:real_callback(scan, 25); return end
-        rows = management.rank(jobs, sites, catalog.builds)
+        scan_jobs, scan_sites = jobs, sites
+        apply_filters()
         scanning = false
         log("scan|cults=" .. count .. "|jobs=" .. #jobs)
         render()
@@ -411,11 +476,10 @@ local function execute(queue, origin)
                 recent[i] = queue[i]
                 accepted[queue[i].slot] = true
             end
-            for _, jobs in pairs(rows) do
-                for i = #jobs, 1, -1 do
-                    if accepted[jobs[i].slot] then table.remove(jobs, i) end
-                end
+            for i = #scan_jobs, 1, -1 do
+                if accepted[scan_jobs[i].slot] then table.remove(scan_jobs, i) end
             end
+            apply_filters()
         end
         reset_selection()
         feedback = completed .. " из " .. #queue .. " работ приняты игрой." .. (reason and ("\n" .. reason) or "")
@@ -530,18 +594,35 @@ end
 local function click(id)
     if id == "cmgr_open" then
         if not opener:Visible() then return end
-        if panel and panel:Visible() then picker_slot = nil; panel:SetVisible(false) else open_management() end
+        if panel and panel:Visible() then picker_slot, filter_column = nil, nil; panel:SetVisible(false) else open_management() end
         return
     end
     if not panel or not panel:Visible() then return end
     local action = id:sub(6)
-    if action == "close" then picker_slot = nil; panel:SetVisible(false); return end
+    if action == "close" then picker_slot, filter_column = nil, nil; panel:SetVisible(false); return end
     if busy then return end
     feedback = ""
     if tab_names[action] then
-        tab, page, show_preset, picker_slot = action, 1, false, nil
+        tab, page, show_preset, picker_slot, filter_column = action, 1, false, nil, nil
     elseif action == "preset" then
-        show_preset, picker_slot = not show_preset, nil
+        show_preset, picker_slot, filter_column = not show_preset, nil, nil
+    elseif not show_preset and fields_for(action) then
+        filter_column = filter_column ~= action and action or nil
+    elseif action == "filter_done" then
+        filter_column = nil
+    elseif action == "filter_reset" and not show_preset then
+        filters[tab], page = {}, 1
+        apply_filters()
+    elseif filter_column and action:match("^filter_option_") then
+        local row, choice = action:match("^filter_option_(%d)_(%d)$")
+        local field = fields_for(filter_column)[tonumber(row)]
+        local option = field and field[3][tonumber(choice)-1]
+        if field and (choice == "1" or option) then
+            local value
+            if option then value = option[1] end
+            filters[tab][field[1]], page = value, 1
+            apply_filters()
+        end
     elseif show_preset and picker_slot and action == "picker_clear" then
         draft.levels[picker_slot], picker_slot = "", nil
     elseif action == "picker_cancel" then
@@ -651,5 +732,5 @@ cm:add_first_tick_callback(function()
             if not busy then refresh() end
         end, 150)
     end, true)
-    log("ready|test.6")
+    log("ready|test.7")
 end)

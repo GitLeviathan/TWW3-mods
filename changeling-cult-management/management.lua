@@ -14,7 +14,23 @@ local function before(a, b)
     return a.level < b.level
 end
 
-function management.rank(jobs, sites, buildings)
+local function matches(entry, level, current, filter)
+    if not filter then return true end
+    local present = entry.current ~= nil
+    if entry.group == "spread" then present = not entry.new_spread end
+    return (filter.present == nil or filter.present == present)
+        and (not filter.current_tier or current.tier == filter.current_tier)
+        and (not filter.tier or level.tier == filter.tier)
+        and (not filter.targets or entry.site.targets >= filter.targets)
+        and (not filter.gain or entry.gain >= filter.gain)
+        and (not filter.payback or entry.payback <= filter.payback)
+        and (not filter.gold or entry.gold <= filter.gold)
+        and (not filter.supplies or entry.supplies <= filter.supplies)
+        and (not filter.turns or entry.turns <= filter.turns)
+end
+
+function management.rank(jobs, sites, buildings, filters)
+    filters = filters or {}
     local result = {gold={}, books={}, spread={}, remove={}}
     local best = {gold={}, books={}, spread={}}
     local has_spread = {}
@@ -33,7 +49,7 @@ function management.rank(jobs, sites, buildings)
             if job.kind == "remove" then
                 if level.group == "spread" and site.targets == 0 then
                     entry.group = "remove"
-                    result.remove[#result.remove + 1] = entry
+                    if matches(entry, level, current, filters.remove) then result.remove[#result.remove + 1] = entry end
                 end
             else
                 if level.group == "gold" and level.share then
@@ -49,7 +65,7 @@ function management.rank(jobs, sites, buildings)
                     entry.new_spread = not has_spread[job.region]
                     entry.gain = level.spread - (current.spread or 0)
                 end
-                if entry.gain and entry.gain > 0 then
+                if entry.gain and entry.gain > 0 and matches(entry, level, current, filters[entry.group]) then
                     local group = best[entry.group]
                     local other = group[job.region]
                     if not other or before(entry, other) then group[job.region] = entry end
