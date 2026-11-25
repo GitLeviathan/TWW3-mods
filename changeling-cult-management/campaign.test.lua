@@ -239,4 +239,79 @@ click("preset_option1")
 click("preset_save")
 assert(save.changeling_cult_management_preset.levels[4] ~= before, "The icon chooser writes to the selected fourth slot")
 assert(not buttons.cmgr_preset_option1.visible)
+-- Two native alternatives for the same occupied slot, plus another cult.
+local parasitic1 = "wh3_dlc24_tze_the_changeling_income_parasitic_1"
+local parasitic2 = "wh3_dlc24_tze_the_changeling_income_parasitic_2"
+locations.wei.gdp = function() return 200 end
+locations.hai.gdp = function() return 100 end
+local function add_conversion(name,slot,level,cost)
+    add_site(name,slot,level,"upgrade")
+    local job = entries[#entries].job
+    job.current,job.gold = income,cost
+end
+add_conversion("wei",30,parasitic1,100)
+add_conversion("wei",30,parasitic2,600)
+add_conversion("hai",31,parasitic1,400)
+click("clear")
+click("open"); click("open"); flush()
+click("conversion")
+assert(buttons.cmgr_conversion.state=="selected" and buttons.cmgr_place1.text=="wei")
+assert(buttons.cmgr_building1.text:find("Симбиоз I > Паразитизм I",1,true))
+assert(buttons.cmgr_effect1.text=="100 > 150 зол. / ход\n+50 · окупится за 2.0 х.")
+assert(buttons.cmgr_pick3.visible and not buttons.cmgr_pick4.visible, "Retain both alternatives and the other cult")
+click("pick1"); click("pick2")
+assert(buttons.cmgr_pick1.text=="Выбрать" and buttons.cmgr_pick2.text=="Убрать")
+assert(buttons.cmgr_total.text=="Всего   600 зол. · 10 рес.")
+click("all")
+assert(buttons.cmgr_pick2.text=="Убрать" and buttons.cmgr_total.text=="Всего   1000 зол. · 20 рес.",
+    "Selecting a page preserves a manually chosen alternative")
+click("pick3")
+click("sort_direction")
+assert(buttons.cmgr_place1.text=="hai" and buttons.cmgr_pick2.text=="Убрать")
+click("gold"); click("conversion")
+assert(buttons.cmgr_place1.text=="hai", "Replacement tab remembers direction and selection")
+click("sort_direction"); click("clear"); click("all")
+assert(buttons.cmgr_pick1.text=="Убрать" and buttons.cmgr_pick2.text=="Выбрать" and buttons.cmgr_pick3.text=="Убрать")
+assert(buttons.cmgr_total.text=="Всего   500 зол. · 20 рес.", "Page picks first alternative per slot")
+assert(buttons.cmgr_all.text=="Снять на странице")
+click("all")
+assert(not buttons.cmgr_clear.enabled, "Page toggle clears both distinct slots")
+click("heading_place")
+assert(buttons.cmgr_filter_label_1.text=="Текущий уровень" and not buttons.cmgr_filter_label_2.visible)
+click("filter_option_1_3"); click("filter_done")
+assert(not buttons.cmgr_place1.visible)
+click("filter_reset")
+click("heading_effect"); click("filter_option_1_3"); click("filter_done")
+assert(not buttons.cmgr_pick1.visible, "No conversion reaches the 250 gain threshold")
+click("heading_effect"); click("filter_option_1_2"); click("filter_done")
+assert(buttons.cmgr_pick1.visible and buttons.cmgr_pick2.visible and not buttons.cmgr_pick3.visible,
+    "The 100 gain threshold retains the higher-tier option and the other cult")
+click("filter_reset")
+click("pick2"); click("pick3"); click("review")
+assert(buttons.cmgr_review.text=="Поставить в очередь" and buttons.cmgr_total.text=="Всего   1000 зол. · 20 рес.")
+local previous_issued = #issued
+click("review")
+assert(#issued==previous_issued+1 and issued[#issued].kind=="upgrade" and issued[#issued].level==parasitic2)
+enqueued[30]=true; step()
+assert(#issued==previous_issued+2 and issued[#issued].slot==31)
+enqueued[31]=true; flush()
+assert(buttons.cmgr_feedback.text:find("2 из 2",1,true))
+-- Alternatives for one slot are on opposite sides of a page boundary.
+add_conversion("wei",40,parasitic1,100)
+add_conversion("wei",40,parasitic2,2000)
+for slot=41,45 do add_conversion("hai",slot,parasitic1,300) end
+locations.new.gdp = function() return 299 end
+add_conversion("new",50,parasitic1,100)
+click("open"); click("open"); flush()
+click("next")
+click("pick1") -- higher-tier alternative, on page 2
+click("previous")
+click("all")
+assert(buttons.cmgr_total.text=="Всего   3500 зол. · 60 рес.")
+assert(buttons.cmgr_all.text=="Снять на странице", "Page toggle must recognize a selected alternative on another page")
+click("all")
+assert(not buttons.cmgr_clear.enabled)
+click("next")
+assert(buttons.cmgr_effect2.text=="149.5 > 150 зол. / ход\n+0.5 · окупится за 200.0 х.",
+    "Fractional income comparison must agree with the displayed gain and payback")
 print("Cult management campaign: opening, ranked rows, native queue sequencing, offer, insufficient resources and completion passed")

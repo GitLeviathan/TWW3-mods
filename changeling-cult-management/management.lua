@@ -6,12 +6,18 @@ local function before(a, b)
         if a.site.targets ~= b.site.targets then return a.site.targets > b.site.targets end
         if a.gain ~= b.gain then return a.gain > b.gain end
     end
-    if a.group == "gold" and a.payback ~= b.payback then return a.payback < b.payback end
+    if (a.group == "gold" or a.group == "conversion") and a.payback ~= b.payback then return a.payback < b.payback end
     if a.gold ~= b.gold then return a.gold < b.gold end
     if a.supplies ~= b.supplies then return a.supplies < b.supplies end
     if a.site.name ~= b.site.name then return a.site.name < b.site.name end
     if a.slot ~= b.slot then return a.slot < b.slot end
     return a.level < b.level
+end
+
+function management.income(site, current, level)
+    local new_gdp = site.gdp * (1 + (level.host_bonus or 0)) / (1 + (current.host_bonus or 0))
+    return site.gdp * (current.share or 0) + (current.flat_gold or 0),
+        new_gdp * (level.share or 0) + (level.flat_gold or 0)
 end
 
 local function matches(entry, level, current, filter)
@@ -31,7 +37,7 @@ end
 
 function management.rank(jobs, sites, buildings, filters, reverse)
     filters = filters or {}
-    local result = {gold={}, books={}, spread={}, remove={}}
+    local result = {gold={}, books={}, spread={}, remove={}, conversion={}}
     local best = {gold={}, books={}, spread={}}
     local has_spread = {}
     for key, site in pairs(sites) do has_spread[key] = site.has_spread end
@@ -52,11 +58,16 @@ function management.rank(jobs, sites, buildings, filters, reverse)
                     if matches(entry, level, current, filters.remove) then result.remove[#result.remove + 1] = entry end
                 end
             else
-                if level.group == "gold" and level.share then
-                    local gdp = site.gdp
-                    local new_gdp = gdp * (1 + level.host_bonus) / (1 + (current.host_bonus or 0))
-                    local old_income = gdp * (current.share or 0) + (current.flat_gold or 0)
-                    entry.gain = math.floor(new_gdp * level.share - old_income + .5)
+                local conversion = job.kind == "upgrade" and current.group == "gold" and level.group == "gold"
+                    and current.branch == "symbiotic" and level.branch == "parasitic" and level.tier >= current.tier
+                if level.group == "gold" and (level.share or conversion) then
+                    local old_income, new_income = management.income(site, current, level)
+                    entry.gain = math.floor(new_income - old_income + .5)
+                    if conversion then
+                        entry.group = "conversion"
+                        entry.income_before, entry.income_after = old_income, new_income
+                        entry.gain = new_income - old_income
+                    end
                     if entry.gain > 0 then entry.payback = entry.gold / entry.gain end
                 elseif level.group == "books" then
                     entry.gain = level.books - (current.books or 0)
@@ -66,9 +77,13 @@ function management.rank(jobs, sites, buildings, filters, reverse)
                     entry.gain = level.spread - (current.spread or 0)
                 end
                 if entry.gain and entry.gain > 0 and matches(entry, level, current, filters[entry.group]) then
-                    local group = best[entry.group]
-                    local other = group[job.region]
-                    if not other or before(entry, other) then group[job.region] = entry end
+                    if entry.group == "conversion" then
+                        result.conversion[#result.conversion + 1] = entry
+                    else
+                        local group = best[entry.group]
+                        local other = group[job.region]
+                        if not other or before(entry, other) then group[job.region] = entry end
+                    end
                 end
             end
         end

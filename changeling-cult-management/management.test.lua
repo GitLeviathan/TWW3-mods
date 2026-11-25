@@ -64,6 +64,39 @@ assert(#preset==2 and preset[1].slot~=preset[2].slot)
 assert(not logic.preset(jobs, buildings, "wei", {"books1","books1"}))
 assert(not logic.preset(jobs, buildings, "hai", {"books1"}))
 local catalog = dofile("catalog.lua")
+local prefix = "wh3_dlc24_tze_the_changeling_income_"
+local conversion_sites = {low={name="Low",gdp=200,targets=0}, other={name="Other",gdp=100,targets=0},
+    rich={name="Rich",gdp=2000,targets=0}}
+local conversions = {
+    job("low",20,prefix.."parasitic_2",prefix.."symbiotic_2","upgrade",300),
+    job("low",20,prefix.."parasitic_3",prefix.."symbiotic_2","upgrade",900),
+    job("other",21,prefix.."parasitic_1",prefix.."symbiotic_1","upgrade",400),
+    job("low",22,prefix.."parasitic_1",prefix.."symbiotic_2","upgrade"), -- downgrade
+    job("rich",23,prefix.."parasitic_3",prefix.."symbiotic_3","upgrade"), -- loss
+    job("low",24,prefix.."symbiotic_3",prefix.."parasitic_2","upgrade"), -- reverse branch
+    job("low",25,prefix.."parasitic_2",nil,"build"),
+    job("low",26,prefix.."parasitic_2",prefix.."symbiotic_2","remove"),
+}
+local conversion_rows = logic.rank(conversions,conversion_sites,catalog.builds).conversion
+assert(conversion_rows and #conversion_rows==3, "Retain all profitable same/higher native upgrades, exclude other work")
+assert(conversion_rows[1].level==prefix.."parasitic_2" and conversion_rows[2].level==prefix.."parasitic_3")
+assert(conversion_rows[1].income_before==150 and conversion_rows[1].income_after==300
+    and conversion_rows[1].gain==150 and conversion_rows[1].payback==2)
+assert(conversion_rows[2].income_after==450 and conversion_rows[2].gain==300 and conversion_rows[2].payback==3)
+local conversion_filtered = logic.rank(conversions,conversion_sites,catalog.builds,
+    {conversion={current_tier=2,gain=200,gold=1000,turns=2,payback=4,supplies=10}}).conversion
+assert(#conversion_filtered==1 and conversion_filtered[1].level==prefix.."parasitic_3")
+local conversion_reverse = logic.rank(conversions,conversion_sites,catalog.builds,nil,{conversion=true}).conversion
+for i, entry in ipairs(conversion_rows) do assert(logic.same(entry,conversion_reverse[#conversion_rows-i+1])) end
+local old_income, new_income = logic.income({gdp=900},catalog.builds[prefix.."parasitic_1"],catalog.builds[prefix.."symbiotic_1"])
+assert(old_income==150 and math.abs(new_income-550)<.001, "Share income must account for changed host income")
+local fractional_jobs = {job("fractional",40,prefix.."parasitic_1",prefix.."symbiotic_1","upgrade",100)}
+local fractional_sites = {fractional={name="Fractional",gdp=299,targets=0}}
+local fractional = logic.rank(fractional_jobs,fractional_sites,catalog.builds).conversion[1]
+assert(fractional.gain==.5 and fractional.income_before==149.5 and fractional.payback==200,
+    "Fractional gain must stay precise for payback")
+assert(#logic.rank(fractional_jobs,fractional_sites,catalog.builds,{conversion={gain=1}}).conversion==0,
+    "Fractional gain must stay precise for filtering")
 local full_preset_levels = {catalog.preset_options[1], catalog.preset_options[2], catalog.preset_options[3], catalog.preset_options[4]}
 local full_preset_jobs = {}
 for i, level in ipairs(full_preset_levels) do
