@@ -39,6 +39,7 @@ local controls, pending, selections, selected_slots, recent = {}, {}, {}, {}, {}
 local scan_jobs, scan_sites = {}, {}
 local rows, tab, page = {gold={}, books={}, spread={}, remove={}}, "gold", 1
 local filters = {gold={}, books={}, spread={}, remove={}}
+local reverse_sort = {}
 local filter_column
 local queue_page, offer_index = 1, 1
 local reviewing, scanning, busy = nil, false, false
@@ -235,7 +236,7 @@ local function fields_for(column)
 end
 
 local function apply_filters()
-    rows = management.rank(scan_jobs, scan_sites, catalog.builds, filters)
+    rows = management.rank(scan_jobs, scan_sites, catalog.builds, filters, reverse_sort)
 end
 
 local function draw_filters(active, count)
@@ -284,6 +285,9 @@ function render()
     for _, key in ipairs(tabs) do button(key, tab_names[key], not busy, not show_preset and key == tab) end
     button("preset", "Пресет построек", not busy, show_preset)
     local active = not show_preset
+    visible("sort_direction", active)
+    local descending = (tab == "spread") ~= not not reverse_sort[tab]
+    button("sort_direction", descending and "Порядок: по убыванию" or "Порядок: по возрастанию", not busy and not scanning, reverse_sort[tab])
     for _, id in ipairs({"sort", "header"}) do
         visible(id, active)
     end
@@ -292,7 +296,10 @@ function render()
     local current = rows[tab]
     draw_filters(active, #current)
     write("sort", scanning and "Обновляю список работ…" or (#current == 0 and "Подходящих работ нет."
-        or next(filters[tab]) and ("Работ по фильтрам: " .. #current) or criteria[tab]))
+        or next(filters[tab]) and ("Работ по фильтрам: " .. #current)
+        or reverse_sort[tab] and ({gold="Сначала дольше окупится", books="Сначала дороже по золоту, затем по ресурсам культа",
+            spread="Сначала с постройкой, затем по возрастанию числа доступных регионов", remove="Постройки распространения без соседних целей · обратный порядок"})[tab]
+        or criteria[tab]))
     local last_page = math.max(1, math.ceil(#current / per_page))
     page = math.min(page, last_page)
     page_jobs = {}
@@ -606,6 +613,9 @@ local function click(id)
         tab, page, show_preset, picker_slot, filter_column = action, 1, false, nil, nil
     elseif action == "preset" then
         show_preset, picker_slot, filter_column = not show_preset, nil, nil
+    elseif action == "sort_direction" and not show_preset and not scanning then
+        reverse_sort[tab], page = not reverse_sort[tab], 1
+        apply_filters()
     elseif not show_preset and fields_for(action) then
         filter_column = filter_column ~= action and action or nil
     elseif action == "filter_done" then

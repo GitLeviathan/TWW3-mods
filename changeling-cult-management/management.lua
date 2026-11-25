@@ -29,7 +29,7 @@ local function matches(entry, level, current, filter)
         and (not filter.turns or entry.turns <= filter.turns)
 end
 
-function management.rank(jobs, sites, buildings, filters)
+function management.rank(jobs, sites, buildings, filters, reverse)
     filters = filters or {}
     local result = {gold={}, books={}, spread={}, remove={}}
     local best = {gold={}, books={}, spread={}}
@@ -76,7 +76,9 @@ function management.rank(jobs, sites, buildings, filters)
     for group, entries in pairs(best) do
         for _, entry in pairs(entries) do result[group][#result[group] + 1] = entry end
     end
-    for _, entries in pairs(result) do table.sort(entries, before) end
+    for group, entries in pairs(result) do
+        table.sort(entries, reverse and reverse[group] and function(a, b) return before(b, a) end or before)
+    end
     return result
 end
 

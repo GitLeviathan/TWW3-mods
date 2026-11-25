@@ -45,6 +45,13 @@ assert(#rows.books==3 and rows.books[1].region=="wei" and rows.books[2].region==
 assert(#rows.spread==3 and rows.spread[1].region=="wei" and rows.spread[2].region=="red")
 assert(rows.spread[3].region=="fort" and rows.spread[3].kind=="upgrade")
 assert(#rows.remove==1 and rows.remove[1].region=="hai")
+local reversed = logic.rank(jobs, sites, buildings, nil, {gold=true, books=true, spread=true, remove=true})
+for group, entries in pairs(rows) do
+    for i, entry in ipairs(entries) do
+        assert(logic.same(entry, reversed[group][#entries-i+1]),
+            "Changing direction reverses rows while preserving the chosen job in each settlement")
+    end
+end
 local filtered = logic.rank(jobs, sites, buildings, {spread={targets=3, present=true, current_tier=1, tier=2}})
 assert(#filtered.spread==1 and filtered.spread[1].region=="fort")
 filtered = logic.rank(jobs, sites, buildings, {spread={targets=4, present=false}})
