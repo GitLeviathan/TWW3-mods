@@ -33,6 +33,7 @@ const protectedOutput = (await readFile(new URL('./protected-output.lua', import
 const picker = await readFile(new URL('./gift-panel.lua', import.meta.url));
 const groupChat = await readFile(new URL('./group-chat.lua', import.meta.url));
 const groupPanel = await readFile(new URL('./group-panel.lua', import.meta.url));
+const agreementModule = await readFile(new URL('./agreement.lua', import.meta.url));
 const giftChronicle = (await readFile(new URL('./gift-chronicle.lua', import.meta.url), 'utf8')).trimEnd();
 
 function activate(text, pattern, replacement) {
@@ -51,7 +52,7 @@ end)()(getfenv(1), function(why, message)
     file:close()
 end)
 local function log(msg) safe_out(TAG .. tostring(msg)) end
-log("DIPLOMACY|Expansion test.17")`);
+log("DIPLOMACY|Expansion test.18")`);
 main = activate(main, /^local env_ok, env_why = pcall\(setfenv, chunk, getfenv\(1\)\)$/m,
   'local env_ok, env_why = pcall(setfenv, chunk, talkhammer_environment)');
 if (main.includes('mask.install')) {
@@ -84,9 +85,11 @@ if ui then
             local function language() return lang and lang.code end
             local function player() return cm:get_local_faction_name(true) end
             local chat = groups.install({cm=cm, state=state, ruler=ruler, world=world, p2=p2, json=json,
+                chronicle=chronicle, agreement_module=load_module("talkhammer/lib/agreement.lua"),
                 language=language, cut=u8.cut, changed=function(id) if group_panel then group_panel.changed(id) end end})
             return group_view.install({ui=ui, core=core, ruler=ruler, state=state, chat=chat, language=language,
                 player=player, fold=u8.fold, index_of=u8.index_of, name_of=ruler.label_for, log=log,
+                region_name=chronicle and chronicle.pretty_region,
                 can_open=function()
                     return not (gift_picker and gift_picker.is_active())
                         and not (ruler.mask_preview_active and ruler.mask_preview_active())
@@ -279,9 +282,12 @@ local function gift_place(key)
     return pretty_region(key)
 end`);
 chronicle = activate(chronicle, /^local UNCAPPED = \{ death = true,/m,
-  'local UNCAPPED = { settlement_gift = true, death = true,');
+  'local UNCAPPED = { settlement_agreement = true, settlement_gift = true, death = true,');
 chronicle = activate(chronicle, /^if e\.k == "region" then\r?\nif b ~= "" and r then[^\n]*\nif r then[^\n]*\nreturn TS\("chron\.region_any"[^\n]*$/m,
-  `if e.k == "settlement_gift" then
+  `if e.k == "settlement_agreement" then
+    x.r = gift_place(e.r)
+    return TS("chron.settlement_agreement", "{a} transferred {r} to {b} under a group agreement", x)
+elseif e.k == "settlement_gift" then
     x.r = gift_place(e.r)
     return TS("chron.settlement_gift", "{a} voluntarily gave the settlement of {r} to {b} as a diplomatic gift", x)
 elseif e.k == "region" then
@@ -317,7 +323,7 @@ for (const [key, translated] of [
     `["chron.${key}"] = "${translated}",`);
 }
 russian = activate(russian, /^\["chron\.region_from"\] = .*,$/m,
-  '$&\n["chron.settlement_gift"] = "Фракция {a} добровольно передала поселение {r} в дар фракции {b}",');
+  '$&\n["chron.settlement_gift"] = "Фракция {a} добровольно передала поселение {r} в дар фракции {b}",\n["chron.settlement_agreement"] = "Фракция {a} передала поселение {r} фракции {b} по групповому соглашению",');
 let json = readEntry(stock, jsonPath).toString('utf8');
 json = activate(json, /^local SUB = string\.sub$/m, 'local SUB = byte_sub');
 json = activate(json, /^SUB = has_high\(s\) and byte_sub or string\.sub\r?\n/m, '');
@@ -330,6 +336,7 @@ const entries = new Map([
   ['ui\\talkhammer\\th_gift_list.twui.xml', Buffer.from(giftList.list)],
   ['ui\\talkhammer\\th_gift_row.twui.xml', Buffer.from(giftList.row)],
   [groupChatPath, groupChat], [groupPanelPath, groupPanel],
+  ['script\\talkhammer\\lib\\agreement.lua', agreementModule],
   [chroniclePath, Buffer.from(chronicle, 'utf8')], [russianPath, Buffer.from(russian, 'utf8')],
 ]);
 const pack = moviePack(entries);

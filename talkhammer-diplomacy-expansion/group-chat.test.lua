@@ -1,4 +1,40 @@
 local groups = dofile("group-chat.lua")
+do
+    local calls, state = {}, {data={},save=function() end}
+    local agreement=dofile('agreement.lua').new({player=function() return 'me' end,
+        relation=function(k) return k=='me' and 'player' or 'vassal' end,
+        balance=function() return 10000 end, owner=function() return 'a' end,save=state.save})
+    local chat=groups.new({state=state,player=function() return 'me' end,contacts=function() return {a=true,b=true} end,
+        now=function() return 1 end,timeout=function() end,agreements=agreement,
+        ask=function(_,_,done) calls[#calls+1]=done; return true end})
+    local room=chat.create('Deal',{'a','b'})
+    chat.send(room.id,'A pays B 500')
+    calls[1]({{key='a',line='Yes',decision='accept'}},{payments={{from='a',to='b',amount=500}}})
+    assert(room.agreement and room.agreement.revision==1 and not next(room.agreement.decisions))
+    assert(#calls==2,'A proposal must start a discussion round')
+    calls[2]({{key='a',line='Yes',decision='accept'},{key='b',line='No',decision='refuse'}},nil)
+    assert(room.agreement.decisions.a=='accept' and room.agreement.decisions.b=='refuse')
+    chat.send(room.id,'Amend')
+    calls[3]({{key='a',line='600 instead',decision='amend'}},{payments={{from='a',to='b',amount=600}}})
+    assert(room.agreement.terms.payments[1].amount==500 and room.amendment.payments[1].amount==600)
+    assert(chat.adopt(room.id)); assert(room.agreement.revision==2 and not next(room.agreement.decisions))
+    assert(#calls==4,'Adoption must start a discussion round')
+    agreement.propose(room,{payments={{from='b',to='a',amount=100}}})
+    calls[4]({{key='a',line='Stale yes',decision='accept'}})
+    assert(not next(room.agreement.decisions))
+    chat.send(room.id,'Empty response')
+    calls[5]({{key='a',line='',decision='accept'}})
+    assert(not room.agreement.decisions.a,'An absent reply cannot grant consent')
+    chat.send(room.id,'Cancel while waiting')
+    agreement.cancel(room)
+    calls[6]({{key='a',line='Late',decision='accept'}},{payments={{from='a',to='b',amount=700}}})
+    assert(room.agreement.status=='cancelled','A stale reply must not resurrect a cancelled deal')
+    local recovered=0
+    room.agreement.status='executing'
+    local loaded=groups.new({state=state,player=function() return 'me' end,
+        agreements={recover=function(found) assert(found==room); recovered=recovered+1 end}})
+    loaded.list(); loaded.list(); assert(recovered==1,'Loaded agreements must reconcile without opening the room')
+end
 local session = { data = {}, save = function() end }
 local alive = {a=true, b=true, c=true}
 local sent, failures = {}, {}

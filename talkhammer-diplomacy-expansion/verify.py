@@ -1,0 +1,41 @@
+"""Run from this directory after node verify.mjs. Requires Lupa (Lua 5.1)."""
+import json
+import os
+from pathlib import Path
+import sys
+import xml.etree.ElementTree as ET
+
+if os.environ.get('TWW3_PYTHON_LIBS'):
+    sys.path.insert(0, os.environ['TWW3_PYTHON_LIBS'])
+from lupa.lua51 import LuaRuntime
+
+entries = json.loads(Path('.build-cache/verify.json').read_text(encoding='utf-8'))
+lua_count = 0
+for name, source in entries.items():
+    if name.endswith('.lua'):
+        lua = LuaRuntime()
+        lua.eval('function(s,n) local f,e=loadstring(s,n); assert(f,e) end')(source, name)
+        lua_count += 1
+    elif name.endswith('.xml'):
+        ET.fromstring(source)
+tests = sorted(Path('.').glob('*.test.lua'))
+layout=ET.fromstring(entries['ui\\talkhammer\\th_panel.twui.xml'])
+def rect(identifier):
+    element=next(e for e in layout.iter() if e.get('id')==identifier)
+    print(identifier, element.attrib) if os.environ.get('TWW3_LAYOUT_DEBUG') else None
+    x,y=map(float,element.get('offset').split(','))
+    state=next(e for e in element.iter() if e.get('width') and e.get('height'))
+    return x,y,float(state.get('width')),float(state.get('height'))
+send=rect('th_speak')
+for identifier in ['members','order','approve','confirm','adopt','cancel']:
+    button=rect('th_group_'+identifier)
+    assert button[0]+button[2]<=send[0] or button[0]>=send[0]+send[2] or button[1]+button[3]<=send[1] or button[1]>=send[1]+send[3], identifier+' overlaps Send'
+for test in tests:
+    print(test.name, flush=True)
+    lua = LuaRuntime()
+    lua.execute("os.setlocale('C')")
+    args = ()
+    if test.name == 'gift-chronicle.test.lua':
+        args = (entries['script\\talkhammer\\lib\\chronicle.lua'], entries['script\\talkhammer\\lib\\lang_ru.lua'])
+    lua.execute(test.read_text(encoding='utf-8'), *args)
+print(f'PASS: {len(tests)} suites, {lua_count} packaged Lua chunks, XML parsed')

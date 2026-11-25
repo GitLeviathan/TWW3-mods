@@ -67,3 +67,17 @@ ui.hide()
 assert(ui.mode=="talk" and ui.field.text=="personal text" and ui.compose=="Draft: ")
 assert(not panel.consume_speak(), "Normal diplomacy receives input after closing groups")
 print("Group panel: list, creation, filter, send, reopen and draft restoration passed")
+-- Confirmation is a separate click and a changed revision invalidates the armed action.
+local executed=0
+chat.agreements=dofile('agreement.lua').new({player=function() return 'me' end,
+    relation=function(k) return k=='me' and 'player' or 'vassal' end,
+    balance=function() return 10000 end,save=function() end})
+local room=chat.list()[1]
+assert(chat.agreements.propose(room,{payments={{from='m',to='h',amount=500}}}))
+ui.frame.visible=true; ui.mode='talk'; click('open'); click('choice_1')
+assert(ui.text:find('500',1,true))
+chat.agreements.execute=function() executed=executed+1; return true end
+click('order'); assert(executed==0 and ui.text:find('500',1,true))
+chat.agreements.propose(room,{payments={{from='m',to='h',amount=600}}})
+click('confirm'); assert(executed==0)
+click('order'); click('confirm'); assert(executed==1)

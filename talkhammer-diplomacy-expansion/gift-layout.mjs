@@ -93,7 +93,14 @@ export function addGiftPanel(layout) {
     clone('th_accept', 'th_gift_send', 495, 264, 243, 44),
   ];
   const groups = clone('th_accept', 'th_group_open', 921, 38, 126, 31);
-  const members = clone('th_accept', 'th_group_members', 20, actionRow.y, 178, actionRow.height);
+  const members = clone('th_accept', 'th_group_members', 20, actionRow.y, 150, actionRow.height);
+  const agreementButtons = [
+    clone('th_accept', 'th_group_order', 176, actionRow.y, 216, actionRow.height),
+    clone('th_accept', 'th_group_approve', 398, actionRow.y, 222, actionRow.height),
+    clone('th_accept', 'th_group_confirm', 398, actionRow.y, 222, actionRow.height),
+    clone('th_accept', 'th_group_adopt', 626, actionRow.y, 160, actionRow.height),
+    clone('th_accept', 'th_group_cancel', 792, actionRow.y, 120, actionRow.height),
+  ];
   const groupPicker = clone('th_frame', 'th_group_picker', 20, 66, 1060, 314, true);
   const groupChildren = [clone('th_title', 'th_group_heading', 16, 4, 1028, 40)];
   for (let index = 0; index < 8; index++) {
@@ -114,6 +121,7 @@ export function addGiftPanel(layout) {
     </${picker.id}>
     ${link(groups)}
     ${link(members)}
+    ${agreementButtons.map(link).join('\n    ')}
     <${groupPicker.id} this="${groupPicker.guid}">
       ${groupChildren.map(link).join('\n      ')}
     </${groupPicker.id}>

@@ -7,6 +7,8 @@ function panel.install(deps)
     local root, controls, draft, queued
     local stage, room_id, page, title, chosen, filter, notice
     local displayed = {}
+    local armed
+    local deal_controls={'order','approve','confirm','adopt','cancel'}
 
     local function tr(en, ru) return deps.language() == "ru" and ru or en end
     local function plain(text) return state.untag and state.untag(text) or text end
@@ -45,10 +47,20 @@ function panel.install(deps)
         end
         set("picker", nil)
         set("members", nil)
+        armed=nil
+        for _,id in ipairs(deal_controls) do set(id,nil) end
         refresh_opener()
     end
 
     local function error_text(code)
+        local errors={consent={"Every independent participant must agree.","Нужно согласие каждой независимой стороны."},
+            relation={"A participant is no longer an ally or vassal.","Участник больше не союзник и не вассал."},
+            funds={"Insufficient total funds.","Не хватает средств на все платежи."},
+            owner={"Settlement owner has changed.","Владелец поселения изменился."},
+            busy={"Agreement cannot be executed again.","Повторное исполнение недоступно."},
+            revision={"Terms changed. Review them again.","Условия изменились. Проверь новую редакцию."},
+            terms={"Clarify the participants, settlement and amounts.","Уточни участников, поселение и суммы."}}
+        if errors[code] then return tr(unpack(errors[code])) end
         if code == "name" then return tr("Enter a group name.", "Введи название группы.") end
         if code == "members" then return tr("Select at least two rulers.", "Выбери хотя бы двух правителей.") end
         if code == "waiting" then return tr("Waiting for replies to your last message.", "Жду ответы на предыдущее сообщение.") end
@@ -74,6 +86,53 @@ function panel.install(deps)
             end
         end
         local pending = chat.pending(room.id)
+        for _,id in ipairs(deal_controls) do set(id,nil) end
+        local a=room.agreement
+        if a then
+            lines[#lines+1]=tr('AGREEMENT · revision ','СОГЛАШЕНИЕ · редакция ')..a.revision
+            local status={discussion=tr('Discussion','Обсуждение'),executing=tr('Waiting for result','Ожидание результата'),
+                complete=tr('Completed','Исполнено'),rolled_back=tr('Reverted','Операции отменены'),
+                manual=tr('Manual resolution required. Do not repeat.','Требуется разбирательство игрока. Повтор запрещён.'),cancelled=tr('Cancelled','Отменено')}
+            lines[#lines+1]=status[a.status] or a.status
+            local function name(k) return k==deps.player() and tr('You','Ты') or plain(member_name(k,known)) end
+            local s=a.terms.settlement
+            if s then lines[#lines+1]=name(s.from)..' → '..(deps.region_name and deps.region_name(s.region) or s.region)..' → '..name(s.to) end
+            for _,p in ipairs(a.terms.payments) do lines[#lines+1]=name(p.from)..' → '..name(p.to)..': '..p.amount..tr(' gold',' золота') end
+            local decisions={accept=tr('agreed','согласие'),refuse=tr('refused','отказ'),amend=tr('amendment','поправка')}
+            for k in pairs(a.affected) do
+                local mode=a.journal and a.journal.decisions and a.journal.decisions[k]
+                lines[#lines+1]='● '..name(k)..': '..(mode=='ordered' and tr('suzerain order','приказ сюзерена')
+                    or k==deps.player() and tr('final confirmation','итоговое подтверждение') or decisions[a.decisions[k]] or tr('no consent','нет согласия'))
+            end
+            if armed and (armed.a~=a or armed.revision~=a.revision) then armed=nil end
+            if armed then
+                lines[#lines+1]=armed.force and tr('Confirm these obligations by suzerain order:','Подтверди перечисленные обязательства по решению сюзерена:')
+                    or tr('Confirm the complete package.','Подтверди весь пакет условий.')
+                if armed.force then
+                    for k in pairs(a.affected) do
+                        if known[k] and known[k].relation=='vassal' and a.decisions[k]~='accept' then
+                            lines[#lines+1]=tr('Ordered: ','По приказу: ')..name(k)
+                        end
+                    end
+                end
+                set('confirm',tr('Confirm execution','Подтвердить исполнение'))
+            elseif chat.agreements and a.status=='discussion' and not pending then
+                set('approve',tr('Accept agreement','Принять соглашение'))
+                set('order',tr('Suzerain decision','Решение сюзерена'))
+                set('adopt',room.amendment and tr('Adopt amendment','Принять поправку'))
+            end
+            if a.status=='discussion' then set('cancel',tr('Cancel','Отменить')) end
+            if room.amendment then
+                lines[#lines+1]=tr('Proposed amendment (adopt to start a new revision):','Предложенная поправка (прими для новой редакции):')
+                local m=room.amendment
+                if m.settlement and m.settlement.region~='' then lines[#lines+1]=name(m.settlement.from)..' → '..m.settlement.region..' → '..name(m.settlement.to) end
+                for _,p in ipairs(m.payments or {}) do lines[#lines+1]=name(p.from)..' → '..name(p.to)..': '..tostring(p.amount) end
+            end
+            if a.journal then
+                for k,n in pairs(a.journal.actual or {}) do lines[#lines+1]=name(k)..tr(' treasury: ',' казна: ')..a.journal.before[k]..' → '..n end
+            end
+        end
+        if room.agreement_error then lines[#lines+1]=error_text('terms') end
         if pending then lines[#lines+1] = error_text("waiting") end
         if notice then lines[#lines+1] = notice end
         if #lines > 0 then ui.show_history("", lines, plain(room.title))
@@ -92,6 +151,8 @@ function panel.install(deps)
 
     local function draw()
         if stage == "room" then draw_room(); return end
+        armed=nil
+        for _,id in ipairs(deal_controls) do set(id,nil) end
         local rows, heading = {}, ""
         if stage == "list" then
             heading = tr("Group chats", "Групповые чаты")
@@ -164,6 +225,22 @@ function panel.install(deps)
             ui.show("", tr("Groups", "Группы"))
             enter("list")
         elseif not stage then return
+        elseif stage=='room' and (id=='order' or id=='approve' or id=='confirm' or id=='cancel' or id=='adopt') then
+            local room=chat.get(room_id)
+            if not room or not chat.agreements then return end
+            local ok,why
+            if id=='order' or id=='approve' then
+                ok,why=chat.agreements.prepare(room,id=='order')
+                if ok then armed={a=room.agreement,revision=room.agreement.revision,force=id=='order'} end
+            elseif id=='confirm' then
+                if armed and armed.a==room.agreement and armed.revision==room.agreement.revision then
+                    ok,why=chat.agreements.execute(room,armed.revision,armed.force)
+                else why='revision' end
+                armed=nil
+            elseif id=='cancel' then ok,why=chat.agreements.cancel(room); armed=nil
+            elseif id=='adopt' then ok,why=chat.adopt(room_id); armed=nil end
+            notice=not ok and error_text(why or 'terms') or nil
+            draw_room()
         elseif id == "members" and stage == "room" then enter("roster")
         elseif id == "back" then
             if stage == "list" then
@@ -211,7 +288,7 @@ function panel.install(deps)
         if result and ui.panel and ui.panel ~= root then
             leave()
             root, controls = ui.panel, {}
-            for _, id in ipairs({"open", "members", "picker", "heading", "previous", "next", "back", "quick", "action"}) do
+            for _, id in ipairs({"open", "members", "picker", "heading", "previous", "next", "back", "quick", "action",'order','approve','confirm','adopt','cancel'}) do
                 controls[id] = ui.deep_find(root, prefix .. id)
             end
             for i = 1, page_size do controls["choice_" .. i] = ui.deep_find(root, prefix .. "choice_" .. i) end
@@ -225,6 +302,7 @@ function panel.install(deps)
     ruler.tick = function(...)
         local result = tick(...)
         guard(function()
+            chat.list() -- Reconcile all loaded journals even when no group is open.
             if draft and (draft.campaign ~= state.data or ui.mode ~= "group" or not visible()) then leave() end
             local action = queued
             queued = nil
@@ -255,6 +333,7 @@ function panel.install(deps)
                     if text == "" then notice = error_text("name"); draw()
                     else title, chosen = text, {}; enter("select") end
                 elseif stage == "room" then
+                    armed=nil
                     local text = ui.compose_take()
                     local sent, why = chat.send(room_id, text)
                     notice = not sent and error_text(why) or nil
