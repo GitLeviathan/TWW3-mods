@@ -4,7 +4,7 @@ local building_image_index = 1 -- The tile's first image is the parchment behind
 local saved_key = "changeling_cult_management_preset"
 local inbox_key = "changeling_cult_management_new_cults"
 local per_page = 6
-local tabs = {"gold", "books", "spread", "remove", "conversion"}
+local tabs = {"gold", "conversion", "books", "spread", "remove"}
 local tab_names = {gold="Доход", books="Гримуары", spread="Распространение", remove="Снос", conversion="Замена"}
 local criteria = {
     gold = "Сначала быстрее окупится · только постройки с долей дохода поселения",
@@ -765,5 +765,5 @@ cm:add_first_tick_callback(function()
             if not busy then refresh() end
         end, 150)
     end, true)
-    log("ready|test.10")
+    log("ready|test.11")
 end)
