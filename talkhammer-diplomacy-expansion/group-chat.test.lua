@@ -79,7 +79,7 @@ sent[4].finish({{key="c", line="Old campaign"}})
 failures[4]()
 assert(#service.list() == 0 and two.messages[#two.messages] == old)
 
-local request, response
+local request, response, outgoing
 local player
 local function faction(key, allied, human, dead)
     return {name=function() return key end, is_null_interface=function() return false end,
@@ -102,11 +102,18 @@ local built = groups.install({
             assert(name=="group_chat_reply" and schema.properties.replies.items.properties.key.enum[2]=="enemy")
             return schema
         end,
-        post=function(path, body, cb) assert(path=="/chat/completions" and body.messages[2].content=="json"); response=cb; return "id" end},
+        post=function(path, body, cb) assert(path=="/chat/completions" and body.messages[2].content=="json"); outgoing=body; response=cb; return "id" end},
 })
 assert(built.contacts().ally.allied and built.contacts().enemy.relation=="at war" and not built.contacts().human and not built.contacts().dead)
 local named = assert(built.create("Border group", {"ally","enemy"}))
-assert(built.send(named.id,"Arrange a meeting") and request.group=="Border group" and request.posts[1].text=="Arrange a meeting")
+assert(built.send(named.id,"Arrange a meeting") and request.group=="Border group")
+assert(request.current_message and request.current_message.text=='Arrange a meeting' and #request.posts==0,
+    'The latest player question must be separate from background history')
+assert(outgoing.messages[#outgoing.messages].role=='user' and outgoing.messages[#outgoing.messages].content=='Arrange a meeting')
 response(nil,{choices={{message={content="json"}}}})
 assert(named.messages[2].key=="enemy" and named.messages[3].count==1)
+assert(built.send(named.id,'Now tell me which settlement you want'))
+assert(request.current_message.text=='Now tell me which settlement you want' and request.posts[1].text=='Arrange a meeting')
+assert(outgoing.messages[#outgoing.messages].content=='Now tell me which settlement you want')
+for _,post in ipairs(request.posts) do assert(post.text~='Now tell me which settlement you want') end
 print("Group chat: durable rooms, membership, attribution and callback isolation passed")

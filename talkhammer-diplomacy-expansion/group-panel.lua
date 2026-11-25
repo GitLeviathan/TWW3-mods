@@ -73,6 +73,13 @@ function panel.install(deps)
         local record = known and known[key]
         return record and record.name or deps.name_of(key)
     end
+    local function speaker_name(key, known)
+        local name=plain(key==deps.player() and tr('You','Ты') or member_name(key,known))
+        if state.colours_on and not state.colours_on() then return name end
+        local colour=deps.faction_colours and deps.faction_colours[key]
+        if colour then return '[[col:'..colour..']]'..name..'[[/col]]' end
+        return state.colour and state.colour(key==deps.player() and 'you' or 'ruler',name) or name
+    end
     local function draw_room()
         local room = chat.get(room_id)
         if not room then return end
@@ -81,8 +88,7 @@ function panel.install(deps)
             if post.notice == "unanswered" then
                 lines[#lines+1] = tr("Replies missing: %d", "Без ответа: %d"):format(post.count)
             elseif post.key and post.line then
-                local name = post.key == deps.player() and tr("You", "Ты") or member_name(post.key, known)
-                lines[#lines+1] = plain(name) .. " — " .. plain(post.line)
+                lines[#lines+1] = speaker_name(post.key, known) .. " — " .. plain(post.line)
             end
         end
         local pending = chat.pending(room.id)
@@ -94,7 +100,7 @@ function panel.install(deps)
                 complete=tr('Completed','Исполнено'),rolled_back=tr('Reverted','Операции отменены'),
                 manual=tr('Manual resolution required. Do not repeat.','Требуется разбирательство игрока. Повтор запрещён.'),cancelled=tr('Cancelled','Отменено')}
             lines[#lines+1]=status[a.status] or a.status
-            local function name(k) return k==deps.player() and tr('You','Ты') or plain(member_name(k,known)) end
+            local function name(k) return speaker_name(k,known) end
             local s=a.terms.settlement
             if s then lines[#lines+1]=name(s.from)..' → '..(deps.region_name and deps.region_name(s.region) or s.region)..' → '..name(s.to) end
             for _,p in ipairs(a.terms.payments) do lines[#lines+1]=name(p.from)..' → '..name(p.to)..': '..p.amount..tr(' gold',' золота') end
@@ -140,7 +146,7 @@ function panel.install(deps)
         if ui.set_sub then ui.set_sub(tr("Group chat", "Групповой чат")) end
         if ui.set_ledger then
             local names = {tr("Members", "Участники")}
-            for i = 1, math.min(5, #room.members) do names[#names+1] = plain(member_name(room.members[i], known)) end
+            for i = 1, math.min(5, #room.members) do names[#names+1] = speaker_name(room.members[i], known) end
             if #room.members > 5 then names[#names+1] = tr("And %d more", "И ещё %d"):format(#room.members-5) end
             ui.set_ledger(table.concat(names, "\n"))
         end

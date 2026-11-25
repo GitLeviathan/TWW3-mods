@@ -35,6 +35,7 @@ local chat = groups.new({state=current, player=function() return "me" end, now=f
 panel = panel_module.install({ui=ui, ruler=ruler, state=current, chat=chat,
     core={add_listener=function(_,_,_,filter,callback) listeners[1], listeners[2]=filter,callback end},
     player=function() return "me" end, language=function() return "ru" end, fold=string.lower,
+    faction_colours={h='test_har_ganeth',m='test_cult_of_pleasure',me='test_player'},
     index_of=function(text, filter) return text:find(filter, 1, true) end,
     name_of=function(key) return key end, log=function(message) error(message) end})
 local function click(id)
@@ -63,6 +64,11 @@ click("open")
 replies[1]({{key="h",line="Reply"}})
 click("choice_1")
 assert(ui.text:find("Reply",1,true) and ui.title=="Border talks")
+assert(ui.text:find('[[col:test_har_ganeth]]Hellebron[[/col]] — Reply',1,true), 'Speaker colour must end before the reply')
+current.colours_on=function() return false end
+panel.changed(chat.list()[1].id)
+assert(not ui.text:find('[[col:',1,true), 'The existing plain-text setting must still work')
+current.colours_on=nil
 ui.hide()
 assert(ui.mode=="talk" and ui.field.text=="personal text" and ui.compose=="Draft: ")
 assert(not panel.consume_speak(), "Normal diplomacy receives input after closing groups")

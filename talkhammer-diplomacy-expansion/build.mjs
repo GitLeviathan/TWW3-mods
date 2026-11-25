@@ -5,11 +5,13 @@ import { fileURLToPath } from 'node:url';
 import { moviePack, readEntry } from '../mod-tools/pack.mjs';
 import { addGiftPanel, giftListLayouts } from './gift-layout.mjs';
 import { verifyMaskLayout } from '../changeling-diplomacy/mask-layout.mjs';
+import { factionColours } from './faction-colours.mjs';
 
 const stock = 'D:/Steam/steamapps/workshop/content/1142710/3808547073/talkhammer.pack';
 const defaultOutput = fileURLToPath(new URL('./00_talkhammer_diplomacy_expansion.pack', import.meta.url));
 const [base = stock, output = defaultOutput, mainBase = stock] = process.argv.slice(2);
 const nativeUi = process.env.TWW3_UI_PACK || 'D:/Steam/steamapps/common/Total War WARHAMMER III/data/ui3.pack';
+const palette = factionColours(process.env.TWW3_DB_PACK || 'D:/Steam/steamapps/common/Total War WARHAMMER III/data/db.pack');
 const rulerPath = 'script\\talkhammer\\lib\\ruler.lua';
 const mainPath = 'script\\talkhammer\\main.lua';
 const layoutPath = 'ui\\talkhammer\\th_panel.twui.xml';
@@ -52,7 +54,7 @@ end)()(getfenv(1), function(why, message)
     file:close()
 end)
 local function log(msg) safe_out(TAG .. tostring(msg)) end
-log("DIPLOMACY|Expansion test.18")`);
+log("DIPLOMACY|Expansion test.19")`);
 main = activate(main, /^local env_ok, env_why = pcall\(setfenv, chunk, getfenv\(1\)\)$/m,
   'local env_ok, env_why = pcall(setfenv, chunk, talkhammer_environment)');
 if (main.includes('mask.install')) {
@@ -90,6 +92,7 @@ if ui then
             return group_view.install({ui=ui, core=core, ruler=ruler, state=state, chat=chat, language=language,
                 player=player, fold=u8.fold, index_of=u8.index_of, name_of=ruler.label_for, log=log,
                 region_name=chronicle and chronicle.pretty_region,
+                faction_colours=load_module("talkhammer/lib/group_colours.lua"),
                 can_open=function()
                     return not (gift_picker and gift_picker.is_active())
                         and not (ruler.mask_preview_active and ruler.mask_preview_active())
@@ -337,6 +340,8 @@ const entries = new Map([
   ['ui\\talkhammer\\th_gift_row.twui.xml', Buffer.from(giftList.row)],
   [groupChatPath, groupChat], [groupPanelPath, groupPanel],
   ['script\\talkhammer\\lib\\agreement.lua', agreementModule],
+  ['script\\talkhammer\\lib\\group_colours.lua', palette.lua],
+  ['db\\ui_colours_tables\\talkhammer_group_speakers', palette.table],
   [chroniclePath, Buffer.from(chronicle, 'utf8')], [russianPath, Buffer.from(russian, 'utf8')],
 ]);
 const pack = moviePack(entries);

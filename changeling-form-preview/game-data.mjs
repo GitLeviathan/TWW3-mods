@@ -31,6 +31,7 @@ export function decode(e){
  function read(t){if(t.startsWith('Optional'))return b[p++]?read(t.slice(8)):null;
   if(t==='StringU8'){const n=b.readUInt16LE(p);p+=2;const s=b.toString('utf8',p,p+n);p+=n;return s;}
   if(t==='Boolean')return !!b[p++];
+  if(t==='ColourRGB'){const v=b.readUInt32LE(p).toString(16).padStart(6,'0');p+=4;return v;}
   if(t==='I32'){const v=b.readInt32LE(p);p+=4;return v;}if(t==='I64'){const v=Number(b.readBigInt64LE(p));p+=8;return v;}
   if(t==='F32'){const v=b.readFloatLE(p);p+=4;return v;}throw Error(`${table}: ${t}`);
  }
