@@ -234,12 +234,13 @@ function negotiation.install(deps, api)
     local function details(deal)
         local a, b = world.name_of(deal.key), world.name_of(deal.target)
         if deal.kind == "union" then
-            return world.name_of(deal.from) .. " → " .. world.name_of(deal.to)
+            return tr('Faction “%s” will join faction “%s”.','Фракция «%s» войдёт в состав фракции «%s».'):format(world.name_of(deal.from),world.name_of(deal.to))
         elseif deal.kind == "exchange" then
-            return a .. " → " .. api.place_name(deal.first) .. " → " .. b
-                .. "\n" .. b .. " → " .. api.place_name(deal.second) .. " → " .. a
+            return tr('%s gives %s to %s.','Фракция «%s» передаёт поселение «%s» фракции «%s».'):format(a,api.place_name(deal.first),b)
+                ..'\n'..tr('%s gives %s to %s.','Фракция «%s» передаёт поселение «%s» фракции «%s».'):format(b,api.place_name(deal.second),a)
         end
-        return a .. " ↔ " .. b .. (deal.pact and tr(" · peace and non-aggression", " · мир и пакт о ненападении") or "")
+        return tr('Peace between %s and %s.','Мир между фракциями «%s» и «%s».'):format(a,b)
+            .. (deal.pact and tr(" Non-aggression pact.", " Пакт о ненападении.") or "")
     end
 
     local function conditions(deal)
@@ -263,6 +264,9 @@ function negotiation.install(deps, api)
         end
         if open[deal.key] == deal then open[deal.key] = nil end
         if deal.campaign == state.data then report(deal.key, message, recipient) end
+        if deal.campaign==state.data and deps.ruler and deps.ruler.publish_status then
+            deps.ruler.publish_status(nil,{busy=false,activity=message})
+        end
     end
 
     local function attempt(method, ...)
@@ -506,7 +510,37 @@ function negotiation.install(deps, api)
         return true, tr("Applying the agreed exchange.", "Игра оформляет согласованный обмен.")
     end
 
-    return { handle = handle, card = card, settle = settle, busy = busy }
+    local function preview_union(key, from, to)
+        local player=cm:get_local_faction_name(true)
+        if type(from)~='string' or type(to)~='string' or from==to or from==player or to==player
+            or (from~=key and to~=key) then
+            return nil,tr('Identify both factions and which one joins.', 'Уточни обе фракции и кто к кому присоединяется.')
+        end
+        local target=from==key and to or from
+        local deal={kind='union',key=key,target=target,from=from,to=to,player=player,
+            turn=cm:turn_number(),campaign=state.data}
+        if busy(key) or busy(target) or api.occupied(key,deal.turn) then
+            return nil,tr('Resolve the current commission first.', 'Сначала заверши текущее поручение или сделку.')
+        end
+        local ok,why=eligible(deal)
+        if not ok then return nil,why end
+        return deal
+    end
+    local function submit_union(key,from,to)
+        local deal,why=preview_union(key,from,to)
+        if not deal then return nil,why end
+        sequence=sequence+1; deal.id=sequence; open[key]=deal
+        report(key,tr('Waiting for a reply from ', 'Ожидаем ответ правителя фракции ')..world.name_of(deal.target)..'.')
+        hear(deal,deal.target,false)
+        return true
+    end
+    local function status(key)
+        local deal=active(key)
+        if deal then return {busy=true,activity=tr('Waiting for a reply from ','Ожидаем ответ правителя фракции ')..world.name_of(deal.target)..'.'} end
+        return {busy=false,activity='idle'}
+    end
+    return { handle = handle, card = card, settle = settle, busy = busy,
+        preview_union=preview_union,submit_union=submit_union,status=status }
 end
 
 return negotiation

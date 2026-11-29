@@ -223,8 +223,8 @@ function features.install(deps, api)
 
     local function schedule(key, player, turn, promise, subject, due, consequence)
         if not subject or not due or due == math.huge or due <= turn then
-            return tr("Use [ultimatum: settlement -> faction by turn N] with a future turn.",
-                "Укажи город, фракцию и будущий ход: [ультиматум: город -> фракция до хода N].")
+            return tr("Name the settlement, recipient and a future deadline turn.",
+                "Укажи город, получателя и срок: до хода N, где N — номер будущего хода.")
         end
         if not state.data then
             return tr("Campaign state is unavailable.", "Данные кампании пока недоступны.")
@@ -251,8 +251,8 @@ function features.install(deps, api)
         end
         deadlines[#deadlines + 1] = { key = key, player = player, region = region, from = donor,
             to = receiver, due = due, consequence = consequence, promise = promise }
-        return tr("Deadline recorded for the start of turn %d. %s → %s.",
-            "Срок записан до начала хода %d. %s → %s."):format(due, api.place_name(region), world.name_of(receiver))
+        return tr("Deadline recorded for the start of turn %d. %s will receive %s.",
+            "Срок записан до начала хода %d. Фракция «%s» должна получить поселение «%s»."):format(due, world.name_of(receiver),api.place_name(region))
     end
 
     local function start_turn(player, turn)
@@ -275,8 +275,8 @@ function features.install(deps, api)
                     title = entry.promise and tr("Promise unfulfilled", "Обещание не выполнено")
                         or tr("Ultimatum unfulfilled", "Ультиматум не выполнен")
                 end
-                local line = tr("%s. Deadline turn %d. %s → %s.", "%s. Срок — ход %d. %s → %s."):format(
-                    title, entry.due, api.place_name(entry.region), world.name_of(entry.to))
+                local line = tr("%s. Deadline turn %d. %s should receive %s.", "%s. Срок — ход %d. Фракция «%s» должна получить поселение «%s»."):format(
+                    title, entry.due,world.name_of(entry.to),api.place_name(entry.region))
                 if entry.due < turn then
                     line = line .. tr(" Checked on turn %d.", " Проверено на ходу %d."):format(turn)
                 end

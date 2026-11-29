@@ -11,7 +11,10 @@ function panel.install(deps)
     local deal_controls={'order','approve','confirm','adopt','cancel'}
 
     local function tr(en, ru) return deps.language() == "ru" and ru or en end
-    local function plain(text) return state.untag and state.untag(text) or text end
+    local function plain(text)
+        text=state.untag and state.untag(text) or text
+        return text and text:gsub(' → ','; '):gsub(' ↔ ',' / ') or ''
+    end
     local function visible() return root and ui.frame and ui.frame:Visible() end
     local function available()
         return visible() and ui.mode == "talk" and ui.field and ui.speak_btn
@@ -101,9 +104,16 @@ function panel.install(deps)
                 manual=tr('Manual resolution required. Do not repeat.','Требуется разбирательство игрока. Повтор запрещён.'),cancelled=tr('Cancelled','Отменено')}
             lines[#lines+1]=status[a.status] or a.status
             local function name(k) return speaker_name(k,known) end
+            local function settlement(s)
+                return tr('%s gives %s to %s.','Фракция «%s» передаёт поселение «%s» фракции «%s».'):format(
+                    name(s.from),deps.region_name and deps.region_name(s.region) or s.region,name(s.to))
+            end
+            local function payment(p)
+                return tr('%s pays %d gold to %s.','Фракция «%s» выплатит %d золота фракции «%s».'):format(name(p.from),p.amount,name(p.to))
+            end
             local s=a.terms.settlement
-            if s then lines[#lines+1]=name(s.from)..' → '..(deps.region_name and deps.region_name(s.region) or s.region)..' → '..name(s.to) end
-            for _,p in ipairs(a.terms.payments) do lines[#lines+1]=name(p.from)..' → '..name(p.to)..': '..p.amount..tr(' gold',' золота') end
+            if s then lines[#lines+1]=settlement(s) end
+            for _,p in ipairs(a.terms.payments) do lines[#lines+1]=payment(p) end
             local decisions={accept=tr('agreed','согласие'),refuse=tr('refused','отказ'),amend=tr('amendment','поправка')}
             for k in pairs(a.affected) do
                 local mode=a.journal and a.journal.decisions and a.journal.decisions[k]
@@ -131,11 +141,11 @@ function panel.install(deps)
             if room.amendment then
                 lines[#lines+1]=tr('Proposed amendment (adopt to start a new revision):','Предложенная поправка (прими для новой редакции):')
                 local m=room.amendment
-                if m.settlement and m.settlement.region~='' then lines[#lines+1]=name(m.settlement.from)..' → '..m.settlement.region..' → '..name(m.settlement.to) end
-                for _,p in ipairs(m.payments or {}) do lines[#lines+1]=name(p.from)..' → '..name(p.to)..': '..tostring(p.amount) end
+                if m.settlement and m.settlement.region~='' then lines[#lines+1]=settlement(m.settlement) end
+                for _,p in ipairs(m.payments or {}) do lines[#lines+1]=payment(p) end
             end
             if a.journal then
-                for k,n in pairs(a.journal.actual or {}) do lines[#lines+1]=name(k)..tr(' treasury: ',' казна: ')..a.journal.before[k]..' → '..n end
+                for k,n in pairs(a.journal.actual or {}) do lines[#lines+1]=name(k)..tr(' treasury: was %d, now %d.',' казна: было %d, стало %d.'):format(a.journal.before[k],n) end
             end
         end
         if room.agreement_error then lines[#lines+1]=error_text('terms') end

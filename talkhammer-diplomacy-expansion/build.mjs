@@ -29,6 +29,7 @@ const services = await Promise.all([
   ['negotiation', 'negotiation.lua'],
   ['council', 'council-deadlines.lua'],
   ['military', 'military-tasks.lua'],
+  ['conversational', 'conversational-envoys.lua'],
 ].map(async ([name, file]) =>
   'local ' + name + ' = (function()\n' + (await readFile(new URL('./' + file, import.meta.url), 'utf8')).trimEnd() + '\nend)()'));
 const protectedOutput = (await readFile(new URL('./protected-output.lua', import.meta.url), 'utf8')).trimEnd();
@@ -36,6 +37,7 @@ const picker = await readFile(new URL('./gift-panel.lua', import.meta.url));
 const groupChat = await readFile(new URL('./group-chat.lua', import.meta.url));
 const groupPanel = await readFile(new URL('./group-panel.lua', import.meta.url));
 const agreementModule = await readFile(new URL('./agreement.lua', import.meta.url));
+const proseModule = await readFile(new URL('./dialogue-prose.lua', import.meta.url));
 const giftChronicle = (await readFile(new URL('./gift-chronicle.lua', import.meta.url), 'utf8')).trimEnd();
 
 function activate(text, pattern, replacement) {
@@ -54,7 +56,7 @@ end)()(getfenv(1), function(why, message)
     file:close()
 end)
 local function log(msg) safe_out(TAG .. tostring(msg)) end
-log("DIPLOMACY|Expansion test.19")`);
+log("DIPLOMACY|Expansion test.20")`);
 main = activate(main, /^local env_ok, env_why = pcall\(setfenv, chunk, getfenv\(1\)\)$/m,
   'local env_ok, env_why = pcall(setfenv, chunk, talkhammer_environment)');
 if (main.includes('mask.install')) {
@@ -69,6 +71,8 @@ if (main.includes('mask.install')) {
 }
 main = activate(main, /^voices\.load\(function\(ok\)$/m, `local gift_picker, group_panel
 if ui then
+    local prose=load_module("talkhammer/lib/dialogue_prose.lua")
+    if prose then prose.install(ui) end
     local module = load_module("talkhammer/lib/gift_panel.lua")
     if module then
         local ok, result = pcall(module.install, { ui = ui, ruler = ruler, core = core,
@@ -123,12 +127,22 @@ const askEnd = ruler.indexOf('response_format = response_schema(', askStart);
 assert(askEnd > askStart);
 let ask = ruler.slice(askStart, askEnd);
 ask = activate(ask, /^local function ask\(([^\r\n]+)\)$/m,
-  (_line, args) => 'local diplomacy_expansion\nlocal function ask(' + args + ', expansion_proposal)');
+  (_line, args) => 'local diplomacy_expansion\nlocal function ask(' + args + ', expansion_proposal, conversation_request)');
 ask = activate(ask, /^(\.\. language_rule)$/m,
-  '$1\n.. diplomacy_expansion.prompt(expansion_proposal)\n.. (player_dialogue and diplomacy_expansion.context(speaker_key) or "")');
+  '$1\n.. diplomacy_expansion.prompt(expansion_proposal)\n.. (player_dialogue and diplomacy_expansion.context(speaker_key, expansion_proposal) or "")');
 ruler = ruler.slice(0, askStart) + ask + ruler.slice(askEnd);
 ruler = activate(ruler, /^response_format = (response_schema\([^)\r\n]*\)),$/m,
   (_line, schema) => 'response_format = diplomacy_expansion.schema(' + schema + ', expansion_proposal),');
+ruler = activate(ruler,/^p2\.post\("\/chat\/completions", request, function\(err, res\)$/m,
+  `$&
+if conversation_request and not diplomacy_expansion.current_conversation(conversation_request) then
+    if conversation_request.campaign==state.data and ruler.expansion_pending_dialogue
+        and ruler.expansion_pending_dialogue[speaker_key]==conversation_request then
+        ruler.awaiting[speaker_key]=nil
+        ruler.expansion_pending_dialogue[speaker_key]=nil
+    end
+    return
+end`);
 
 const talkStart = ruler.indexOf('function ruler.talk_to(faction_key, text)');
 const talkEnd = ruler.indexOf('function ruler.take_turn(trigger)', talkStart);
@@ -151,6 +165,12 @@ if not prepared then
         and "Не удалось проверить условия сделки. Подробности в журнале TalkHammer."
         or "The proposal could not be checked. See the TalkHammer log."
 end
+local conversation_request
+if expansion_proposal or expansion_error then
+    diplomacy_expansion.cancel_conversation(faction_key)
+else
+    conversation_request=diplomacy_expansion.prepare_conversation(faction_key,text,me.key,me.turn)
+end
 if expansion_error then
     log("EXPANSION|" .. tostring(expansion_error))
     state.remember(faction_key, me.turn, expansion_error, "note", { short = expansion_error })
@@ -158,15 +178,22 @@ if expansion_error then
     ruler.publish_status(nil, { activity = expansion_error })
     return
 end
-ruler.awaiting[faction_key] = os.clock()`);
+ruler.awaiting[faction_key] = os.clock()
+ruler.expansion_pending_dialogue=ruler.expansion_pending_dialogue or {}
+ruler.expansion_pending_dialogue[faction_key]=conversation_request`);
 talk = activate(talk, /^deliver\(faction_key, them, decision\)$/m, `if expansion_proposal then
     log("EXPANSION|reply for " .. faction_key .. " gift=" .. tostring(decision.gift_agreed)
         .. " confederation=" .. tostring(decision.influence_agreed))
     return diplomacy_expansion.finish(expansion_proposal, decision)
 end
+if diplomacy_expansion.finish_conversation(conversation_request,decision) then
+    ruler.awaiting[faction_key]=nil
+    ruler.publish_status(nil,diplomacy_expansion.conversation_status(faction_key))
+    return
+end
 deliver(faction_key, them, decision)`);
 talk = activate(talk, /^end, text([^\r\n]*)\)$/m,
-  (_line, args) => 'end, text' + args + ', expansion_proposal)');
+  (_line, args) => 'end, text' + args + ', expansion_proposal, conversation_request)');
 ruler = ruler.slice(0, talkStart) + talk + ruler.slice(talkEnd);
 
 ruler = activate(ruler, /^ok, note, why_code = ruler\.settle\(key, true, me\)$/m,
@@ -204,7 +231,7 @@ local function ask_envoy(key, prompt, reply, correspondence)
                 .. (type(profile) == "string" and "\\n" .. profile or "")
                 .. (snapshot and snapshot.ok and "\\n" .. ruler.describe(snapshot, player) or "")
                 .. (recent and "\\nConfirmed campaign events:\\n" .. recent or "")
-                .. (preferences and "\\n" .. preferences or "")
+                .. (preferences and not prompt:match("Confederation:") and "\\n" .. preferences or "")
                 .. "\\nReturn one short line, a verdict of accept/decline/counter, and an integer gold amount."
                 .. " Only a permitted exact gold payment belongs in gold. Otherwise set gold to zero." },
             { role = "user", content = prompt },
@@ -244,6 +271,7 @@ ruler.init = function(deps)
     diplomacy_expansion = expansion.install({
         cm = cm, core = core, ruler = ruler, state = state, world = world, actions = actions, chronicle = chronicle,
         influence = influence, natural = natural, negotiation = negotiation, council = council, military = military,
+        conversational=conversational,json=json,
         ask_envoy = ask_envoy,
         is_open = function()
             local frame = ui and (ui.frame or ui.panel)
@@ -340,6 +368,7 @@ const entries = new Map([
   ['ui\\talkhammer\\th_gift_row.twui.xml', Buffer.from(giftList.row)],
   [groupChatPath, groupChat], [groupPanelPath, groupPanel],
   ['script\\talkhammer\\lib\\agreement.lua', agreementModule],
+  ['script\\talkhammer\\lib\\dialogue_prose.lua', proseModule],
   ['script\\talkhammer\\lib\\group_colours.lua', palette.lua],
   ['db\\ui_colours_tables\\talkhammer_group_speakers', palette.table],
   [chroniclePath, Buffer.from(chronicle, 'utf8')], [russianPath, Buffer.from(russian, 'utf8')],

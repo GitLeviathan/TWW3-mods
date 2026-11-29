@@ -352,6 +352,7 @@ function gifts.install(deps)
             state.remember(key, turn, line, "ruler")
             if other then state.remember(other, turn, line, "ruler") end
         end
+        if deps.transcript then deps.transcript('event',text) end
         if ruler.news_add then ruler.news_add(turn, text, "audience", {key, other}, true) end
         local ok, visible = pcall(deps.is_open)
         if ok and visible and direct() then show(ruler.counterpart == other and other or key) end
@@ -361,6 +362,7 @@ function gifts.install(deps)
         tr = tr, live = living_faction, remember = note, report = report, ask = deps.ask_envoy, label_ruler = ruler.label_for,
         place_name = place_name, owner_of = owner_of, occupied = occupied }
     local negotiation = deps.negotiation and deps.negotiation.install(deps, api)
+    local conversation=deps.conversational and negotiation and deps.conversational.install(deps,api,negotiation)
     local council = deps.council and deps.council.install(deps, api)
     local military = deps.military and deps.military.install(deps, api)
     local services = { negotiation, council, military }
@@ -377,6 +379,7 @@ function gifts.install(deps)
         queued_reports = nil
         if not ok then error(handled) end
         if not handled then return false end
+        if conversation then conversation.cancel(key) end
         state.remember(key, turn, text, "you")
         if line then report(key, line) end
         for _, entry in ipairs(buffered) do report(entry[1], entry[2], entry[3]) end
@@ -417,10 +420,10 @@ function gifts.install(deps)
         if not explicit then return nil end
         if not subject or subject == "" or not receiver or receiver == "" then
             if kind == influence_kind then
-                return nil, tr("Use [confederation: joining faction -> absorbing faction].",
-                    "Укажи стороны: [конфедерация: присоединяемая фракция -> поглощающая фракция].")
+                return nil, tr("Which faction should join which other faction?",
+                    "Какая фракция должна войти в состав другой фракции?")
             end
-            return nil, tr("Use [gift: settlement -> faction].", "Укажи город и фракцию: [дар: поселение -> фракция].")
+            return nil, tr("Which settlement should be given to which faction?", "Какое поселение и какой фракции нужно передать?")
         end
         local counterpart = living_faction(key)
         if key == player or not counterpart or counterpart:is_human() then
@@ -554,7 +557,7 @@ function gifts.install(deps)
     end
 
     local function schema(format, gift)
-        if not gift then return format end
+        if not gift then return conversation and conversation.schema(format) or format end
         format = copy(format)
         format.json_schema = copy(format.json_schema)
         local specification = copy(format.json_schema.schema)
@@ -779,7 +782,12 @@ function gifts.install(deps)
     end
 
     return { prepare = prepare, prompt = prompt, schema = schema, finish = finish, title = title, handle = handle,
-        context = function(key) return military and military.prompt(key) or "" end }
+        prepare_conversation=function(key,text,player,turn) return conversation and conversation.prepare(key,text,player,turn) end,
+        cancel_conversation=function(key) if conversation then conversation.cancel(key) end end,
+        current_conversation=function(token) return conversation and conversation.current(token) end,
+        finish_conversation=function(token,decision) return conversation and conversation.finish(token,decision) end,
+        conversation_status=function(key) return negotiation and negotiation.status(key) or {busy=false,activity='idle'} end,
+        context = function(key,gift) return (military and military.prompt(key) or "")..(not gift and conversation and conversation.context(key) or '') end }
 end
 
 return gifts

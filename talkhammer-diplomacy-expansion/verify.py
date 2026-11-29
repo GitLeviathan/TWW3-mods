@@ -37,5 +37,7 @@ for test in tests:
     args = ()
     if test.name == 'gift-chronicle.test.lua':
         args = (entries['script\\talkhammer\\lib\\chronicle.lua'], entries['script\\talkhammer\\lib\\lang_ru.lua'])
+    if test.name == 'packed-dialogue.test.lua':
+        args = (entries['script\\talkhammer\\lib\\ruler.lua'],)
     lua.execute(test.read_text(encoding='utf-8'), *args)
 print(f'PASS: {len(tests)} suites, {lua_count} packaged Lua chunks, XML parsed')

@@ -383,3 +383,24 @@ print("Natural gift: named ruler, ambiguity, refusal, stale ownership, and singl
 print("Settlement gifts: consent, confirmation, live ownership, expiry, and delayed transfer passed")
 print("Vassal influence: both parties, refusal, eligibility, direction, and confirmation passed")
 print("Correspondence: renamed recipient, shared court histories, and one result in the news passed")
+-- Exercise the actual expansion surface consumed by the patched normal dialogue.
+deps.conversational=dofile('conversational-envoys.lua')
+deps.json={encode=function(payload) assert(payload.current_message); return 'current commission context' end}
+deps.world.keys={'player','sisters','malus'}
+dead.sisters=nil; dead.malus=nil; player_vassal=true; war=false
+ruler.expansion_mask_active=function() return false end
+local integrated=gifts.install(deps)
+local format={json_schema={schema={type='object',properties={action={type='string'}},required={'action'}}}}
+local extended=integrated.schema(format)
+assert(extended.json_schema.schema.properties.commission and not format.json_schema.schema.properties.commission)
+local token=assert(integrated.prepare_conversation('sisters','Предложи ему конфедерацию','player',current_turn))
+assert(integrated.context('sisters'):find('current commission context',1,true))
+assert(not integrated.context('sisters',{}):find('current commission context',1,true),'Gift requests must not receive incompatible commission schema instructions')
+assert(integrated.finish_conversation(token,{line='Ты хочешь присоединить Хаг Греф к нам?',commission={stage='clarify',from='malus',to='sisters'}}))
+local confirm=assert(integrated.prepare_conversation('sisters','Да','player',current_turn))
+local previous=#replies
+assert(integrated.finish_conversation(confirm,{line='Согласны принять их.',commission={stage='accept',from='malus',to='sisters'}}))
+assert(#replies==previous+1 and replies[#replies].who=='malus')
+replies[#replies].receive('Отказываюсь.',{verdict='decline',gold=0})
+assert(not integrated.finish_conversation(nil,{line='Ordinary reply'}))
+print('Normal dialogue integration: schema, context, clarification and single recipient request passed')

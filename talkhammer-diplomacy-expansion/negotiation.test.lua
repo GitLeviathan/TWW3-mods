@@ -62,6 +62,14 @@ local api = {
     end,
 }
 local ctl = negotiation.install(deps, api)
+fight=false
+assert(ctl.preview_union('malus','har','malus'))
+assert(not ctl.preview_union('malus','player','malus'))
+assert(ctl.submit_union('malus','har','malus'))
+assert(ctl.status('malus').busy and ctl.status('malus').activity:find('har',1,true))
+assert(#replies==1 and replies[1].key=='har','Natural approval must contact recipient without asking sender twice')
+replies[1].callback('No',{verdict='decline',gold=0}); table.remove(replies,1)
+assert(not ctl.status('malus').busy,'Recipient rejection must finish waiting')
 local function answer(key, verdict, gold, line)
     local pending = assert(table.remove(replies, 1))
     assert(pending.key == key)

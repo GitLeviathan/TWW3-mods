@@ -220,14 +220,14 @@ function agreements.install(deps, contacts)
                     deps.chronicle.finish_settlement_gift(transfers[s.region],false)
                 end
                 transfers[s.region]=nil
-                text=text..' | '..name(s.from)..' → '..s.region..' → '..name(s.to)..' | '..tostring(a.journal.owner)
+                text=text..' | '..(ru and 'Поселение ' or 'Settlement ')..s.region..': '..name(s.from)..(ru and ' передаёт фракции ' or ' gives to ')..name(s.to)..' | '..tostring(a.journal.owner)
                 if a.status=='complete' and deps.chronicle then deps.chronicle.add('settlement_agreement',s.from,s.to,s.region) end
             end
-            for _,p in ipairs(a.terms.payments) do text=text..' | '..name(p.from)..' → '..name(p.to)..': '..p.amount end
+            for _,p in ipairs(a.terms.payments) do text=text..' | '..name(p.from)..(ru and ' платит фракции ' or ' pays ')..name(p.to)..': '..p.amount end
             for k,mode in pairs(a.journal.decisions or {}) do
                 text=text..' | '..name(k)..': '..(mode=='ordered' and (ru and 'приказ сюзерена' or 'ordered') or mode)
             end
-            for k,n in pairs(a.journal.actual) do text=text..' | '..name(k)..': '..a.journal.before[k]..' → '..n end
+            for k,n in pairs(a.journal.actual) do text=text..' | '..name(k)..': '..(ru and 'было ' or 'was ')..a.journal.before[k]..(ru and ', стало ' or ', now ')..n end
             room.messages[#room.messages+1]={key=player(),line=text,turn=cm:turn_number()}
             if state.remember then
                 for k in pairs(a.affected) do
