@@ -362,4 +362,21 @@ click("books_lane_heading")
 assert(buttons.cmgr_supplies_lane_page.text=="2 / 2", "Sorting one list must preserve the other list's page")
 click("gold")
 assert(not buttons.cmgr_books_lane_pick1.visible and buttons.cmgr_pick1.visible)
+click("books"); click("clear")
+local native_find, native_match = string.find, string.match
+string.find, string.match = function() error("Native pattern lookup used by lane action") end,
+    function() error("Native pattern matching used by lane action") end
+local lane_ok, lane_error = pcall(function()
+    click("books_lane_all")
+    assert(buttons.cmgr_total.text=="Всего   5000 зол. · 50 рес.", "A full page must select five jobs without native pattern parsing")
+    for i=1,5 do assert(buttons["cmgr_books_lane_selection"..i].visible) end
+    click("books_lane_all")
+    assert(not buttons.cmgr_clear.enabled, "Second full-page click must clear the five jobs")
+end)
+string.find, string.match = native_find, native_match
+assert(lane_ok,lane_error)
+for i=1,5 do click("books_lane_pick"..i) end
+assert(buttons.cmgr_total.text=="Всего   5000 зол. · 50 рес.", "Individual and page selection must produce the same queue")
+click("books_lane_all")
+assert(not buttons.cmgr_clear.enabled)
 print("Cult management campaign: opening, ranked rows, native queue sequencing, offer, insufficient resources and completion passed")

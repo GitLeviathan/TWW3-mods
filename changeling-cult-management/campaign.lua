@@ -46,6 +46,15 @@ local reverse_sort = {}
 local book_pages = {books=1, supplies=1}
 local book_page_jobs = {books={}, supplies={}}
 local book_per_page = 5
+local lane_actions = {}
+for _, lane in ipairs({"books", "supplies"}) do
+    for _, command in ipairs({"heading", "previous", "next", "all"}) do
+        lane_actions[lane .. "_lane_" .. command] = {lane=lane, command=command}
+    end
+    for index=1,book_per_page do
+        lane_actions[lane .. "_lane_pick" .. index] = {lane=lane, command="pick", index=index}
+    end
+end
 local filter_column
 local queue_page, offer_index = 1, 1
 local reviewing, scanning, busy = nil, false, false
@@ -57,6 +66,22 @@ local render, refresh, drain_presets
 
 local function log(value)
     out("CULT_MANAGEMENT|" .. tostring(value))
+end
+
+local initial_sub, initial_find, initial_match, initial_check = string.sub, string.find, string.match, is_uicomponent
+local function page_ui_probe(stage)
+    local ok, detail = pcall(function()
+        local root = core:get_ui_root()
+        local name = tostring(root)
+        return "root=" .. name .. "|valid=" .. tostring(is_uicomponent and is_uicomponent(root))
+            .. "|prefix=" .. tostring(string.sub(name,1,12))
+            .. "|sub_same=" .. tostring(string.sub==initial_sub)
+            .. "|find_same=" .. tostring(string.find==initial_find)
+            .. "|match_same=" .. tostring(string.match==initial_match)
+            .. "|check_same=" .. tostring(is_uicomponent==initial_check)
+            .. "|probe=" .. tostring(is_uicomponent and is_uicomponent("UIComponent probe"))
+    end)
+    log("page_ui|" .. stage .. "|" .. (ok and detail or "probe_failed"))
 end
 
 local function localise(key, fallback)
@@ -678,6 +703,8 @@ local function click(id)
     end
     if not panel or not panel:Visible() then return end
     local action = id:sub(6)
+    local page_action = action == "books_lane_all" or action == "supplies_lane_all"
+    if page_action then page_ui_probe("before_selection") end
     if action == "close" then picker_slot, filter_column = nil, nil; panel:SetVisible(false); return end
     if busy then return end
     feedback = ""
@@ -685,15 +712,16 @@ local function click(id)
         tab, page, show_preset, picker_slot, filter_column = action, 1, false, nil, nil
     elseif action == "preset" then
         show_preset, picker_slot, filter_column = not show_preset, nil, nil
-    elseif tab == "books" and not show_preset and action:find("_lane_", 1, true) and not scanning then
-        local lane, command = action:match("^(%a+)_lane_(.+)$")
+    elseif tab == "books" and not show_preset and lane_actions[action] and not scanning then
+        local instruction = lane_actions[action]
+        local lane, command = instruction.lane, instruction.command
         if book_pages[lane] then
             if command == "heading" then reverse_sort[lane] = not reverse_sort[lane]; apply_filters(lane)
             elseif command == "previous" then book_pages[lane] = math.max(1, book_pages[lane] - 1)
             elseif command == "next" then book_pages[lane] = book_pages[lane] + 1
             elseif command == "all" then choose_page(book_page_jobs[lane])
-            else
-                local index = tonumber(command:match("^pick(%d)$"))
+            elseif command == "pick" then
+                local index = instruction.index
                 local job = index and book_page_jobs[lane][index]
                 if job then choose(job, not is_selected(job)) end
             end
@@ -772,7 +800,9 @@ local function click(id)
             end
         end
     end
+    if page_action then page_ui_probe("after_selection") end
     render()
+    if page_action then page_ui_probe("after_render") end
 end
 
 cm:add_first_tick_callback(function()
@@ -825,5 +855,5 @@ cm:add_first_tick_callback(function()
             if not busy then refresh() end
         end, 150)
     end, true)
-    log("ready|test.13")
+    log("ready|test.14")
 end)
