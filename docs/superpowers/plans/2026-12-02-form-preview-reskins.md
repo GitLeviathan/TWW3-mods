@@ -33,3 +33,5 @@ User resumed engine test: Scarb/Tyrion good. CUA observed Grom grey material/pla
 - [ ] Install test.8 after user closes game; inspect Grom materials, Belakor body, Neferata visibility and N'Kari framing/rotation. Vlad materials remain a separate unresolved issue.
 
 Test.8 SHA-256: `b6dc7a440867c420f3e4edcca78742bd594c5ef8304a571d5401c309b5a7263f`. Request to close game issued; no installation yet. Installed destination must use ` [Codex].pack` per catalog. No remote publication permitted by current session restriction.
+
+3 December: user requested installation. Installed test.8 under the catalog name with matching hash; verified test.7 backup and receipt at `D:/ChatGPT/TWW3/backups/form-preview-test8-install-20261202-210948-UTC/`. No game or mod-manager process found, no duplicate legacy filename, no game launch. Engine inspection remains pending.
