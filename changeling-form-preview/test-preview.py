@@ -3,7 +3,7 @@ import sys
 import os
 if os.environ.get('TWW3_LUPA_PATH'):
     sys.path.insert(0,os.environ['TWW3_LUPA_PATH'])
-from lupa import LuaRuntime
+from lupa.lua51 import LuaRuntime
 lua=LuaRuntime(unpack_returned_tuples=True)
 lua.execute('''
 selected='wh2_main_hef_cha_tyrion_0'; shown=true; calls=0; destroyed=0; logs={}; live_context=true
@@ -12,7 +12,7 @@ holder={DestroyChildren=function() destroyed=destroyed+1; last_path=nil end,
  Position=function() return 1800,400 end,
  Dimensions=function() return 470,510 end,Id=function() return 'mask_asset_holder' end,
  Visible=function() return true end,ChildCount=function() return last_path and 1 or 0 end,
- CreateComponent=function(self,name,path) calls=calls+1; last_path=path; if fail_create then return nil end; model_x,model_y=0,0; return 'address' end}
+ CreateComponent=function(self,name,path) calls=calls+1; last_path=path; if fail_create then return nil end; model_x,model_y,model_dock=0,0,5; return 'address' end}
 viewport={Position=function() return model_x,model_y end,Dimensions=function() return 470,510 end,
  Visible=function() return true end,Id=function() return 'mask_model_renderer' end,
  ChildCount=function() return 0 end,CurrentState=function() return 'mask_model_view' end,
@@ -22,7 +22,8 @@ created_ui={Position=function() return model_x,model_y end,Dimensions=function()
  ChildCount=function() return (missing_viewport or direct_viewport) and 0 or 1 end,
  CurrentState=function() return direct_viewport and 'mask_model_view' or 'default' end,
  SetContextObject=function(self,context) bound_context=context end,
- MoveTo=function(self,x,y) model_x,model_y=x,y end}
+ SetDockingPoint=function(self,point) model_dock=point end,
+ MoveTo=function(self,x,y) assert(model_dock==0,'Inherited equipment docking must be disabled before placement'); model_x,model_y=x,y end}
 function UIComponent(address) assert(address=='address');return created_ui end
 label={SetText=function(self,text) caption=text end}
 notice={SetText=function(self,text) message=text end,SetVisible=function(self,v) notice_visible=v end}
@@ -55,6 +56,7 @@ assert(logs[#logs]:find('Created layout has no model viewport',1,true))
 missing_viewport=false; selected='wh2_main_hef_cha_tyrion_0'; poll(); assert(notice_visible==false)
 direct_viewport=true; selected='wh3_dlc26_grn_cha_snagla_grobspit'; poll()
 assert(last_path:find('snagla') and not notice_visible, 'The engine returned the renderer directly')
+assert(model_x==1800 and model_y==400, 'A directly returned viewport must be aligned with the visible holder too')
 live_context=true; selected='wh3_dlc29_chs_cha_glottkin'; poll()
 assert(not notice_visible and bound_context and bound_context.key==selected, 'Native scene has no selected unit context')
 live_context=false; selected='wh_dlc06_dwf_cha_belegar_ironhammer_0'; poll()

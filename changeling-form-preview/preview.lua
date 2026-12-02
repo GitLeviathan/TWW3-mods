@@ -52,7 +52,10 @@ local function update()
         local direct = scene:CurrentState() == 'mask_model_view'
         local viewport = direct and scene or find_uicomponent(scene, 'mask_model_renderer')
         assert(viewport and viewport:CurrentState() == 'mask_model_view', 'Created layout has no model viewport')
-        if not direct then scene:MoveTo(holder:Position()) end
+        -- Both return shapes need the same placement. The native equipment viewport
+        -- carries centre docking; leaving it active can override MoveTo on layout.
+        scene:SetDockingPoint(0)
+        scene:MoveTo(holder:Position())
         local native_scene = native_scenes[key]
         if native_scene then
             local unit = name:GetContextObject('CcoMainUnitRecord')
@@ -60,6 +63,7 @@ local function update()
             viewport:SetContextObject(unit)
             log('native-scene|' .. key .. '|' .. native_scene)
         end
+        describe('holder', holder)
         describe(direct and 'viewport-direct' or 'viewport-child', viewport)
         return address
     end)
@@ -71,7 +75,7 @@ local function update()
     if not ok then log('create-error|' .. tostring(created)) end
 end
 cm:add_first_tick_callback(function()
-    log('form preview v7 native composite scenes')
+    log('form preview v8 explicit viewport alignment')
     cm:repeat_real_callback(function()
         local ok, err = pcall(update)
         if not ok then
