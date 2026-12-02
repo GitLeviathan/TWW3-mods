@@ -14,9 +14,11 @@
 - [x] Rebuild; verify.py checks 1432 model layouts/132 native scenes, original controls, XML and package contents. test-preview.py passes wrapper/direct returns, selection, context and error cases.
 - [x] Independent review: no actionable findings; visual result explicitly unverified.
 - [x] Preserve source as local commit and unique test.6 tag with package SHA-256.
-- [ ] After user closes the game, back up installed test.5, install test.6 and compare hashes.
+- [x] After user closes the game, back up installed test.5, install test.6 and compare hashes.
 - [ ] Reopen the preview and verify visible centring/clipping. Inspect holder and viewport positions if clipping remains.
 
 **Package:** b62edb1e5650c5c5a61e760e2144323f76ceb0db82e25f04f1aadadc0a0674ab.
 
 **Scope:** Only changeling-form-preview and its documentation. Concurrent cult-management edits, bridge README and old user plans are preserved. No game launch, save modifications or remote publication performed. Existing prior restriction on remote publication remains in effect.
+
+Installation: user explicitly requested copying to game. Elevated process checks confirmed game and manager closed; test.5 backup verified under backups/form-preview-test6-install-20261202-193052-UTC. Installed test.6 SHA-256 matches the release tag. Receipt saved beside backup. In-game positioning remains unverified.
