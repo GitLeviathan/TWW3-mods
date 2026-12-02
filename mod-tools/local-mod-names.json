@@ -1,0 +1,13 @@
+[
+  {"source":"changeling-form-preview","pack":"00_changeling_formless_model_preview.pack","installed":"00_changeling_formless_model_preview [Codex].pack"},
+  {"source":"talkhammer-diplomacy-expansion","pack":"00_talkhammer_diplomacy_expansion.pack","installed":"00_talkhammer_diplomacy_expansion [Codex].pack"},
+  {"source":"talkhammer-slaanesh","pack":"00_talkhammer_slaanesh_diplomacy.pack","installed":"00_talkhammer_slaanesh_diplomacy [Codex].pack"},
+  {"source":"changeling-diplomacy","pack":"00_talkhammer_true_changeling_roleplay.pack","installed":"00_talkhammer_true_changeling_roleplay [Codex].pack"},
+  {"source":"changeling-chaos-cult-construction","pack":"changeling_chaos_cult_construction.pack","installed":"changeling_chaos_cult_construction [Codex].pack"},
+  {"source":"changeling-cult-management","pack":"changeling_cult_management.pack","installed":"changeling_cult_management [Codex].pack"},
+  {"source":"changeling-cult-tracker","pack":"changeling_cult_tracker.pack","installed":"changeling_cult_tracker [Codex].pack"},
+  {"source":"changeling-teleport","pack":"changeling_teleport_range.pack","installed":"changeling_teleport_range [Codex].pack"},
+  {"source":"khaine-confederation-fix","pack":"khaine_confederation_fix.pack","installed":"khaine_confederation_fix [Codex].pack"},
+  {"source":"tricksters-staff","pack":"tricksters_staff_transfer_settlement.pack","installed":"tricksters_staff_transfer_settlement [Codex].pack"},
+  {"source":"turn75-corruption-events","pack":"turn75_corruption_events.pack","installed":"turn75_corruption_events [Codex].pack"}
+]
