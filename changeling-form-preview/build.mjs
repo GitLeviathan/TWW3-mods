@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import assert from 'node:assert/strict';
+import path from 'node:path';
+import {reskinScenes} from './reskin-scenes.mjs';
 
 const here = new URL('./', import.meta.url);
 const key = 'ui\\campaign ui\\dlc24_formless_horror.twui.xml';
@@ -87,19 +89,33 @@ unavailable = unavailable.replace('offset="0.00,510.00"','offset="0.00,245.00"')
 const page = `<mask_model_page this="${ids.page}" id="mask_model_page" uniqueguid="${ids.page}" visible="false" offset="0.00,40.00" allowhorizontalresize="false" updatewhennotvisible="true" currentstate="${guid('page-state')}" defaultstate="${guid('page-state')}">
   <states><default this="${guid('page-state')}" name="default" uniqueguid="${guid('page-state')}" width="470" height="550"/></states>
 </mask_model_page>`;
-const additions = [page,character,name,unavailable,button,label].join('\n');
+const rotationComponents=[],rotationHierarchy=[];
+for(const [direction,text,x] of [['left','Повернуть влево',35],['right','Повернуть вправо',250]]) {
+  const id='mask_rotate_'+direction,lid=id+'_txt',bid=guid(id),tid=guid(lid);
+  const b=clone(native,'button_shapeshift','5CF36C3D-36D4-437F-9E1901E5B34F2C53',id,bid)
+    .replace('dimensions="240.00,34.00"',`dimensions="185.00,34.00" offset="${x}.00,5.00" priority="120" visible="false"`)
+    .replace(/<callbacks_with_context>[\s\S]*?<\/callbacks_with_context>/,'');
+  const t=clone(native,'button_txt','3AD45381-AABA-4F98-9C5D2BE8CC5A3204',lid,tid)
+    .replace('dimensions="187.00,30.00"','dimensions="175.00,30.00"')
+    .replaceAll('Assume for Battle',text).replace(/\s+text_label="[^"]+"/g,'')
+    .replace(`<localised_text text="${text}"/>`,`<localised_text text="${text}" is_text_localised="false"/>`);
+  rotationComponents.push(b,t);
+  rotationHierarchy.push(`<${id} this="${bid}"><${lid} this="${tid}"/></${id}>`);
+}
+const additions = [page,character,name,unavailable,button,label,...rotationComponents].join('\n');
 const anchor = '<preview_holder this="0A958E9F-5526-4972-9FA182448EADC4F4">';
 assert.equal(native.split(anchor).length,2);
 // Add siblings after the native information holder, never inside its List layout.
 const start = native.indexOf(anchor), innerEnd = native.indexOf('</preview_holder>',start);
 const outerEnd = native.indexOf('</preview_holder>',innerEnd+1);
-const hierarchy = `<mask_model_page this="${ids.page}"><mask_asset_holder this="${ids.character}"/><mask_model_name this="${ids.name}"/><mask_model_unavailable this="${ids.unavailable}"/></mask_model_page>
+const hierarchy = `<mask_model_page this="${ids.page}"><mask_asset_holder this="${ids.character}"/><mask_model_name this="${ids.name}"/><mask_model_unavailable this="${ids.unavailable}"/>${rotationHierarchy.join('')}</mask_model_page>
   <button_mask_view this="${ids.button}"><button_txt this="${ids.label}"/></button_mask_view>\n`;
 const modified = (native.slice(0,outerEnd)+hierarchy+native.slice(outerEnd)).replace('</components>',additions+'\n</components>');
 fs.writeFileSync(new URL('dlc24_formless_horror.twui.xml',here),modified);
 const models=JSON.parse(fs.readFileSync(new URL('./model-manifest.json',here))).models;
 const nativeScenes=JSON.parse(fs.readFileSync(new URL('./native-scenes.json',here)));
-const entries=new Map([[key,Buffer.from(modified)]]),luaModels=[],luaScenes=[];
+const privateScenes=reskinScenes(path.dirname(source),models);
+const entries=new Map([[key,Buffer.from(modified)]]),luaModels=[],luaScenes=[],luaRotations=[];
 for(const [unit,model] of Object.entries(models)){
   assert(/^[a-zA-Z0-9_]+$/.test(unit));
   const layoutPath='ui/campaign ui/tww3_mask_models/'+unit;
@@ -111,7 +127,7 @@ for(const [unit,model] of Object.entries(models)){
   if(model.animation)scene=scene.replace(/<animation_paths>[\s\S]*?<\/animation_paths>/,`<animation_paths><path value="${esc(model.animation)}"/></animation_paths>`);
   else scene=scene.replace('num_anims="1"','num_anims="0"').replace(/<animation_paths>[\s\S]*?<\/animation_paths>/,'');
   assert(scene.includes(`filepath="${esc(model.asset)}"`),'Model substitution failed: '+unit);
-  const nativeScene = nativeScenes[unit];
+  const nativeScene = privateScenes.get(unit)?.[0].path ?? nativeScenes[unit];
   if (nativeScene) {
     assert(/^composite_scene\/[\w/-]+\.csc$/.test(nativeScene), `Invalid native scene for ${unit}`);
     const expression = esc(`Format("%s", "${nativeScene}")`);
@@ -124,9 +140,24 @@ for(const [unit,model] of Object.entries(models)){
   const xml=`<?xml version="1.0"?><layout version="142"><hierarchy><root this="${rid}"><mask_model_renderer this="${ids.renderer}"/></root></hierarchy><components>
   <root this="${rid}" id="root" uniqueguid="${rid}" currentstate="${sid}" defaultstate="${sid}" clipchildren="true"><states><default this="${sid}" name="default" uniqueguid="${sid}" width="470" height="510"/></states></root>${scene}</components></layout>`;
   entries.set(layoutPath.replaceAll('/','\\')+'.twui.xml',Buffer.from(xml));
+  if(privateScenes.has(unit)) {
+    const layouts=[];
+    for(const [turn,variant] of privateScenes.get(unit).entries()) {
+      const variantLayout=turn===0?layoutPath:layoutPath+'_'+String(turn).padStart(2,'0');
+      layouts.push(`"${variantLayout}"`);
+      entries.set(variant.path.replaceAll('/','\\'),variant.bytes);
+      // These views rotate through the scene's model transform, not the
+      // equipment controller, which rotates the superseded static viewport.
+      const rotated=xml.replaceAll(nativeScene,variant.path)
+        .replace(/<callback_with_context callback_id="ComponentModelController">[\s\S]*?<\/callback_with_context>/,'');
+      entries.set(variantLayout.replaceAll('/','\\')+'.twui.xml',Buffer.from(rotated));
+    }
+    luaRotations.push(`["${unit}"]={${layouts.join(',')}}`);
+  }
 }
 const lua=fs.readFileSync(new URL('./preview.lua',here),'utf8').replace('__MODEL_MAP__','{'+luaModels.join(',\n')+'}')
-  .replace('__NATIVE_SCENE_MAP__','{'+luaScenes.join(',\n')+'}');
+  .replace('__NATIVE_SCENE_MAP__','{'+luaScenes.join(',\n')+'}')
+  .replace('__ROTATION_MAP__','{'+luaRotations.join(',\n')+'}');
 entries.set('script\\campaign\\mod\\tww3_mask_direct_asset_preview.lua',Buffer.from(lua));
 fs.writeFileSync(new URL('./preview.generated.lua',here),lua);
 const header=Buffer.alloc(28);header.write('PFH5');header.writeUInt32LE(3,4);header.writeUInt32LE(entries.size,16);
@@ -135,5 +166,5 @@ header.writeUInt32LE(idx.length,20);const pack=Buffer.concat([header,idx,...entr
 fs.writeFileSync(new URL('00_changeling_formless_model_preview.pack',here),pack);
 const sha256 = b => crypto.createHash('sha256').update(b).digest('hex');
 fs.writeFileSync(new URL('verification.json',here),JSON.stringify({source,sourceSha256:sha256(native),sha256:sha256(pack),ids,
-  sceneSource:'Native full-body scenes and direct battle assets',models:Object.keys(models).length,nativeScenes:luaScenes.length,nativeControlsUnchanged:true,inGameVerified:false},null,2)+'\n');
+  sceneSource:'Private reskin scenes, native full-body scenes and direct battle assets',models:Object.keys(models).length,nativeScenes:luaScenes.length,reskinScenes:privateScenes.size,rotationSteps:12,nativeControlsUnchanged:true,inGameVerified:false},null,2)+'\n');
 console.log('Built 00_changeling_formless_model_preview.pack '+sha256(pack));

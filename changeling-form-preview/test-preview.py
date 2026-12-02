@@ -30,11 +30,19 @@ notice={SetText=function(self,text) message=text end,SetVisible=function(self,v)
 name={GetContextObjectId=function(self,t) assert(t=='CcoMainUnitRecord');return 'context' end,
  GetContextObject=function(self,t) assert(t=='CcoMainUnitRecord');return live_context and { key=selected } or nil end}
 common={get_context_value=function(t,id,fn) assert(t=='CcoMainUnitRecord' and fn=='Key');return selected end}
-core={get_ui_root=function() return {} end,add_listener=function(...) end}
+rotation_buttons={}
+for _,direction in ipairs({'left','right'}) do
+ local id='mask_rotate_'..direction
+ rotation_buttons[id]={id=id,Address=function(self) return self.id end,
+ Visible=function(self) return self.visible==true end,
+ SetVisible=function(self,v) self.visible=v end,SetState=function(self,v) self.state=v; self.state_calls=(self.state_calls or 0)+1 end}
+end
+listeners={}
+core={get_ui_root=function() return {} end,add_listener=function(self,id,event,filter,fn,persistent) listeners[id]={filter=filter,fn=fn} end}
 cm={add_first_tick_callback=function(self,fn) fn() end,repeat_real_callback=function(self,fn,ms) assert(ms==200);poll=fn end,real_callback=function(self,fn,ms) assert(ms==50);fn() end}
 function out(s) table.insert(logs,s) end
 function find_uicomponent(parent,id,child)
- if id=='mask_model_page' then return page elseif id=='button_mask_view' then return label
+ if rotation_buttons[id] then return rotation_buttons[id] elseif id=='mask_model_page' then return page elseif id=='button_mask_view' then return label
  elseif id=='mask_model_name' then return name elseif id=='mask_asset_holder' then return holder
  elseif id=='mask_model_renderer' then return not (missing_viewport or direct_viewport) and viewport or nil
  elseif id=='mask_model_unavailable' then return notice end
@@ -62,5 +70,34 @@ assert(not notice_visible and bound_context and bound_context.key==selected, 'Na
 live_context=false; selected='wh_dlc06_dwf_cha_belegar_ironhammer_0'; poll()
 assert(notice_visible and logs[#logs]:find('no main-unit context',1,true), 'Requested native scene lost its context')
 assert(caption=='Показать характеристики')
+-- Scene rotation changes the selected form's view, never its campaign state.
+live_context=true; selected='wh_dlc01_chs_cha_prince_sigvald_the_magnificent'; poll()
+local rotate=listeners['tww3_mask_preview_rotate']
+assert(rotate,'Scene rotation has no input handler')
+assert(rotation_buttons.mask_rotate_left.visible and rotation_buttons.mask_rotate_right.visible)
+function UIComponent(address)
+ if rotation_buttons[address] then return rotation_buttons[address] end
+ if address=='old_button' then return {Address=function() return 'old_button' end} end
+ assert(address=='address');return created_ui
+end
+local left={string='mask_rotate_left',component='mask_rotate_left'}
+local right={string='mask_rotate_right',component='mask_rotate_right'}
+assert(rotate.filter(left) and rotate.filter(right) and not rotate.filter({string='button_shapeshift'}))
+rotate.fn(right);assert(last_path:find('_01$'),'Right rotation did not select the next orientation')
+local rotated_calls=calls
+rotation_buttons.mask_rotate_right.state='hover'
+poll();assert(calls==rotated_calls,'Polling reset the chosen orientation')
+assert(rotation_buttons.mask_rotate_right.state=='hover','Polling overwrote button hover/pressed state')
+rotate.fn(left);assert(not last_path:find('_%d%d$'),'Left rotation did not return to angle zero')
+rotate.fn(left);assert(last_path:find('_11$'),'Left rotation did not wrap around')
+for i=1,12 do rotate.fn(right) end
+assert(last_path:find('_11$'),'A full turn failed to preserve orientation')
+local before=calls
+rotate.fn({string='mask_rotate_left',component='old_button'});assert(calls==before,'Detached page button rotated current model')
+selected='wh2_main_hef_cha_tyrion_0';rotate.fn(right);assert(calls==before,'Stale input crossed a selection change')
+poll();assert(not last_path:find('_%d%d$'),'New form inherited the previous rotation')
+shown=false;before=calls;rotate.fn(right);assert(calls==before,'Hidden page accepted rotation')
+poll();shown=true;poll();assert(not last_path:find('_%d%d$'),'Reopened preview inherited rotation')
+selected='wh_dlc05_wef_cha_orion_0';poll();assert(not rotation_buttons.mask_rotate_left.visible,'Unsupported rotation control stayed visible')
 ''')
 print('PASS: real Lua execution: selection changes, unchanged selection, absent campaign characters, unsupported/missing keys, creation failure and reopening')
