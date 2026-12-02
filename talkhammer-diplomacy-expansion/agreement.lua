@@ -8,6 +8,9 @@ function agreements.new(deps)
         for _, key in ipairs(room.members) do out[key]=true end
         return out
     end
+    local function turn() return deps.turn and deps.turn() or 0 end
+    local function integer(n,lo,hi) return type(n)=='number' and n==n and n>=lo and n<=hi and n==math.floor(n) end
+    local function exists(k) return type(k)=='string' and k~='' and (not deps.exists or deps.exists(k)) end
     function api.validate(room, terms)
         if type(terms)~='table' or type(terms.payments)~='table' then return nil,'terms' end
         local allowed, affected, payments = members(room), {}, {}
@@ -21,7 +24,7 @@ function agreements.new(deps)
         if terms.settlement and terms.settlement.region~='' then
             local s=terms.settlement
             if type(s.region)~='string' or not party(s.from) or not party(s.to) or s.from==s.to
-                or deps.owner(s.region)~=s.from then return nil,'settlement' end
+                or (deps.owner(s.region)~=s.from and not (type(terms.condition)=='table' and terms.condition.region==s.region and terms.condition.owner==s.from)) then return nil,'settlement' end
             settlement={region=s.region,from=s.from,to=s.to}
             affected[s.from],affected[s.to]=true,true
         end
@@ -33,11 +36,48 @@ function agreements.new(deps)
             payments[#payments+1]={from=p.from,to=p.to,amount=p.amount}
             affected[p.from],affected[p.to]=true,true
         end
-        if not settlement and #payments==0 then return nil,'empty' end
-        return {settlement=settlement,payments=payments},affected
+        local condition
+        if terms.condition~=nil then
+            local c=terms.condition
+            if type(c)~='table' then return nil,'condition' end
+            if c.region~='' then
+                if type(c.region)~='string' or not exists(c.owner) or not integer(c.by_turn or 0,0,1000000) then return nil,'condition' end
+                condition={region=c.region,owner=c.owner,by_turn=c.by_turn or 0}
+            end
+        end
+        if terms.dispute~=nil and type(terms.dispute)~='string' then return nil,'dispute' end
+        if not integer(terms.negotiation_until or 0,0,1000000) then return nil,'deadline' end
+        if terms.diplomacy~=nil and type(terms.diplomacy)~='table' then return nil,'diplomacy' end
+        local diplomacy={}
+        if #(terms.diplomacy or {})>32 then return nil,'diplomacy' end
+        for _,d in ipairs(terms.diplomacy or {}) do
+            if type(d)~='table' then return nil,'diplomacy' end
+            if d.kind=='peace' or d.kind=='protection' then
+                if not party(d.from) or not party(d.to) or d.from==d.to or not integer(d.turns or 0,d.kind=='protection' and 1 or 0,1000000) then return nil,'diplomacy' end
+                diplomacy[#diplomacy+1]={kind=d.kind,from=d.from,to=d.to,turns=d.turns or 0}
+                affected[d.from],affected[d.to]=true,true
+            elseif d.kind=='coalition' then
+                if not exists(d.target) or type(d.members)~='table' or #d.members>32 or not integer(d.minimum,1,#d.members) then return nil,'coalition' end
+                local list,seen={},{}
+                for _,k in ipairs(d.members) do
+                    if not party(k) or k==d.target or seen[k] then return nil,'coalition' end
+                    seen[k]=true; list[#list+1]=k; affected[k]=true
+                end
+                diplomacy[#diplomacy+1]={kind='coalition',target=d.target,members=list,minimum=d.minimum}
+            else return nil,'diplomacy' end
+        end
+        if not settlement and #payments==0 and #diplomacy==0 then
+            if not terms.dispute or terms.dispute=='' then return nil,'empty' end
+            for _,k in ipairs(room.members) do
+                if not party(k) then return nil,'relation' end
+                affected[k]=true
+            end
+        end
+        return {settlement=settlement,payments=payments,condition=condition,dispute=terms.dispute,
+            negotiation_until=terms.negotiation_until or 0,diplomacy=diplomacy},affected
     end
     function api.propose(room, terms)
-        if room.agreement and (room.agreement.status=='executing' or room.agreement.status=='manual') then return nil,'busy' end
+        if room.agreement and (room.agreement.status=='executing' or room.agreement.status=='manual' or room.agreement.status=='waiting_condition') then return nil,'busy' end
         local normalized,affected=api.validate(room,terms)
         if not normalized then return nil,affected end
         local previous=room.agreement
@@ -61,17 +101,66 @@ function agreements.new(deps)
         end
         save()
     end
+    local function eligible(a,k,force)
+        local r=deps.relation(k)
+        return (r=='player' or r=='vassal' or r=='ally') and
+            (k==deps.player() or a.decisions[k]=='accept' or (force and r=='vassal'))
+    end
+    local function selection(a,force)
+        local mandatory,selected,operations={},{},{}
+        local s=a.terms.settlement
+        if s then mandatory[s.from],mandatory[s.to]=true,true end
+        for _,p in ipairs(a.terms.payments) do mandatory[p.from],mandatory[p.to]=true,true end
+        for _,d in ipairs(a.terms.diplomacy or {}) do
+            if d.kind~='coalition' then mandatory[d.from],mandatory[d.to]=true,true end
+        end
+        if not s and #a.terms.payments==0 and #(a.terms.diplomacy or {})==0 then
+            for k in pairs(a.affected) do mandatory[k]=true end
+        end
+        for k in pairs(mandatory) do
+            local r=deps.relation(k)
+            if r~='player' and r~='vassal' and r~='ally' then return nil,'relation' end
+            if not eligible(a,k,force) then return nil,'consent' end
+            selected[k]=true
+        end
+        for _,d in ipairs(a.terms.diplomacy or {}) do
+            if d.kind=='coalition' then
+                if not exists(d.target) then return nil,'target' end
+                local n=0
+                for _,k in ipairs(d.members) do
+                    if eligible(a,k,force) then
+                        n=n+1; selected[k]=true
+                        operations[#operations+1]={kind='war',from=k,to=d.target}
+                    end
+                end
+                if n<d.minimum then return nil,'threshold' end
+            elseif d.kind=='peace' then operations[#operations+1]={kind='peace',from=d.from,to=d.to} end
+        end
+        return selected,operations
+    end
     function api.prepare(room, force)
         local a=room.agreement
         if not a or a.status~='discussion' then return nil,'busy' end
-        local outgoing={}
-        for k in pairs(a.affected) do
-            local relation=deps.relation(k)
-            if relation~='player' and relation~='vassal' and relation~='ally' then return nil,'relation' end
-            if k~=deps.player() and a.decisions[k]~='accept' and not(force and relation=='vassal') then return nil,'consent' end
+        if a.protection_response then
+            if turn()>=(a.protection_until or 0) then return nil,'deadline' end
+            if not deps.at_war or deps.at_war(a.protection_defender,a.terms.diplomacy[1].target)~=true then return nil,'condition' end
         end
+        if force and a.terms.dispute and a.terms.dispute~='' and turn()<(a.terms.negotiation_until or 0) then return nil,'negotiation' end
+        local c=a.terms.condition
+        if c and not a.condition_fulfilled and c.by_turn>0 and turn()>c.by_turn then return nil,'deadline' end
+        if c and a.condition_fulfilled and deps.owner(c.region)~=c.owner then return nil,'condition' end
+        local selected,ops=selection(a,force)
+        if not selected then return nil,ops end
+        if #ops>0 and (not deps.at_war or not deps.peace or not deps.war) then return nil,'unavailable' end
+        for _,op in ipairs(ops) do
+            if deps.supports and not deps.supports(op.kind) then return nil,'unavailable' end
+            if deps.at_war(op.from,op.to)==nil then return nil,'unavailable' end
+        end
+        -- Arming a future service does not require the promised city or funds yet.
+        if c and not a.condition_fulfilled then return true end
         local s=a.terms.settlement
         if s and deps.owner(s.region)~=s.from then return nil,'owner' end
+        local outgoing={}
         for _,p in ipairs(a.terms.payments) do outgoing[p.from]=(outgoing[p.from] or 0)+p.amount end
         for k,n in pairs(outgoing) do if not deps.balance(k) or deps.balance(k)<n then return nil,'funds' end end
         return true
@@ -84,6 +173,20 @@ function agreements.new(deps)
         local a=room.agreement
         if a.status~='executing' then return end
         a.status=status
+        if status=='complete' then
+            room.protections=room.protections or {}
+            room.truces=room.truces or {}
+            for _,d in ipairs(a.terms.diplomacy or {}) do
+                if d.kind=='protection' then
+                    local seen={}
+                    for _,k in ipairs(deps.enemies and deps.enemies(d.to) or {}) do seen[k]=true end
+                    room.protections[#room.protections+1]={from=d.from,to=d.to,until_turn=turn()+d.turns,seen=seen,
+                        decision=a.journal.decisions[d.from],status='active',revision=a.revision}
+                elseif d.kind=='peace' and d.turns>0 then
+                    room.truces[#room.truces+1]={from=d.from,to=d.to,until_turn=turn()+d.turns,status='active'}
+                end
+            end
+        end
         a.journal.actual={}
         for k in pairs(a.journal.before) do a.journal.actual[k]=deps.balance(k) end
         local s=a.terms.settlement
@@ -108,6 +211,19 @@ function agreements.new(deps)
         local j,s=a.journal,a.terms.settlement
         if not j or not j.before or not j.expected then
             a.status='manual'; save(); return
+        end
+        if j.phase=='diplomacy' then
+            -- Never replay an operation whose native call may already have run.
+            finish(room,'manual'); return
+        end
+        if j.diplomacy_started then
+            for _,op in ipairs(j.operations or {}) do
+                if not deps.at_war or deps.at_war(op.from,op.to)~=(op.kind=='war') then finish(room,'manual'); return end
+            end
+            if j.phase=='transfer' and (not s or deps.owner(s.region)==s.to) and balances_equal(j.expected) then
+                finish(room,'complete')
+            else finish(room,'manual') end
+            return
         end
         if j.phase=='transfer' and (not s or deps.owner(s.region)==s.to) and balances_equal(j.expected) then
             finish(room,'complete')
@@ -135,8 +251,12 @@ function agreements.new(deps)
         if not a or a.revision~=revision then return nil,'revision' end
         local ok,why=api.prepare(room,force)
         if not ok then return nil,why end
+        if a.terms.condition and not a.condition_fulfilled then
+            a.status='waiting_condition'; save(); return true
+        end
+        local selected,operations=selection(a,force)
         local before,expected,decisions={},{},{}
-        for k in pairs(a.affected) do
+        for k in pairs(selected) do
             before[k]=deps.balance(k); expected[k]=before[k]
             if before[k]==nil then return nil,'unavailable' end
             decisions[k]=k==deps.player() and 'player' or a.decisions[k]=='accept' and 'voluntary' or 'ordered'
@@ -155,6 +275,18 @@ function agreements.new(deps)
                 if deps.balance(op[1])~=n+op[2] then rollback(room); return true end
             end
         end
+        for _,op in ipairs(operations) do
+            local desired=op.kind=='war'
+            if deps.at_war(op.from,op.to)~=desired then
+                a.journal.phase='diplomacy'; a.journal.diplomacy_started=true
+                a.journal.operations=a.journal.operations or {}
+                a.journal.operations[#a.journal.operations+1]={kind=op.kind,from=op.from,to=op.to,status='attempting'}; save()
+                pcall(desired and deps.war or deps.peace,op.from,op.to)
+                local success=deps.at_war(op.from,op.to)==desired
+                a.journal.operations[#a.journal.operations].status=success and 'verified' or 'failed'; save()
+                if not success then finish(room,'manual'); return true end
+            end
+        end
         a.journal.phase='transfer'; save()
         local s=a.terms.settlement
         if s then
@@ -165,9 +297,78 @@ function agreements.new(deps)
         else api.recover(room) end
         return true
     end
+    function api.tick(room,attack)
+        local a=room.agreement
+        if a and a.status=='discussion' and a.protection_response and turn()>=(a.protection_until or 0) then
+            a.status='expired'; save()
+        end
+        if a and a.status=='waiting_condition' then
+            local c=a.terms.condition
+            if c.by_turn>0 and turn()>c.by_turn then a.status='expired'; save()
+            elseif deps.owner(c.region)==c.owner then a.condition_fulfilled=true; a.status='discussion'; save() end
+        elseif a and a.status=='discussion' and not a.condition_fulfilled and a.terms.condition and a.terms.condition.by_turn>0 and turn()>a.terms.condition.by_turn then
+            a.status='expired'; save()
+        end
+        for _,t in ipairs(room.truces or {}) do
+            if t.status=='active' then
+                if turn()>=t.until_turn then t.status='expired'; save()
+                elseif deps.at_war and deps.at_war(t.from,t.to) then t.status='breached'; save() end
+            end
+        end
+        room.protection_alerts=room.protection_alerts or {}
+        for _,p in ipairs(room.protections or {}) do
+            if p.status=='active' then
+                if turn()>=p.until_turn then p.status='expired'; save()
+                else
+                    p.seen=p.seen or {}
+                    local changed=false
+                    for enemy in pairs(p.seen) do
+                        if deps.at_war and deps.at_war(p.to,enemy)==false then p.seen[enemy]=nil; changed=true end
+                    end
+                    if attack and attack.attacker==p.to then
+                        -- Record wars initiated by the protected faction so a later unrelated
+                        -- declaration by its enemy cannot be mistaken for a defensive trigger.
+                        for _,enemy in ipairs(deps.enemies and deps.enemies(p.to) or {}) do
+                            if not p.seen[enemy] then p.seen[enemy]=true; changed=true end
+                        end
+                    end
+                    if changed then save() end
+                    local enemies={}
+                    -- A new war alone does not establish who attacked. Only a declaration event can trigger protection.
+                    if attack and attack.attacker~=p.to then
+                        if attack.defender==p.to then enemies[1]=attack.attacker
+                        elseif not attack.defender and deps.at_war and deps.at_war(p.to,attack.attacker) then enemies[1]=attack.attacker end
+                    end
+                    for _,enemy in ipairs(enemies) do
+                        if not p.seen[enemy] and enemy~=p.from and exists(enemy) then
+                            p.seen[enemy]=true
+                            room.protection_alerts[#room.protection_alerts+1]={from=p.from,to=p.to,target=enemy,decision=p.decision,until_turn=p.until_turn}
+                            save()
+                        end
+                    end
+                end
+            end
+        end
+        a=room.agreement
+        if not a or (a.status~='discussion' and a.status~='waiting_condition' and a.status~='executing' and a.status~='manual') then
+            while #room.protection_alerts>0 do
+                local alert=table.remove(room.protection_alerts,1); save()
+                if turn()<alert.until_turn and eligible({decisions={[alert.from]=alert.decision=='voluntary' and 'accept' or nil}},alert.from,alert.decision=='ordered') then
+                    local ok=api.propose(room,{payments={},diplomacy={{kind='coalition',members={alert.from},target=alert.target,minimum=1}}})
+                    if ok then
+                        room.agreement.protection_response=true
+                        room.agreement.protection_defender=alert.to
+                        room.agreement.protection_until=alert.until_turn
+                        if alert.decision=='voluntary' then room.agreement.decisions[alert.from]='accept' end
+                        save(); break
+                    end
+                end
+            end
+        end
+    end
     function api.cancel(room)
         local a=room.agreement
-        if not a or a.status~='discussion' then return nil,'busy' end
+        if not a or a.status~='discussion' and a.status~='waiting_condition' then return nil,'busy' end
         a.status='cancelled'; save(); return true
     end
     return api
@@ -184,10 +385,38 @@ function agreements.install(deps, contacts)
     end
     return agreements.new({
         player=player,
+        turn=function() return cm:turn_number() end,
+        exists=function(k) return current() and faction(k)~=nil end,
+        supports=function(kind)
+            if kind=='war' then return type(cm.force_declare_war)=='function' end
+            return type(cm.force_make_peace)=='function'
+        end,
+        at_war=function(a,b)
+            if not current() then return end
+            local first,second=faction(a),faction(b)
+            if first and second and first.at_war_with then return first:at_war_with(second) end
+        end,
+        peace=function(a,b) if current() then cm:force_make_peace(a,b) end end,
+        war=function(a,b) if current() then cm:force_declare_war(a,b,false,false) end end,
+        enemies=function(k)
+            local out={}
+            local f=current() and faction(k)
+            if f and f.factions_at_war_with then
+                local list=f:factions_at_war_with()
+                for i=0,list:num_items()-1 do out[#out+1]=list:item_at(i):name() end
+            end
+            return out
+        end,
         save=function() if current() then state.save() end end,
         relation=function(k)
             if not current() or not faction(k) then return end
             if k==player() then return 'player' end
+            local f,me=faction(k),faction(player())
+            if f and me and f.is_vassal_of and f.allied_with then
+                if f:is_vassal_of(me) then return 'vassal' end
+                if f:allied_with(me) then return 'ally' end
+                return 'neutral'
+            end
             local c=contacts()[k]; return c and c.relation
         end,
         balance=function(k) local f=current() and faction(k); return f and f:treasury() end,
@@ -224,6 +453,17 @@ function agreements.install(deps, contacts)
                 if a.status=='complete' and deps.chronicle then deps.chronicle.add('settlement_agreement',s.from,s.to,s.region) end
             end
             for _,p in ipairs(a.terms.payments) do text=text..' | '..name(p.from)..(ru and ' платит фракции ' or ' pays ')..name(p.to)..': '..p.amount end
+            for _,d in ipairs(a.terms.diplomacy or {}) do
+                if d.kind=='coalition' then
+                    text=text..' | '..(ru and 'Коалиция против ' or 'Coalition against ')..name(d.target)..' ('..d.minimum..')'
+                else
+                    text=text..' | '..d.kind..': '..name(d.from)..' / '..name(d.to)
+                    if d.turns>0 then text=text..' ('..d.turns..(ru and ' ходов, обязательство)' or ' turns, pledge)') end
+                end
+            end
+            for _,op in ipairs(a.journal.operations or {}) do
+                text=text..' | '..op.kind..': '..name(op.from)..' / '..name(op.to)..' = '..op.status
+            end
             for k,mode in pairs(a.journal.decisions or {}) do
                 text=text..' | '..name(k)..': '..(mode=='ordered' and (ru and 'приказ сюзерена' or 'ordered') or mode)
             end

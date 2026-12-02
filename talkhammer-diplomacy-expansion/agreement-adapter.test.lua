@@ -32,3 +32,33 @@ local old=state.data; state.data={}; callbacks[3]()
 assert(room.agreement.status=='executing'); state.data=old
 api.recover(room); assert(room.agreement.status=='complete' and cash.b==9000)
 print('Agreement campaign adapter: refunds, chronicle, memories and campaign isolation passed')
+-- Native treaty adapter must observe the real war result and current suzerain relationship.
+local war=true
+cm.force_make_peace=function(_,from,to) assert(from=='a' and to=='b'); war=false end
+cm.force_declare_war=function(_,from,to,invite,chain) assert(from=='a' and to=='b' and invite==false and chain==false); war=true end
+local old_faction=cm.get_faction
+cm.get_faction=function(self,k)
+ local f=old_faction(self,k)
+ f.at_war_with=function(_,other) return war end
+ f.is_vassal_of=function() return k~='me' end
+ f.allied_with=function() return false end
+ f.name=function() return k end
+ f.factions_at_war_with=function() return {num_items=function() return 0 end} end
+ return f
+end
+assert(api.propose(room,{payments={},diplomacy={{kind='peace',from='a',to='b'}}}))
+assert(api.execute(room,4,true)); assert(room.agreement.status=='complete' and not war,'native peace must be called and verified')
+assert(api.propose(room,{payments={},diplomacy={{kind='coalition',target='b',members={'a'},minimum=1}}}))
+assert(api.execute(room,5,true)); assert(room.agreement.status=='complete' and war)
+local current_turn=80; cm.turn_number=function() return current_turn end
+assert(api.propose(room,{payments={{from='a',to='b',amount=1}},condition={region='grond',owner='a',by_turn=81}}))
+assert(api.execute(room,6,true)); current_turn=82; api.tick(room); assert(room.agreement.status=='expired')
+print('Native diplomacy adapter passed')
+-- Missing native diplomacy must be rejected before reparations leave the treasury.
+cm.force_make_peace=nil
+local cash_before=cash.a
+assert(api.propose(room,{payments={{from='a',to='b',amount=10}},diplomacy={{kind='peace',from='a',to='b'}}}))
+assert(not api.execute(room,7,true) and cash.a==cash_before,'missing native method must not spend reparations')
+cm.force_make_peace=function() war=false end; cm.force_declare_war=nil
+assert(api.propose(room,{payments={{from='a',to='b',amount=10}},diplomacy={{kind='coalition',target='b',members={'a'},minimum=1}}}))
+assert(not api.execute(room,8,true) and cash.a==cash_before,'missing war method must not pass through peace capability')

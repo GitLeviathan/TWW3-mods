@@ -62,7 +62,12 @@ function panel.install(deps)
             owner={"Settlement owner has changed.","Владелец поселения изменился."},
             busy={"Agreement cannot be executed again.","Повторное исполнение недоступно."},
             revision={"Terms changed. Review them again.","Условия изменились. Проверь новую редакцию."},
-            terms={"Clarify the participants, settlement and amounts.","Уточни участников, поселение и суммы."}}
+            terms={"Clarify the participants, settlement and amounts.","Уточни участников, поселение и суммы."},
+            condition={"The campaign condition is not fulfilled.","Условие кампании ещё не выполнено."},
+            deadline={"The deadline has passed.","Срок исполнения истёк."},
+            negotiation={"The negotiation period has not ended.","Срок переговоров ещё не завершён."},
+            threshold={"Too few eligible participants agreed to the coalition.","Для коалиции недостаточно согласных участников."},
+            diplomacy={"Clarify the diplomatic obligations and participants.","Уточни дипломатические обязательства и участников."}}
         if errors[code] then return tr(unpack(errors[code])) end
         if code == "name" then return tr("Enter a group name.", "Введи название группы.") end
         if code == "members" then return tr("Select at least two rulers.", "Выбери хотя бы двух правителей.") end
@@ -101,7 +106,8 @@ function panel.install(deps)
             lines[#lines+1]=tr('AGREEMENT · revision ','СОГЛАШЕНИЕ · редакция ')..a.revision
             local status={discussion=tr('Discussion','Обсуждение'),executing=tr('Waiting for result','Ожидание результата'),
                 complete=tr('Completed','Исполнено'),rolled_back=tr('Reverted','Операции отменены'),
-                manual=tr('Manual resolution required. Do not repeat.','Требуется разбирательство игрока. Повтор запрещён.'),cancelled=tr('Cancelled','Отменено')}
+                manual=tr('Manual resolution required. Do not repeat.','Требуется разбирательство игрока. Повтор запрещён.'),cancelled=tr('Cancelled','Отменено'),
+                waiting_condition=tr('Waiting for the campaign condition','Ожидаем выполнения условия'),expired=tr('Deadline expired','Срок истёк')}
             lines[#lines+1]=status[a.status] or a.status
             local function name(k) return speaker_name(k,known) end
             local function settlement(s)
@@ -111,16 +117,47 @@ function panel.install(deps)
             local function payment(p)
                 return tr('%s pays %d gold to %s.','Фракция «%s» выплатит %d золота фракции «%s».'):format(name(p.from),p.amount,name(p.to))
             end
-            local s=a.terms.settlement
-            if s then lines[#lines+1]=settlement(s) end
-            for _,p in ipairs(a.terms.payments) do lines[#lines+1]=payment(p) end
+            local function terms(t)
+                if t.dispute and t.dispute~='' then lines[#lines+1]=tr('Dispute: ','Спор: ')..plain(t.dispute) end
+                if t.negotiation_until and t.negotiation_until>0 then
+                    lines[#lines+1]=tr('Negotiations until turn ','Переговоры до хода ')..t.negotiation_until
+                end
+                local c=t.condition
+                if c and c.region~='' then
+                    lines[#lines+1]=tr('Condition: %s belongs to %s.','Условие: поселение «%s» принадлежит фракции «%s».'):format(
+                        deps.region_name and deps.region_name(c.region) or c.region,name(c.owner))
+                        ..(c.by_turn and c.by_turn>0 and tr(' Deadline: turn ',' Срок: ход ')..c.by_turn or '')
+                end
+                if t.settlement and t.settlement.region~='' then lines[#lines+1]=settlement(t.settlement) end
+                for _,p in ipairs(t.payments or {}) do lines[#lines+1]=payment(p) end
+                for _,d in ipairs(t.diplomacy or {}) do
+                    if d.kind=='peace' then
+                        lines[#lines+1]=tr('Peace between %s and %s.','Мир между фракциями «%s» и «%s».'):format(name(d.from),name(d.to))
+                        if d.turns and d.turns>0 then
+                            lines[#lines+1]=tr('Promise to maintain peace for %d turns; renewed war is still possible.',
+                                'Обещание сохранять мир %d ходов; повторная война остаётся возможной.'):format(d.turns)
+                        end
+                    elseif d.kind=='protection' then
+                        lines[#lines+1]=tr('Protection: %s guarantees %s for %d turns. A new attack opens a confirmed response.',
+                            'Защита: %s гарантирует безопасность %s на %d ходов. Новое нападение откроет подтверждение ответа.'):format(name(d.from),name(d.to),d.turns)
+                    elseif d.kind=='coalition' then
+                        local names={}; for _,k in ipairs(d.members or {}) do names[#names+1]=name(k) end
+                        lines[#lines+1]=tr('Coalition against %s: %s. Minimum: %d. Confirmation declares war for participating factions.',
+                            'Коалиция против %s: %s. Минимум: %d. Подтверждение объявит войну от участвующих фракций.'):format(
+                                name(d.target),table.concat(names,', '),d.minimum)
+                    end
+                end
+            end
+            terms(a.terms)
+            if a.condition_fulfilled then lines[#lines+1]=tr('Condition fulfilled. Review and confirm execution.','Условие выполнено. Проверь и подтверди исполнение.') end
+            if a.protection_response then lines[#lines+1]=tr('Protection guarantee triggered. Confirm the response.','Наступило обязательство защиты. Подтверди ответ.') end
             local decisions={accept=tr('agreed','согласие'),refuse=tr('refused','отказ'),amend=tr('amendment','поправка')}
             for k in pairs(a.affected) do
                 local mode=a.journal and a.journal.decisions and a.journal.decisions[k]
                 lines[#lines+1]='● '..name(k)..': '..(mode=='ordered' and tr('suzerain order','приказ сюзерена')
                     or k==deps.player() and tr('final confirmation','итоговое подтверждение') or decisions[a.decisions[k]] or tr('no consent','нет согласия'))
             end
-            if armed and (armed.a~=a or armed.revision~=a.revision) then armed=nil end
+            if armed and (armed.a~=a or armed.revision~=a.revision or a.status~='discussion') then armed=nil end
             if armed then
                 lines[#lines+1]=armed.force and tr('Confirm these obligations by suzerain order:','Подтверди перечисленные обязательства по решению сюзерена:')
                     or tr('Confirm the complete package.','Подтверди весь пакет условий.')
@@ -137,15 +174,27 @@ function panel.install(deps)
                 set('order',tr('Suzerain decision','Решение сюзерена'))
                 set('adopt',room.amendment and tr('Adopt amendment','Принять поправку'))
             end
-            if a.status=='discussion' then set('cancel',tr('Cancel','Отменить')) end
+            if a.status=='discussion' or a.status=='waiting_condition' then set('cancel',tr('Cancel','Отменить')) end
             if room.amendment then
                 lines[#lines+1]=tr('Proposed amendment (adopt to start a new revision):','Предложенная поправка (прими для новой редакции):')
-                local m=room.amendment
-                if m.settlement and m.settlement.region~='' then lines[#lines+1]=settlement(m.settlement) end
-                for _,p in ipairs(m.payments or {}) do lines[#lines+1]=payment(p) end
+                terms(room.amendment)
             end
             if a.journal then
                 for k,n in pairs(a.journal.actual or {}) do lines[#lines+1]=name(k)..tr(' treasury: was %d, now %d.',' казна: было %d, стало %d.'):format(a.journal.before[k],n) end
+            end
+        end
+        for _,p in ipairs(room.protections or {}) do
+            if p.status=='active' then
+                lines[#lines+1]=tr('Active protection guarantee: ','Действующая гарантия защиты: ')..speaker_name(p.from,known)
+                    ..tr(' protects ',' защищает ')..speaker_name(p.to,known)
+                    ..(p.until_turn and tr(' until turn ',' до хода ')..p.until_turn or '')
+            end
+        end
+        for _,t in ipairs(room.truces or {}) do
+            if t.status=='active' or t.status=='breached' then
+                lines[#lines+1]=(t.status=='breached' and tr('Peace pledge breached: ','Обещание мира нарушено: ')
+                    or tr('Peace pledge: ','Обещание мира: '))..speaker_name(t.from,known)..' / '..speaker_name(t.to,known)
+                    ..tr(' until turn ',' до хода ')..t.until_turn
             end
         end
         if room.agreement_error then lines[#lines+1]=error_text('terms') end
@@ -339,7 +388,7 @@ function panel.install(deps)
 
     return {
         changed=function(id)
-            if stage == "room" and room_id == id and visible() and ui.mode == "group" then guard(draw_room) end
+            if stage == "room" and (id==nil or room_id == id) and visible() and ui.mode == "group" then guard(draw_room) end
         end,
         consume_speak=function()
             if not stage or ui.mode ~= "group" then return false end

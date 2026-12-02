@@ -77,7 +77,7 @@ print("Group panel: list, creation, filter, send, reopen and draft restoration p
 local executed=0
 chat.agreements=dofile('agreement.lua').new({player=function() return 'me' end,
     relation=function(k) return k=='me' and 'player' or 'vassal' end,
-    balance=function() return 10000 end,save=function() end})
+    balance=function() return 10000 end,owner=function() return 'm' end,turn=function() return 84 end,save=function() end})
 local room=chat.list()[1]
 assert(chat.agreements.propose(room,{payments={{from='m',to='h',amount=500}}}))
 ui.frame.visible=true; ui.mode='talk'; click('open'); click('choice_1')
@@ -87,3 +87,22 @@ click('order'); assert(executed==0 and ui.text:find('500',1,true))
 chat.agreements.propose(room,{payments={{from='m',to='h',amount=600}}})
 click('confirm'); assert(executed==0)
 click('order'); click('confirm'); assert(executed==1)
+
+-- Players must see the exact condition and diplomatic obligations before confirming.
+room.agreement={revision=3,status='waiting_condition',affected={m=true,h=true},decisions={},terms={payments={},
+    dispute='Возврат спорной крепости',negotiation_until=90,
+    condition={region='fort',owner='h',by_turn=93},
+    diplomacy={{kind='peace',from='m',to='h',turns=5},
+        {kind='protection',from='m',to='h',turns=10},
+        {kind='coalition',target='enemy',members={'m','h'},minimum=2}}}}
+panel.changed(room.id)
+assert(ui.text:find('Возврат спорной крепости',1,true) and ui.text:find('93',1,true), 'The dispute and condition deadline must be visible')
+assert(ui.text:find('fort',1,true) and ui.text:find('Мир',1,true) and ui.text:find('Защита',1,true) and ui.text:find('Коалиция',1,true), 'The entire diplomatic package must be shown')
+assert(ui.text:find('Ожидаем выполнения условия',1,true))
+assert(not controls.th_group_order.visible and not controls.th_group_approve.visible,'Pending conditions cannot be executed from the card')
+room.agreement.status='discussion'; room.agreement.condition_fulfilled=true
+panel.changed(room.id)
+assert(ui.text:find('Условие выполнено',1,true) and controls.th_group_approve.visible,'A fulfilled condition requires a new confirmation')
+room.agreement.status='expired'
+panel.changed(room.id)
+assert(ui.text:find('Срок истёк',1,true) and not controls.th_group_approve.visible)

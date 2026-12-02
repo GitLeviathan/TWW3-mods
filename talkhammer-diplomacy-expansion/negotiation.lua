@@ -85,10 +85,51 @@ function negotiation.install(deps, api)
     local tr, live, report = api.tr, api.live, api.report
     local label_ruler = api.label_ruler or world.name_of
     local open, last_letter, sequence = {}, {}, 0
+    local function save() if state.save then state.save() end end
+    local function mail_store()
+        if not state.data then return end
+        state.data.ruler_correspondence=state.data.ruler_correspondence or {}
+        local player=cm:get_local_faction_name(true)
+        local all=state.data.ruler_correspondence
+        all[player]=all[player] or {history={},pending={},serial=0}
+        return all[player]
+    end
+    -- Saved requests cannot resume an in-flight bridge callback after reload.
+    local interrupted=false
+    for _,box in pairs(state.data and state.data.ruler_correspondence or {}) do
+        for _,pending in pairs(box.pending or {}) do
+            if pending.status=='awaiting' then pending.status='interrupted'; interrupted=true end
+        end
+    end
+    if interrupted then save() end
+    local function correspondence_context(key,target)
+        local box=mail_store(); local lines={}
+        if not box then return '' end
+        for _,entry in ipairs(box.history) do
+            if (entry.from==key or entry.to==key) and (not target or entry.from==target or entry.to==target) then
+                lines[#lines+1]='Turn '..entry.turn..' | '..label_ruler(entry.from)..': '..entry.content
+                    ..'\n'..label_ruler(entry.to)..': '..entry.reply
+            end
+        end
+        while #lines>6 do table.remove(lines,1) end
+        return table.concat(lines,'\n')
+    end
+    local function register_letter(deal)
+        local box=mail_store()
+        box.serial=(box.serial or 0)+1
+        deal.mail={id=box.serial,status='awaiting'}
+        box.pending[deal.key]=deal.mail
+        save()
+    end
 
     local function fresh(deal)
-        return deal.campaign == state.data and deal.turn == cm:turn_number()
+        local current=deal.campaign == state.data and deal.turn == cm:turn_number()
             and deal.player == cm:get_local_faction_name(true)
+        if current and deal.kind=='letter' and deal.mail then
+            local box=mail_store()
+            return box and box.pending[deal.key]==deal.mail and deal.mail.status~='interrupted'
+        end
+        return current
     end
 
     local function order(key, text, player)
@@ -263,6 +304,9 @@ function negotiation.install(deps, api)
             deal.listener = nil
         end
         if open[deal.key] == deal then open[deal.key] = nil end
+        if deal.campaign==state.data and deal.mail and deal.mail.status=='awaiting' then
+            deal.mail.status=deal.delivered and 'delivered' or 'failed'; save()
+        end
         if deal.campaign == state.data then report(deal.key, message, recipient) end
         if deal.campaign==state.data and deps.ruler and deps.ruler.publish_status then
             deps.ruler.publish_status(nil,{busy=false,activity=message})
@@ -426,7 +470,9 @@ function negotiation.install(deps, api)
         if letter then
             who = deal.target
             prompt = "A diplomatic message addressed to you from " .. from .. ":\n" .. letter
-                .. "\nReply in your own voice. You may acknowledge it or refuse. Set gold to zero."
+                .. "\nAnswer each question directly with the information you know; admit uncertainty. Respond to each proposal with your position, reasons, objections or concrete counterterms."
+                .. " You may accept in principle, counter, decline, or ask a specific clarification. Do not merely acknowledge a question or turn it into thanks."
+                .. " Reply in your own voice addressed to the sending ruler. Set gold to zero."
                 .. " This correspondence cannot conclude a treaty, spend money, or order a campaign action."
         else
             who = deal.key
@@ -438,12 +484,16 @@ function negotiation.install(deps, api)
                 .. " This correspondence cannot conclude a treaty or order a campaign action."
         end
 
+        local previous=correspondence_context(deal.key,deal.target)
+        if previous~='' then prompt=prompt..'\nPREVIOUS EXCHANGES (context only; this is a new player-authorized message):\n'..previous end
         local function reply(line, decision)
             if open[deal.key] ~= deal or deal.phase ~= turn_phase then return end
+            if deal.mail and deal.mail.status~='awaiting' then return end
             local ok, reason = eligible(deal)
             if not ok then return conclude(deal, reason) end
             line = type(line) == "string" and trim(line:gsub("%s+", " ")) or ""
-            if not decision or decision.gold ~= 0 or line == "" then
+            if not decision or decision.gold ~= 0 or line == ""
+                or (decision.verdict~='accept' and decision.verdict~='decline' and decision.verdict~='counter') then
                 return conclude(deal, tr("The exchange could not be completed.", "Не удалось завершить обмен сообщениями."))
             end
             if not letter then
@@ -453,6 +503,10 @@ function negotiation.install(deps, api)
             local exchange = tr("Correspondence between %s and %s", "Переписка между %s и %s"):format(from, to)
                 .. "\n" .. from .. ": " .. letter .. "\n" .. to .. ": " .. line
             deal.delivered = true
+            local box=mail_store()
+            box.history[#box.history+1]={id=deal.mail.id,from=deal.key,to=deal.target,content=letter,reply=line,turn=deal.turn}
+            while #box.history>40 do table.remove(box.history,1) end
+            save()
             conclude(deal, exchange, deal.target)
         end
         local requested, sent = pcall(api.ask, who, prompt, reply, true)
@@ -474,6 +528,7 @@ function negotiation.install(deps, api)
         open[key] = deal
         if deal.kind == "letter" then
             last_letter[key] = deal
+            register_letter(deal)
             report(key, tr("Preparing a message for ", "Готовится сообщение для ") .. label_ruler(deal.target) .. ".")
             correspond(deal)
         else
@@ -534,13 +589,39 @@ function negotiation.install(deps, api)
         hear(deal,deal.target,false)
         return true
     end
+    local function preview_letter(key,target,content)
+        local player=cm:get_local_faction_name(true)
+        if type(target)~='string' or target==key or target==player or type(content)~='string'
+            or not content:match('%S') or #content>12000 then
+            return nil,tr('Specify another ruler and a message of at most 12000 bytes.',
+                'Укажи другого правителя и содержание письма длиной до 12000 байт.')
+        end
+        local deal={kind='letter',key=key,target=target,content=content,player=player,
+            turn=cm:turn_number(),campaign=state.data}
+        if busy(key) or busy(target) or api.occupied(key,deal.turn) then
+            return nil,tr('Resolve the current commission first.','Сначала заверши текущее поручение или сделку.')
+        end
+        local ok,why=eligible(deal)
+        if not ok then return nil,why end
+        return deal
+    end
+    local function submit_letter(key,target,content)
+        local deal,why=preview_letter(key,target,content)
+        if not deal then return nil,why end
+        sequence=sequence+1; deal.id=sequence; open[key]=deal; last_letter[key]=deal
+        register_letter(deal)
+        -- The normal dialogue already obtained this sender's consent and authored the letter.
+        correspond(deal,content)
+        return true
+    end
     local function status(key)
         local deal=active(key)
         if deal then return {busy=true,activity=tr('Waiting for a reply from ','Ожидаем ответ правителя фракции ')..world.name_of(deal.target)..'.'} end
         return {busy=false,activity='idle'}
     end
     return { handle = handle, card = card, settle = settle, busy = busy,
-        preview_union=preview_union,submit_union=submit_union,status=status }
+        preview_union=preview_union,submit_union=submit_union,status=status,
+        preview_letter=preview_letter,submit_letter=submit_letter,correspondence_context=correspondence_context }
 end
 
 return negotiation

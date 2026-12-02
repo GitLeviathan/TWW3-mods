@@ -56,7 +56,7 @@ end)()(getfenv(1), function(why, message)
     file:close()
 end)
 local function log(msg) safe_out(TAG .. tostring(msg)) end
-log("DIPLOMACY|Expansion test.20")`);
+log("DIPLOMACY|Expansion test.21")`);
 main = activate(main, /^local env_ok, env_why = pcall\(setfenv, chunk, getfenv\(1\)\)$/m,
   'local env_ok, env_why = pcall(setfenv, chunk, talkhammer_environment)');
 if (main.includes('mask.install')) {
@@ -90,7 +90,7 @@ if ui then
         local ok, result = pcall(function()
             local function language() return lang and lang.code end
             local function player() return cm:get_local_faction_name(true) end
-            local chat = groups.install({cm=cm, state=state, ruler=ruler, world=world, p2=p2, json=json,
+            local chat = groups.install({cm=cm, core=core, state=state, ruler=ruler, world=world, p2=p2, json=json,
                 chronicle=chronicle, agreement_module=load_module("talkhammer/lib/agreement.lua"),
                 language=language, cut=u8.cut, changed=function(id) if group_panel then group_panel.changed(id) end end})
             return group_view.install({ui=ui, core=core, ruler=ruler, state=state, chat=chat, language=language,
