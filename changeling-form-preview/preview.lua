@@ -98,7 +98,7 @@ local function update(rotation_delta)
     if not ok then log('create-error|' .. tostring(created)) end
 end
 cm:add_first_tick_callback(function()
-    log('form preview v9 reskin scenes and explicit scene rotation')
+    log('form preview v10 validated body animations and eight rotating previews')
     cm:repeat_real_callback(function()
         local ok, err = pcall(update)
         if not ok then

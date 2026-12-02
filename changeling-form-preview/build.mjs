@@ -116,6 +116,7 @@ const models=JSON.parse(fs.readFileSync(new URL('./model-manifest.json',here))).
 const nativeScenes=JSON.parse(fs.readFileSync(new URL('./native-scenes.json',here)));
 const privateScenes=reskinScenes(path.dirname(source),models);
 const entries=new Map([[key,Buffer.from(modified)]]),luaModels=[],luaScenes=[],luaRotations=[];
+for(const [asset,bytes] of privateScenes.assets)entries.set(asset.replaceAll('/','\\'),bytes);
 for(const [unit,model] of Object.entries(models)){
   assert(/^[a-zA-Z0-9_]+$/.test(unit));
   const layoutPath='ui/campaign ui/tww3_mask_models/'+unit;

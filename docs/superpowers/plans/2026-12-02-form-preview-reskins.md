@@ -21,3 +21,15 @@ Engine observation: user opened Sigvald. Two opposite left-button drags showed t
 Review: no P1/P2 findings. Top toolbar replaces a proposed bottom placement to avoid native battle-selection controls. A hover-state reset on polling was reproduced RED and fixed GREEN. A mutated unknown root version was accepted before validation and rejected after the added guard. Original control CAAB byte-round-trip and independent Python parsing of all72 outputs pass. User asked to save and close the game for installation. No remote publication, installation or game launch yet.
 
 Release: source commit `7e85b1e`, annotated local tag `changeling-form-preview-v0.1.0-test.7`. After user replied «Закрыл», installed test.7 with matching SHA-256. Verified test.6 backup and receipt: `D:/ChatGPT/TWW3/backups/form-preview-test7-install-20261202-202236-UTC/`. No game/manager process found at installation; no game launch by agent. Waiting for user to open Sigvald for engine checks; final task remains unchecked until rendering is inspected.
+
+## Test.8 follow-up after engine inspection
+
+User resumed engine test: Scarb/Tyrion good. CUA observed Grom grey material/plane defects and confirmed a 30-degree button turn; Belakor severe vertex deformation; Neferata blank; N'Kari visible/clipped without controls; Vlad centred but patchy materials. Returned selection to Sigvald without equipping a form.
+
+- [x] Reproduce Belakor wrong body clip in a failing package assertion. Read actual animation headers: the selected shield clip is p_shield01_hu16c,11bones, not humanoid16c. Choose the114-bone body stand clip; validate headers of all eight effective clips, including v7 Tyrion.
+- [x] Produce a private Grom definition with only the WSModel version of duplicate body geometry; preserve weapon/empty slots. Parse resulting XML independently. Material improvement is a hypothesis pending engine, not a proven fix. Do not edit original reskin.
+- [x] Add Neferata and N'Kari private scenes/rotation, test Lua controls/context/angle reset.
+- [x] Verify all96 CAAB scenes with independent Python parser; verify24 Scarb/Tyrion scenes byte-identical to installed test.7; all four relevant suites and3 bridge tests pass. Reviewer found no actionable issue.
+- [ ] Install test.8 after user closes game; inspect Grom materials, Belakor body, Neferata visibility and N'Kari framing/rotation. Vlad materials remain a separate unresolved issue.
+
+Test.8 SHA-256: `b6dc7a440867c420f3e4edcca78742bd594c5ef8304a571d5401c309b5a7263f`. Request to close game issued; no installation yet. Installed destination must use ` [Codex].pack` per catalog. No remote publication permitted by current session restriction.

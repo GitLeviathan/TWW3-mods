@@ -21,7 +21,11 @@ assert.deepEqual(writeScene(readScene(template)),template,'The unmodified contro
 const incompatible=Buffer.from(template);incompatible[19]=99; // root record version
 assert.throws(()=>adaptScene(incompatible,models[key]),/version/i,'Unknown scene versions must fail closed');
 assert.throws(()=>adaptScene(template,{...models[key],animation:'animations/battle/humanoid03/stand/hu3_stand.anim'}),/rig mismatch/);
-for (const unit of ['wh3_main_kho_cha_skarbrand_0','wh2_main_hef_cha_tyrion_0','wh_pro01_dwf_cha_grombrindal_0','wh_dlc01_chs_cha_prince_sigvald_the_magnificent','wh_dlc04_vmp_cha_vlad_von_carstein_0',key]) {
+const config=JSON.parse(fs.readFileSync(new URL('./reskin-previews.json',import.meta.url)));
+const belakor=readScene(entryBytes(entries.get(scene)));
+const belakorAnim=belakor.root.children.find(n=>n.name==='ANIMATION_ELEMENT');
+assert.equal(value(belakor,belakorAnim.children[0]),'animations/battle/humanoid16c/stand/hu16c_sps_stand_01.anim','Belakor must animate the body, not the 11-bone shield prop');
+for (const unit of ['wh3_main_kho_cha_skarbrand_0','wh2_main_hef_cha_tyrion_0','wh_pro01_dwf_cha_grombrindal_0','wh_dlc01_chs_cha_prince_sigvald_the_magnificent','wh_dlc04_vmp_cha_vlad_von_carstein_0',key,'wh3_dlc29_vmp_cha_neferata','wh3_main_sla_cha_nkari_0']) {
   for (let turn=0;turn<12;turn++) {
     assert(entries.has(`composite_scene/tww3_mask_preview/${unit}_${String(turn).padStart(2,'0')}.csc`), `${unit}: missing rotation ${turn}`);
     const bytes=entryBytes(entries.get(`composite_scene/tww3_mask_preview/${unit}_${String(turn).padStart(2,'0')}.csc`));
@@ -30,11 +34,12 @@ for (const unit of ['wh3_main_kho_cha_skarbrand_0','wh2_main_hef_cha_tyrion_0','
     assert.equal(value(parsed,nodes[3]),'','Preview scene leaks a frontend environment');
     const modelNode=nodes.find(n=>n.name==='VARIANT_MODEL_ELEMENT');
     const animNode=nodes.find(n=>n.name==='ANIMATION_ELEMENT');
-    assert.equal(value(parsed,modelNode.children[0]),models[unit].asset);
+    const modelPath=value(parsed,modelNode.children[0]);
+    assert.equal(modelPath,config[unit].deduplicateBody?`variantmeshes/variantmeshdefinitions/tww3_mask_preview/${unit}.variantmeshdefinition`:models[unit].asset);
     const animation=value(parsed,animNode.children[0]);
     assert(animation.toLowerCase().replaceAll('\\','/').includes('/'+models[unit].skeleton+'/'),'Incompatible scene animation');
     const transform=nodes[nodes.indexOf(modelNode)-1];
     assert(Math.abs(value(parsed,transform.children[16])-turn*Math.PI/6)<1e-5,'Wrong model rotation');
   }
 }
-console.log('PASS: six reskin scenes initialize independently of campaign characters; twelve orientations each');
+console.log('PASS: eight reskin scenes initialize independently of campaign characters; twelve orientations each');

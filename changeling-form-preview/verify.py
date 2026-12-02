@@ -80,7 +80,13 @@ reskins = json.loads((HERE/'reskin-previews.json').read_text())
 assert native_scenes['wh3_dlc29_chs_cha_glottkin'] == 'composite_scene/porthole/wh3_dlc29_chs_cha_glottkin_porthole_fullbody.csc'
 assert native_scenes['wh_dlc05_wef_cha_orion_0'].endswith('/orion.csc')
 assert native_scenes.keys() <= manifest.keys()
-assert len(entries) == len(manifest)+2+len(reskins)*23  # 12 scenes and 11 additional layouts per form.
+assert len(entries) == len(manifest)+2+len(reskins)*23+sum(bool(v.get('deduplicateBody')) for v in reskins.values())
+for unit,settings in reskins.items():
+    if settings.get('deduplicateBody'):
+        definition=ET.fromstring(entries[rf'variantmeshes\variantmeshdefinitions\tww3_mask_preview\{unit}.variantmeshdefinition'])
+        body=list(definition.findall("SLOT[@name='torso']/VARIANT_MESH"))
+        assert len(body)==1 and body[0].get('model').endswith('.wsmodel'), 'The preview must not draw the same torso with two material sets'
+        assert definition.find("SLOT[@name='weapon_1']/VARIANT_MESH") is not None, 'Body cleanup removed the weapon'
 for unit, model in manifest.items():
     scene = ET.fromstring(entries[rf'ui\campaign ui\tww3_mask_models\{unit}.twui.xml'])
     comp = scene.find('components/mask_model_renderer')
