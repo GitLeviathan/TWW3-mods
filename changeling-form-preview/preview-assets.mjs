@@ -3,7 +3,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import {packIndex,entryBytes} from './game-data.mjs';
 
-const normalise=s=>s.toLowerCase().replaceAll('\\','/');
+const normalise=s=>s.toLowerCase().replaceAll('\\','/').replace(/\/{2,}/g,'/');
 
 export function animationHeader(bytes) {
   assert(bytes.length>=26,'Truncated animation header');
@@ -25,12 +25,57 @@ export function previewAssets(data) {
   walk(workshop);
   const mods=active.toReversed().map(name=>fs.existsSync(path.join(data,name))?path.join(data,name):workshopPacks.find(p=>path.basename(p)===name)).filter(Boolean);
   const entries=new Map();
-  const nativeVariants=fs.readdirSync(data).filter(name=>/^variants(?:\d+)?\.pack$/.test(name)).map(name=>path.join(data,name));
+  const nativeVariants=fs.readdirSync(data).filter(name=>/^(?:variants(?:\d+)?|models(?:\d+)?|models_other)\.pack$/.test(name)).map(name=>path.join(data,name));
   for(const file of [path.join(data,'anim2.pack'),...nativeVariants,...mods])for(const entry of packIndex(file)) {
     const name=normalise(entry.name);
-    if(/\.(anim|wsmodel|variantmeshdefinition)$/.test(name))entries.set(name,entry);
+    if(/\.(anim|wsmodel|variantmeshdefinition|rigid_model_v2)$/.test(name))entries.set(name,entry);
   }
-  return name=>{const entry=entries.get(normalise(name));assert(entry,`Missing effective preview asset: ${name}`);return entryBytes(entry);};
+  const read=name=>{const entry=entries.get(normalise(name));assert(entry,`Missing effective preview asset: ${name}`);return entryBytes(entry);};
+  read.animationPaths=[...entries.keys()].filter(name=>name.endsWith('.anim'));
+  read.meshRig=name=>{
+    const entry=entries.get(normalise(name));assert(entry,`Missing effective mesh: ${name}`);
+    if(entry.compressed)return rigidSkeleton(entryBytes(entry));
+    const fd=fs.openSync(entry.file,'r'),bytes=Buffer.alloc(Math.min(entry.size,140));
+    try {fs.readSync(fd,bytes,0,bytes.length,entry.offset);}finally {fs.closeSync(fd);}
+    return rigidSkeleton(bytes);
+  };
+  return read;
+}
+
+export function rigidSkeleton(bytes) {
+  assert(bytes.length>=140&&bytes.toString('ascii',0,4)==='RMV2','Invalid rigid model header');
+  return bytes.toString('ascii',12,140).split('\0')[0].trim().toLowerCase();
+}
+
+// Resolve the effective geometry, rather than a DB animation key which can
+// describe a mount or platform. Attached weapons have their own prop rigs.
+export function bodyRigResolver(readAsset) {
+  const cache=new Map(),visiting=new Set();
+  const resolve=asset=>{
+    asset=normalise(asset);
+    if(cache.has(asset))return cache.get(asset);
+    assert(!visiting.has(asset),`Cyclic model definition: ${asset}`);
+    visiting.add(asset);
+    try {
+      let rigs;
+      if(asset.endsWith('.rigid_model_v2'))rigs=[readAsset.meshRig?readAsset.meshRig(asset):rigidSkeleton(readAsset(asset))];
+      else {
+        const xml=readAsset(asset).toString('utf8');
+        if(asset.endsWith('.wsmodel')) {
+          const geometry=xml.match(/<geometry>\s*([^<]+?)\s*<\/geometry>/i)?.[1];
+          assert(geometry,`Missing wrapper geometry: ${asset}`);rigs=[resolve(geometry)];
+        } else {
+          const slots=[...xml.matchAll(/<SLOT\b[^>]*\/>|<SLOT\b[^>]*>[\s\S]*?<\/SLOT>/g)].map(m=>m[0]);
+          const body=slots.filter(s=>!/<SLOT\b[^>]*\battach_point="[^"]+"/.test(s));
+          rigs=body.flatMap(s=>[...s.matchAll(/\bmodel="([^"]+)"/g)].map(m=>resolve(m[1])));
+        }
+      }
+      const unique=[...new Set(rigs.filter(Boolean))];
+      assert(unique.length<=1,`Conflicting body rigs: ${asset}: ${unique.join(', ')}`);
+      const rig=unique[0]??'';cache.set(asset,rig);return rig;
+    } finally {visiting.delete(asset);}
+  };
+  return resolve;
 }
 
 // Some reskins attach the same body twice: its embedded RMV materials and a

@@ -80,7 +80,11 @@ reskins = json.loads((HERE/'reskin-previews.json').read_text())
 assert native_scenes['wh3_dlc29_chs_cha_glottkin'] == 'composite_scene/porthole/wh3_dlc29_chs_cha_glottkin_porthole_fullbody.csc'
 assert native_scenes['wh_dlc05_wef_cha_orion_0'].endswith('/orion.csc')
 assert native_scenes.keys() <= manifest.keys()
-assert len(entries) == len(manifest)+2+len(reskins)*23+sum(bool(v.get('deduplicateBody')) for v in reskins.values())
+report=json.loads((HERE/'verification.json').read_text())
+unsupported=report.get('unsupportedModels',{})
+private_units={unit for unit in manifest if rf'composite_scene\tww3_mask_preview\{unit}_00.csc' in entries}
+assert len(private_units)==report['reskinScenes']
+assert len(entries) == report['supportedModels']+2+len(private_units)*23+sum(bool(v.get('deduplicateBody')) for v in reskins.values())
 for unit,settings in reskins.items():
     if settings.get('deduplicateBody'):
         definition=ET.fromstring(entries[rf'variantmeshes\variantmeshdefinitions\tww3_mask_preview\{unit}.variantmeshdefinition'])
@@ -88,6 +92,9 @@ for unit,settings in reskins.items():
         assert len(body)==1 and body[0].get('model').endswith('.wsmodel'), 'The preview must not draw the same torso with two material sets'
         assert definition.find("SLOT[@name='weapon_1']/VARIANT_MESH") is not None, 'Body cleanup removed the weapon'
 for unit, model in manifest.items():
+    if unit in unsupported:
+        assert rf'ui\campaign ui\tww3_mask_models\{unit}.twui.xml' not in entries
+        continue
     scene = ET.fromstring(entries[rf'ui\campaign ui\tww3_mask_models\{unit}.twui.xml'])
     comp = scene.find('components/mask_model_renderer')
     assert comp.find('.//ComponentModel').get('filepath') == model['asset'], unit
@@ -95,12 +102,12 @@ for unit, model in manifest.items():
     state = comp.find('states/newstate')
     assert state.get('interactive') == 'true' and state.get('name') == 'mask_model_view'
     callbacks = list(comp.iter('callback_with_context'))
-    if unit in reskins:
+    if unit in private_units:
         assert len(callbacks) == 1, unit
     else:
         assert len(callbacks) == 2 and callbacks[1].get('callback_id') == 'ComponentModelController', unit
     loader = callbacks[0]
-    if unit in reskins:
+    if unit in private_units:
         assert loader.get('callback_id') == 'ContextComponentModelSetter', unit
         assert loader.get('context_object_id') == 'CcoMainUnitRecord', unit
         assert loader.get('context_function_id') == f'Format("%s", "composite_scene/tww3_mask_preview/{unit}_00.csc")'
@@ -118,4 +125,4 @@ for unit, model in manifest.items():
         assert loader.get('context_object_id') is None, unit
 sample = [manifest[k]['asset'] for k in ['wh2_main_hef_cha_tyrion_0','wh_dlc05_wef_cha_orion_0','wh2_main_lzd_cha_lord_mazdamundi_0']]
 assert len(set(sample)) == 3 and not any('emp_captains' in s.lower() for s in sample)
-print(f'PASS: {len(manifest)} forms, {len(native_scenes)} native scenes, {len(reskins)} private reskin previews; native controls unchanged; pack round-trip')
+print(f'PASS: {report["supportedModels"]} supported forms, {len(private_units)} private previews, {len(unsupported)} explicit exclusions; native controls unchanged; pack round-trip')

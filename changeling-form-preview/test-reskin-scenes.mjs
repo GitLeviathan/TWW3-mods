@@ -20,7 +20,9 @@ const template=entryBytes(templateEntry);
 assert.deepEqual(writeScene(readScene(template)),template,'The unmodified control must round-trip byte for byte');
 const incompatible=Buffer.from(template);incompatible[19]=99; // root record version
 assert.throws(()=>adaptScene(incompatible,models[key]),/version/i,'Unknown scene versions must fail closed');
-assert.throws(()=>adaptScene(template,{...models[key],animation:'animations/battle/humanoid03/stand/hu3_stand.anim'}),/rig mismatch/);
+assert.throws(()=>adaptScene(template,models[key],{animationRig:'p_shield01_hu16c'}),/rig mismatch/,'A matching directory cannot override the validated prop-rig header');
+const alias=readScene(adaptScene(template,{...models[key],animation:'animations/custom/body_stand.anim'},{animationRig:'humanoid16c'}));
+assert.equal(value(alias,alias.root.children.find(n=>n.name==='ANIMATION_ELEMENT').children[0]),'animations/custom/body_stand.anim');
 const config=JSON.parse(fs.readFileSync(new URL('./reskin-previews.json',import.meta.url)));
 const belakor=readScene(entryBytes(entries.get(scene)));
 const belakorAnim=belakor.root.children.find(n=>n.name==='ANIMATION_ELEMENT');

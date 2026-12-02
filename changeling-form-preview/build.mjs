@@ -114,10 +114,11 @@ const modified = (native.slice(0,outerEnd)+hierarchy+native.slice(outerEnd)).rep
 fs.writeFileSync(new URL('dlc24_formless_horror.twui.xml',here),modified);
 const models=JSON.parse(fs.readFileSync(new URL('./model-manifest.json',here))).models;
 const nativeScenes=JSON.parse(fs.readFileSync(new URL('./native-scenes.json',here)));
-const privateScenes=reskinScenes(path.dirname(source),models);
+const privateScenes=reskinScenes(path.dirname(source),models,nativeScenes);
 const entries=new Map([[key,Buffer.from(modified)]]),luaModels=[],luaScenes=[],luaRotations=[];
 for(const [asset,bytes] of privateScenes.assets)entries.set(asset.replaceAll('/','\\'),bytes);
 for(const [unit,model] of Object.entries(models)){
+  if(privateScenes.unsupported.has(unit))continue;
   assert(/^[a-zA-Z0-9_]+$/.test(unit));
   const layoutPath='ui/campaign ui/tww3_mask_models/'+unit;
   luaModels.push(`["${unit}"]="${layoutPath}"`);
@@ -167,5 +168,5 @@ header.writeUInt32LE(idx.length,20);const pack=Buffer.concat([header,idx,...entr
 fs.writeFileSync(new URL('00_changeling_formless_model_preview.pack',here),pack);
 const sha256 = b => crypto.createHash('sha256').update(b).digest('hex');
 fs.writeFileSync(new URL('verification.json',here),JSON.stringify({source,sourceSha256:sha256(native),sha256:sha256(pack),ids,
-  sceneSource:'Private reskin scenes, native full-body scenes and direct battle assets',models:Object.keys(models).length,nativeScenes:luaScenes.length,reskinScenes:privateScenes.size,rotationSteps:12,nativeControlsUnchanged:true,inGameVerified:false},null,2)+'\n');
+  sceneSource:'Selected-unit private scenes and compound native full-body scenes',models:Object.keys(models).length,supportedModels:luaModels.length,unsupportedModels:Object.fromEntries(privateScenes.unsupported),nativeScenes:luaScenes.length,reskinScenes:privateScenes.size,rotationSteps:12,nativeControlsUnchanged:true,inGameVerified:false},null,2)+'\n');
 console.log('Built 00_changeling_formless_model_preview.pack '+sha256(pack));

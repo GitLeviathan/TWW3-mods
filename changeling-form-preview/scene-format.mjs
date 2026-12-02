@@ -70,7 +70,7 @@ export function value(scene,node) {
 }
 function float(node,v) {assert(Number.isFinite(v));node.tag=10;node.payload=Buffer.alloc(4);node.payload.writeFloatLE(v);}
 
-export function adaptScene(template,model,{height=model.height,yaw=0,animationSet=''}={}) {
+export function adaptScene(template,model,{height=model.height,yaw=0,animationSet='',animationRig}={}) {
   const scene=readScene(template),nodes=scene.root.children;
   assert.equal(scene.root.version,3,'Unsupported scene root version');
   const named=name=>nodes.filter(n=>n.name===name);
@@ -93,7 +93,7 @@ export function adaptScene(template,model,{height=model.height,yaw=0,animationSe
   assert.equal(cameraTransform.version,6,'Unsupported camera transform version');
   for(const node of [nodes[3],modelNode.children[0],animNode.children[0],animNode.children[5]])assert.equal(node.tag,15,'Expected scene string reference');
   for(const node of [modelTransform.children[16],...([7,9,11].map(i=>cameraTransform.children[i]))])assert([10,29].includes(node.tag),'Expected float transform');
-  assert(model.animation&&model.animation.toLowerCase().includes('/'+model.skeleton.toLowerCase()+'/'),'Animation/rig mismatch');
+  assert(model.animation&&animationRig?.toLowerCase()===model.skeleton.toLowerCase(),'Animation/rig mismatch');
   replace(nodes[3],''); // Frontend environments must not change campaign lighting.
   replace(modelNode.children[0],model.asset);
   replace(animNode.children[0],model.animation);

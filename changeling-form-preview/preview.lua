@@ -61,7 +61,7 @@ local function update(rotation_delta)
     current_key, current_page = key, address
     local layout = rotations[key] and rotations[key][current_rotation + 1] or models[key]
     if not layout then
-        if notice then notice:SetText('Модель этой формы пока не найдена'); notice:SetVisible(true) end
+        if notice then notice:SetText('3D-просмотр этой формы пока недоступен'); notice:SetVisible(true) end
         log('unsupported|' .. tostring(key))
         return
     end
@@ -98,7 +98,7 @@ local function update(rotation_delta)
     if not ok then log('create-error|' .. tostring(created)) end
 end
 cm:add_first_tick_callback(function()
-    log('form preview v10 validated body animations and eight rotating previews')
+    log('form preview v11 general selected-form scenes and validated body animations')
     cm:repeat_real_callback(function()
         local ok, err = pcall(update)
         if not ok then
