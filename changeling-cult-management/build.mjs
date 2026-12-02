@@ -58,6 +58,7 @@ function arrowTexture(direction, inactive) {
 const palette = {
   window: pixel('window', '102532'), header: pixel('header', '0c3c44'), line: pixel('line', '5c8493'),
   row: pixel('row', '142c34'), alt: pixel('alt', '10252f'), queue: pixel('queue', '11252f'),
+  selection: pixel('selection', '254854'), accent: pixel('accent', 'd4b264'),
 };
 function guid(key) {
   const hex = createHash('sha256').update('changeling-cult-management:' + key).digest('hex').toUpperCase();
@@ -67,7 +68,7 @@ const links = [];
 const components = [];
 function component(id, x, y, width, height, options = {}) {
   const { color = '#F8E9CFFF', size = 14, text = true, action = false, art = [], position = '', layer = 5,
-    align = action ? 'Center' : 'Left' } = options;
+    align = action ? 'Center' : 'Left', valign = 'Center' } = options;
   const idGuid = guid(id);
   const defaultState = guid(id + 'active');
   const states = action ? ['active', 'selected', 'inactive'] : ['active'];
@@ -87,7 +88,7 @@ function component(id, x, y, width, height, options = {}) {
     }).join('');
     const selected = action && state === 'selected' ? '#FFF2CFFF' : color;
     const ink = state === 'inactive' ? '#8FA8B1FF' : selected;
-    const content = text ? `<component_text textvalign="Center" texthalign="${align}"
+    const content = text ? `<component_text textvalign="${valign}" texthalign="${align}"
       texthbehaviour="Never split" textxoffset="${action ? '8.00,8.00' : '0.00,0.00'}" textyoffset="0.00,0.00"
       font_m_font_name="${size >= 16 ? 'brand_header' : 'body'}" font_m_size="${size}"
       font_m_colour="${ink}" font_m_leading="2" fontcat_name="${size >= 16 ? 'header_16' : 'body_12'}"/>` : '';
@@ -146,6 +147,7 @@ control('conversion', 159, 67, 134, 31);
 control('books', 300, 67, 146, 31);
 control('spread', 453, 67, 182, 31);
 control('remove', 642, 67, 112, 31);
+label('toolbar_divider', 756, 70, 2, 25, {text:false, art:[[palette.line]], layer:1});
 control('sort_direction', 761, 67, 300, 31);
 control('preset', 1080, 67, 198, 31);
 label('sort', 19, 104, 842, 24, {size:14, color:'#B8DDE5FF'});
@@ -153,37 +155,57 @@ control('heading_place', 24, 132, 360, 28);
 control('heading_effect', 389, 132, 238, 28);
 control('heading_cost', 632, 132, 222, 28);
 for (let i = 1; i <= 3; i++) {
-  const y = 179 + (i - 1) * 50;
+  const y = 179 + (i - 1) * 45;
   label('filter_label_' + i, 31, y, 176, 34);
   for (let j = 1; j <= 5; j++) {
     control(`filter_option_${i}_${j}`, 213 + (j - 1) * 125, y, 119, 34);
   }
 }
-control('filter_done', 621, 351, 232, 36);
-control('filter_reset', 652, 566, 202, 36);
+control('filter_done', 621, 319, 232, 36);
+control('filter_reset', 642, 104, 212, 25);
 for (let index = 1; index <= 6; index++) {
   const y = 162 + (index-1) * 66;
   label('row_bg'+index, 18, y, 842, 65, {text:false, art:[[index%2 ? palette.row : palette.alt]], layer:1});
-  label('row_mark'+index, 18, y, 4, 65, {text:false, art:[[palette.line]], layer:2});
+  label('row_selection'+index, 18, y, 842, 65, {text:false, art:[[palette.selection]], layer:2});
+  label('row_mark'+index, 18, y, 4, 65, {text:false, art:[[palette.accent]], layer:3});
   label('place'+index, 28, y+1, 355, 24, {size:17});
-  label('building'+index, 28, y+25, 355, 38, {size:15, color:'#B8CBD2FF'});
+  label('building'+index, 28, y+25, 355, 38, {size:14, color:'#B8CBD2FF'});
   label('effect'+index, 394, y+2, 233, 61, {size:14, color:'#A6E4F4FF'});
-  label('price'+index, 632, y+2, 118, 61, {size:14});
+  label('price'+index, 632, y+2, 118, 61, {size:13, color:'#E9CB7EFF'});
   control('pick'+index, 754, y+15, 100, 34);
 }
 control('previous', 19, 566, 104, 36);
 control('next', 240, 566, 104, 36);
 control('all', 365, 566, 198, 36);
 label('page', 132, 566, 105, 36, {color:'#B8CBD2FF'});
+for (const [lane, x] of [['books', 18], ['supplies', 444]]) {
+  control(lane + '_lane_heading', x + 6, 164, 404, 28);
+  for (let i = 1; i <= 5; i++) {
+    const y = 194 + (i - 1) * 72;
+    const name = lane + '_lane_';
+    label(name+'bg'+i, x, y, 416, 71, {text:false, art:[[i%2 ? palette.row : palette.alt]], layer:1});
+    label(name+'selection'+i, x, y, 416, 71, {text:false, art:[[palette.selection]], layer:2});
+    label(name+'place'+i, x+10, y+1, 242, 22, {size:15});
+    label(name+'building'+i, x+10, y+24, 242, 44, {size:12, color:'#B8CBD2FF', valign:'Top'});
+    label(name+'gain'+i, x+260, y+1, 146, 22, {size:14, color:'#A6E4F4FF'});
+    label(name+'price'+i, x+260, y+24, 146, 18, {size:12, color:'#E9CB7EFF'});
+    control(name+'pick'+i, x+260, y+43, 146, 28);
+  }
+  control(lane+'_lane_previous', x, 566, 65, 36);
+  label(lane+'_lane_page', x+70, 566, 78, 36, {align:'Center'});
+  control(lane+'_lane_next', x+153, 566, 65, 36);
+  control(lane+'_lane_all', x+223, 566, 193, 36);
+}
 label('queue_title', 886, 114, 378, 34, {size:18});
-label('queue_items', 886, 155, 378, 238, {size:14});
+label('queue_items', 886, 155, 378, 238, {size:14, valign:'Top'});
 queueArrow('queue_previous', 883, 'left');
 label('queue_page', 960, 397, 230, 33, {size:14, color:'#B8CBD2FF'});
 queueArrow('queue_next', 1202, 'right');
-label('total', 886, 437, 378, 33, {color:'#E9CB7EFF'});
-control('clear', 883, 477, 106, 36);
-control('review', 996, 477, 272, 36);
-label('feedback', 886, 517, 378, 75, {size:14, color:'#A6E4F4FF'});
+label('feedback', 886, 437, 378, 55, {size:13, color:'#A6E4F4FF', valign:'Top'});
+label('queue_summary_line', 886, 495, 378, 2, {text:false, art:[[palette.line]], layer:1});
+label('total', 886, 501, 378, 30, {color:'#E9CB7EFF'});
+control('clear', 883, 540, 106, 36);
+control('review', 996, 540, 272, 36);
 label('preset_heading', 21, 107, 824, 33, {size:18});
 for (let index = 1; index <= 4; index++) {
   const x = 24 + (index-1) * 208;

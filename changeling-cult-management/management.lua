@@ -1,6 +1,7 @@
 local management = {}
 
 local function before(a, b)
+    if (a.group == "books" or a.group == "supplies") and a.gain ~= b.gain then return a.gain > b.gain end
     if a.group == "spread" then
         if a.new_spread ~= b.new_spread then return a.new_spread end
         if a.site.targets ~= b.site.targets then return a.site.targets > b.site.targets end
@@ -29,6 +30,8 @@ local function matches(entry, level, current, filter)
         and (not filter.tier or level.tier == filter.tier)
         and (not filter.targets or entry.site.targets >= filter.targets)
         and (not filter.gain or entry.gain >= filter.gain)
+        and (not filter.books_gain or (entry.books_gain or 0) >= filter.books_gain)
+        and (not filter.supplies_gain or (entry.supplies_gain or 0) >= filter.supplies_gain)
         and (not filter.payback or entry.payback <= filter.payback)
         and (not filter.gold or entry.gold <= filter.gold)
         and (not filter.supplies or entry.supplies <= filter.supplies)
@@ -37,8 +40,8 @@ end
 
 function management.rank(jobs, sites, buildings, filters, reverse)
     filters = filters or {}
-    local result = {gold={}, books={}, spread={}, remove={}, conversion={}}
-    local best = {gold={}, books={}, spread={}}
+    local result = {gold={}, books={}, supplies={}, spread={}, remove={}, conversion={}}
+    local best = {gold={}, books={}, supplies={}, spread={}}
     local has_spread = {}
     for key, site in pairs(sites) do has_spread[key] = site.has_spread end
     for _, job in ipairs(jobs) do
@@ -70,7 +73,18 @@ function management.rank(jobs, sites, buildings, filters, reverse)
                     end
                     if entry.gain > 0 then entry.payback = entry.gold / entry.gain end
                 elseif level.group == "books" then
-                    entry.gain = level.books - (current.books or 0)
+                    entry.books_gain = (level.books or 0) - (current.books or 0)
+                    entry.supplies_gain = (level.supplies_output or 0) - (current.supplies_output or 0)
+                    entry.gain = entry.books_gain
+                    if entry.supplies_gain > 0 then
+                        local supply = {}
+                        for k, v in pairs(entry) do supply[k] = v end
+                        supply.group, supply.gain = "supplies", entry.supplies_gain
+                        if matches(supply, level, current, filters.supplies or filters.books) then
+                            local other = best.supplies[job.region]
+                            if not other or before(supply, other) then best.supplies[job.region] = supply end
+                        end
+                    end
                 elseif level.group == "spread" and site.targets > 0
                     and (not has_spread[job.region] or current.group == "spread") then
                     entry.new_spread = not has_spread[job.region]

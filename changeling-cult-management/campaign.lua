@@ -8,7 +8,7 @@ local tabs = {"gold", "conversion", "books", "spread", "remove"}
 local tab_names = {gold="Доход", books="Гримуары", spread="Распространение", remove="Снос", conversion="Замена"}
 local criteria = {
     gold = "Сначала быстрее окупится · симбиотические и паразитические постройки",
-    books = "Сначала дешевле по золоту, затем по ресурсам культа",
+    books = "Два списка · прирост производства за ход · выбор общий",
     spread = "Сначала без постройки, затем по числу доступных регионов",
     remove = "Постройки распространения в культах без доступных соседних поселений",
     conversion = "Выгодные замены симбиоза паразитизмом · сначала быстрее окупится",
@@ -21,7 +21,8 @@ local remove_fields = {current_tier}
 local effect_fields = {
     gold = {{"gain", "Золото за ход", {{100,"от 100"}, {250,"от 250"}, {500,"от 500"}}},
         {"payback", "Окупаемость", {{1,"до 1 х."}, {3,"до 3 х."}, {5,"до 5 х."}}}},
-    books = {{"gain", "Гримуары за ход", {{4,"от 4"}, {8,"от 8"}, {12,"от 12"}}}},
+    books = {{"books_gain", "Гримуары за ход", {{4,"от 4"}, {8,"от 8"}, {12,"от 12"}}},
+        {"supplies_gain", "Ресурсы за ход", {{1,"от 1"}, {2,"от 2"}, {3,"от 3"}, {4,"от 4"}}}},
     spread = {{"targets", "Доступные регионы", {{1,"от 1"}, {2,"от 2"}, {3,"от 3"}, {5,"от 5"}}}},
 }
 effect_fields.conversion = effect_fields.gold
@@ -42,6 +43,9 @@ local scan_jobs, scan_sites = {}, {}
 local rows, tab, page = {gold={}, books={}, spread={}, remove={}, conversion={}}, "gold", 1
 local filters = {gold={}, books={}, spread={}, remove={}, conversion={}}
 local reverse_sort = {}
+local book_pages = {books=1, supplies=1}
+local book_page_jobs = {books={}, supplies={}}
+local book_per_page = 5
 local filter_column
 local queue_page, offer_index = 1, 1
 local reviewing, scanning, busy = nil, false, false
@@ -197,9 +201,21 @@ local function is_selected(job)
     return selected and management.same(selected, job)
 end
 
-local function page_selected()
-    for _, job in ipairs(page_jobs) do if not selected_slots[job.slot] then return false end end
-    return #page_jobs > 0
+local function page_selected(jobs)
+    jobs = jobs or page_jobs
+    for _, job in ipairs(jobs) do if not selected_slots[job.slot] then return false end end
+    return #jobs > 0
+end
+
+local function choose_page(jobs)
+    local all_selected, visited = page_selected(jobs), {}
+    for _, job in ipairs(jobs) do
+        if not visited[job.slot] then
+            visited[job.slot] = true
+            if all_selected then choose(job, false)
+            elseif not selected_slots[job.slot] then choose(job, true) end
+        end
+    end
 end
 
 local function conversion_name(job)
@@ -212,9 +228,9 @@ local function effect(job)
         local function amount(value)
             return (string.format("%.2f", value):gsub("0+$", ""):gsub("%.$", ""))
         end
-        return string.format("%s > %s зол. / ход\n+%s · окупится за %.1f х.", amount(job.income_before), amount(job.income_after), amount(job.gain), job.payback)
+        return string.format("%s > %s зол. / ход\n+%s · окупаемость: %.1f х.", amount(job.income_before), amount(job.income_after), amount(job.gain), job.payback)
     elseif job.group == "gold" then
-        return string.format("+%d зол. / ход\nОкупится за %.1f х.", job.gain, job.payback)
+        return string.format("+%d зол. / ход\nОкупаемость: %.1f х.", job.gain, job.payback)
     elseif job.group == "books" then
         return "+" .. tostring(job.gain) .. " гримуаров / ход"
     end
@@ -252,8 +268,43 @@ local function fields_for(column)
     if column == "heading_cost" and tab ~= "remove" then return cost_fields end
 end
 
-local function apply_filters()
+local function apply_filters(changed_lane)
     rows = management.rank(scan_jobs, scan_sites, catalog.builds, filters, reverse_sort)
+    if changed_lane then book_pages[changed_lane] = 1
+    else book_pages.books, book_pages.supplies = 1, 1 end
+end
+
+local function draw_books(show)
+    for _, lane in ipairs({"books", "supplies"}) do
+        local prefix = lane .. "_lane_"
+        for _, suffix in ipairs({"heading", "previous", "page", "next", "all"}) do visible(prefix .. suffix, show) end
+        local list = rows[lane] or {}
+        local last = math.max(1, math.ceil(#list / book_per_page))
+        book_pages[lane] = math.min(book_pages[lane], last)
+        book_page_jobs[lane] = {}
+        button(prefix .. "heading", (lane == "books" and "Гримуары" or "Ресурсы культа")
+            .. (reverse_sort[lane] and ": сначала меньше" or ": сначала больше"), not busy and not scanning, reverse_sort[lane])
+        for i = 1, book_per_page do
+            local job = show and list[(book_pages[lane] - 1) * book_per_page + i]
+            local selected = job and is_selected(job)
+            for _, suffix in ipairs({"bg", "place", "building", "gain", "price", "pick"}) do visible(prefix .. suffix .. i, not not job) end
+            visible(prefix .. "selection" .. i, not not selected)
+            if job then
+                book_page_jobs[lane][i] = job
+                write(prefix .. "place" .. i, job.site.name)
+                write(prefix .. "building" .. i, building_name(job.level) .. (job.site.province and "\n" .. job.site.province or ""))
+                control(prefix .. "building" .. i):SetTooltipText(building_name(job.level), true)
+                write(prefix .. "gain" .. i, "+" .. job.gain .. (lane == "books" and " грим./ход" or " рес./ход"))
+                write(prefix .. "price" .. i, job.gold .. "з · " .. job.supplies .. "р · " .. job.turns .. "х")
+                control(prefix .. "price" .. i):SetTooltipText(job.gold .. " зол. · " .. job.supplies .. " рес.\nСрок: " .. job.turns .. " х.", true)
+                button(prefix .. "pick" .. i, selected and "Убрать" or "Выбрать", not busy and not scanning, selected)
+            end
+        end
+        write(prefix .. "page", book_pages[lane] .. " / " .. last)
+        button(prefix .. "previous", "Назад", book_pages[lane] > 1 and not busy and not scanning)
+        button(prefix .. "next", "Далее", book_pages[lane] < last and not busy and not scanning)
+        button(prefix .. "all", page_selected(book_page_jobs[lane]) and "Снять страницу" or "Выбрать страницу", #book_page_jobs[lane] > 0 and not busy and not scanning)
+    end
 end
 
 local function draw_filters(active, count)
@@ -264,7 +315,7 @@ local function draw_filters(active, count)
         for _, field in ipairs(fields or {}) do filtered = filtered or current[field[1]] ~= nil end
         local title = column == "heading_place" and "Поселение и постройка"
             or column == "heading_cost" and "Цена и срок"
-            or (tab == "gold" or tab == "conversion") and "Прибавка и окупаемость" or tab == "books" and "Прибавка"
+            or (tab == "gold" or tab == "conversion") and "Прибавка и окупаемость" or tab == "books" and "Производство за ход"
             or tab == "spread" and "Доступные регионы" or "Доступные цели"
         visible(column, active)
         button(column, title .. (filtered and " ·" or ""), fields ~= nil and not busy, filter_column == column or filtered)
@@ -302,29 +353,31 @@ function render()
     for _, key in ipairs(tabs) do button(key, tab_names[key], not busy, not show_preset and key == tab) end
     button("preset", "Пресет построек", not busy, show_preset)
     local active = not show_preset
-    visible("sort_direction", active)
+    visible("sort_direction", active and tab ~= "books")
     local descending = (tab == "spread") ~= not not reverse_sort[tab]
     button("sort_direction", descending and "Порядок: по убыванию" or "Порядок: по возрастанию", not busy and not scanning, reverse_sort[tab])
     for _, id in ipairs({"sort", "header"}) do
         visible(id, active)
     end
     local listing = active and not filter_column
-    for _, id in ipairs({"previous", "next", "all", "page"}) do visible(id, listing) end
+    for _, id in ipairs({"previous", "next", "all", "page"}) do visible(id, listing and tab ~= "books") end
     local current = rows[tab]
-    draw_filters(active, #current)
-    write("sort", scanning and "Обновляю список работ…" or (#current == 0 and "Подходящих работ нет."
-        or next(filters[tab]) and ("Работ по фильтрам: " .. #current)
-        or reverse_sort[tab] and ({gold="Сначала дольше окупится", conversion="Выгодные замены симбиоза паразитизмом · сначала дольше окупится", books="Сначала дороже по золоту, затем по ресурсам культа",
+    local count = #current + (tab == "books" and #(rows.supplies or {}) or 0)
+    draw_filters(active, count)
+    write("sort", scanning and "Обновляю список работ…" or (count == 0 and "Подходящих работ нет."
+        or next(filters[tab]) and ((tab == "books" and "Вариантов в списках: " or "Работ по фильтрам: ") .. count)
+        or tab ~= "books" and reverse_sort[tab] and ({gold="Сначала дольше окупится", conversion="Выгодные замены симбиоза паразитизмом · сначала дольше окупится",
             spread="Сначала с постройкой, затем по возрастанию числа доступных регионов", remove="Постройки распространения без соседних целей · обратный порядок"})[tab]
         or criteria[tab]))
     local last_page = math.max(1, math.ceil(#current / per_page))
     page = math.min(page, last_page)
     page_jobs = {}
     for i = 1, per_page do
-        local job = listing and current[(page - 1) * per_page + i]
+        local job = listing and tab ~= "books" and current[(page - 1) * per_page + i]
         local selected = job and is_selected(job)
         for _, id in ipairs({"row_bg", "place", "building", "effect", "price", "pick"}) do visible(id .. i, not not job) end
         visible("row_mark" .. i, not not selected)
+        visible("row_selection" .. i, not not selected)
         if job then
             page_jobs[i] = job
             write("place" .. i, job.site.name)
@@ -334,7 +387,7 @@ function render()
             control("building" .. i):SetTooltipText(job.group == "conversion"
                 and (building_name(job.current) .. " > " .. building_name(job.level)) or building_name(job.level), true)
             write("effect" .. i, effect(job))
-            local cost = job.kind == "remove" and "Снос" or string.format("%d зол. · %d рес.\n%d х.", job.gold, job.supplies, job.turns)
+            local cost = job.kind == "remove" and "Снос" or string.format("%d зол.\n%d рес.\n%d х.", job.gold, job.supplies, job.turns)
             write("price" .. i, cost)
             button("pick" .. i, selected and "Убрать" or "Выбрать", not busy and not scanning, selected)
         end
@@ -343,6 +396,7 @@ function render()
     button("previous", "Назад", page > 1 and not busy)
     button("next", "Далее", page < last_page and not busy)
     button("all", page_selected() and "Снять на странице" or "Выбрать страницу", #page_jobs > 0 and not busy and not scanning)
+    draw_books(listing and tab == "books")
     write("disclosure", active and ((tab == "gold" or tab == "conversion") and "Окупаемость приблизительная. Она рассчитана по приросту дохода от одной работы." or "Цены, срок и наличие ресурсов проверяются при отправке работ.") or "Очередь создаётся для нового культа только при наличии всех выбранных построек и ресурсов.")
 
     visible("preset_heading", show_preset)
@@ -409,7 +463,7 @@ function render()
     local shortage = allowance(cost_gold, cost_supplies)
     write("queue_title", busy and "Работы отправляются" or reviewing and "Подтверждение работ"
         or (#queue == 0 and #recent > 0 and "Последние принятые работы" or "К постановке в очередь"))
-    write("queue_items", #names > 0 and table.concat(names, "\n") or (#current == 0 and active and not scanning and "Подходящих работ на вкладке нет." or "Выбери работы слева."))
+    write("queue_items", #names > 0 and table.concat(names, "\n") or (count == 0 and active and not scanning and "Подходящих работ на вкладке нет." or "Выбери работы слева."))
     write("queue_page", #display > 0 and ("Работ " .. #display .. " · " .. queue_page .. " / " .. last_queue_page) or "")
     button("queue_previous", nil, queue_page > 1)
     button("queue_next", nil, queue_page < last_queue_page)
@@ -631,6 +685,19 @@ local function click(id)
         tab, page, show_preset, picker_slot, filter_column = action, 1, false, nil, nil
     elseif action == "preset" then
         show_preset, picker_slot, filter_column = not show_preset, nil, nil
+    elseif tab == "books" and not show_preset and action:find("_lane_", 1, true) and not scanning then
+        local lane, command = action:match("^(%a+)_lane_(.+)$")
+        if book_pages[lane] then
+            if command == "heading" then reverse_sort[lane] = not reverse_sort[lane]; apply_filters(lane)
+            elseif command == "previous" then book_pages[lane] = math.max(1, book_pages[lane] - 1)
+            elseif command == "next" then book_pages[lane] = book_pages[lane] + 1
+            elseif command == "all" then choose_page(book_page_jobs[lane])
+            else
+                local index = tonumber(command:match("^pick(%d)$"))
+                local job = index and book_page_jobs[lane][index]
+                if job then choose(job, not is_selected(job)) end
+            end
+        end
     elseif action == "sort_direction" and not show_preset and not scanning then
         reverse_sort[tab], page = not reverse_sort[tab], 1
         apply_filters()
@@ -664,14 +731,7 @@ local function click(id)
     elseif action == "queue_next" then
         queue_page = queue_page + 1
     elseif action == "all" and not scanning then
-        local all_selected, visited = page_selected(), {}
-        for _, job in ipairs(page_jobs) do
-            if not visited[job.slot] then
-                visited[job.slot] = true
-                if all_selected then choose(job, false)
-                elseif not selected_slots[job.slot] then choose(job, true) end
-            end
-        end
+        choose_page(page_jobs)
     elseif action == "clear" then
         reset_selection()
         if preset.mode == "auto" then cm:real_callback(drain_presets, 200) end
@@ -765,5 +825,5 @@ cm:add_first_tick_callback(function()
             if not busy then refresh() end
         end, 150)
     end, true)
-    log("ready|test.12")
+    log("ready|test.13")
 end)

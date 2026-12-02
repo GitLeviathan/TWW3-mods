@@ -64,6 +64,20 @@ assert(#preset==2 and preset[1].slot~=preset[2].slot)
 assert(not logic.preset(jobs, buildings, "wei", {"books1","books1"}))
 assert(not logic.preset(jobs, buildings, "hai", {"books1"}))
 local catalog = dofile("catalog.lua")
+local growth = "wh3_dlc24_tze_the_changeling_growth_"
+local production_jobs = {job("prod",301,growth.."symbiotic_1",nil,"build",900,20),
+    job("prod",301,growth.."parasitic_1",nil,"build",100,1)}
+local production_sites = {prod={name="Production",gdp=0,targets=1}}
+local production = logic.rank(production_jobs,production_sites,catalog.builds)
+assert(production.books[1].level==growth.."symbiotic_1", "Grimoire list prefers production, not construction cost")
+assert(production.supplies and production.supplies[1].level==growth.."parasitic_1" and production.supplies[1].gain==3,
+    "Supply list ranks production independently of grimoires and construction cost")
+assert(catalog.builds[growth.."symbiotic_3"].supplies_output==6 and catalog.builds[growth.."parasitic_3"].supplies_output==9)
+local mixed = logic.rank({job("prod",301,growth.."parasitic_2",growth.."symbiotic_2","upgrade",100)},production_sites,catalog.builds)
+assert(#mixed.books==0 and #mixed.supplies==1 and mixed.supplies[1].gain==2,
+    "A conversion losing grimoires but gaining supplies belongs only in the supply list")
+local filtered_production = logic.rank(production_jobs,production_sites,catalog.builds,{books={books_gain=8}})
+assert(#filtered_production.supplies==1 and filtered_production.supplies[1].level==growth.."symbiotic_1")
 -- Both branches must contribute improvements to each ordinary category.
 local branch_sites, branch_jobs = {}, {}
 for group, chain in pairs({gold="income",books="growth",spread="expansion"}) do
