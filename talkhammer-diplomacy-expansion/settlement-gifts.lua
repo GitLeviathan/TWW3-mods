@@ -361,6 +361,11 @@ function gifts.install(deps)
     local api = { direct = direct, resolve_faction = resolve_named_faction, resolve_region = resolve_named_region,
         tr = tr, live = living_faction, remember = note, report = report, ask = deps.ask_envoy, label_ruler = ruler.label_for,
         place_name = place_name, owner_of = owner_of, occupied = occupied }
+    local reactions=deps.reactions and deps.reactions.install(deps,api)
+    local function react(gift)
+        if reactions and gift.kind~=influence_kind then pcall(reactions.confirmed,gift) end
+    end
+    ruler.notify_settlement_gift=react
     local negotiation = deps.negotiation and deps.negotiation.install(deps, api)
     local conversation=deps.conversational and negotiation and deps.conversational.install(deps,api,negotiation)
     local council = deps.council and deps.council.install(deps, api)
@@ -675,16 +680,21 @@ function gifts.install(deps)
     end
 
     local function transfer_batch(gift, history)
-        local pending_transfers, failed, transferred = {}, {}, 0
+        local pending_transfers, failed, transferred, successful = {}, {}, 0, {}
         local function result(entry, success)
             if history then history.finish_settlement_gift(entry, success) end
-            if success then transferred = transferred + 1 else failed[#failed + 1] = place_name(entry.region) end
+            if success then transferred = transferred + 1; successful[#successful+1]=entry.region
+            else failed[#failed + 1] = place_name(entry.region) end
         end
         local function finish()
             moving[gift.id] = nil
             local summary = tr("Settlements transferred: %d of %d", "Передано поселений: %d из %d"):format(transferred, #gift.regions)
             if #failed > 0 then summary = summary .. ". " .. tr("Not transferred: ", "Не переданы: ") .. table.concat(failed, ", ") end
             if transferred > 0 then note(gift.key, summary) end
+            if transferred>0 then
+                gift.reaction_result=gift.reaction_result or {from=gift.from,to=gift.to,regions=successful,key=gift.key,campaign=gift.campaign}
+                react(gift.reaction_result)
+            end
             return transferred > 0, summary
         end
         for _, region in ipairs(gift.regions) do
@@ -747,6 +757,7 @@ function gifts.install(deps)
             moving[gift.id] = nil
             if gift_history then gift_history.finish_settlement_gift(gift, true) end
             note(key, success)
+            react(gift)
             return true, success
         end
         cm:callback(function()
@@ -757,6 +768,7 @@ function gifts.install(deps)
             if gift_history then gift_history.finish_settlement_gift(gift, transferred) end
             note(key, transferred and success
                 or tr("The game did not confirm the result.", "Игра не подтвердила результат."))
+            if transferred then react(gift) end
             show(key)
         end, 1)
         return true, tr("Waiting for the game to confirm the result.", "Ожидаю подтверждения результата.")

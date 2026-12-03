@@ -1,6 +1,6 @@
 local gifts = dofile("settlement-gifts.lua")
 local owner = {north="donor", south="donor", capital="player"}
-local moves, notes, recorded, callbacks = {}, {}, {}, {}
+local moves, notes, recorded, callbacks, reactions = {}, {}, {}, {}, {}
 local delayed, rejected
 local faction = {}
 for _, key in ipairs({"donor", "player", "recipient"}) do
@@ -22,6 +22,7 @@ local ruler = {counterpart="donor", table_action=function() end, ledger_text=fun
 local request
 function ruler.talk_to(_, _, selection) request=selection end
 local service = gifts.install({cm=cm, ruler=ruler, actions={}, state={data={}, remember=function(_, _, line) notes[#notes+1]=line end},
+    reactions={install=function() return {confirmed=function(gift) reactions[#reactions+1]=gift end} end},
     world={name_of=function(key) return key end}, influence={install=function() return {} end},
     localise=function(key) return key:match("^regions_onscreen_(.+)$") end, fold=string.lower,
     language=function() return "ru" end, transcript=function() end,
@@ -48,6 +49,7 @@ assert(#moves==2 and owner.north=="recipient" and recorded.north==true and recor
 assert(not ruler.table_action("donor",85))
 owner.south="recipient"
 assert(table.remove(callbacks,1))()
+assert(#reactions==1 and #reactions[1].regions==2,'A batch must produce one exchange after verification of its cities')
 assert(recorded.south==true and table.concat(notes,"\n"):find("Передано поселений: 2 из 2",1,true))
 
 owner.north, owner.south, delayed, rejected = "donor", "donor", nil, "south"
@@ -55,5 +57,6 @@ batch=assert(service.prepare("donor", "", "player", 85, request))
 service.finish(batch, {gift_agreed=true})
 assert(ruler.settle("donor", true, {}, ruler.table_action("donor",85).print))
 assert(recorded.north and recorded.south==false and owner.south=="donor")
+assert(#reactions==2 and #reactions[2].regions==1 and reactions[2].regions[1]=='north','A partial batch must mention only the transferred city')
 assert(notes[#notes]:find("1 из 2",1,true) and notes[#notes]:find("south",1,true))
 print("Gift batch: shared consent, preflight, delayed transfer, partial outcome and chronicle passed")

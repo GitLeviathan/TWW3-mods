@@ -475,6 +475,13 @@ function agreements.install(deps, contacts)
                 end
             end
             state.save()
+            if a.status=='complete' and s and #a.terms.payments==0 and deps.ruler.notify_settlement_gift then
+                a.reaction_gift=a.reaction_gift or {from=s.from,to=s.to,region=s.region,campaign=state.data,
+                    forced=a.journal.decisions[s.from]=='ordered'}
+                -- Do not persist the campaign table inside its own state tree.
+                a.reaction_gift.campaign=nil
+                pcall(deps.ruler.notify_settlement_gift,a.reaction_gift)
+            end
             if deps.changed then deps.changed(room.id) end
         end,
     })

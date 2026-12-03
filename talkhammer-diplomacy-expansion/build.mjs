@@ -30,6 +30,7 @@ const services = await Promise.all([
   ['council', 'council-deadlines.lua'],
   ['military', 'military-tasks.lua'],
   ['conversational', 'conversational-envoys.lua'],
+  ['gift_reactions', 'gift-reactions.lua'],
 ].map(async ([name, file]) =>
   'local ' + name + ' = (function()\n' + (await readFile(new URL('./' + file, import.meta.url), 'utf8')).trimEnd() + '\nend)()'));
 const protectedOutput = (await readFile(new URL('./protected-output.lua', import.meta.url), 'utf8')).trimEnd();
@@ -56,7 +57,7 @@ end)()(getfenv(1), function(why, message)
     file:close()
 end)
 local function log(msg) safe_out(TAG .. tostring(msg)) end
-log("DIPLOMACY|Expansion test.21")`);
+log("DIPLOMACY|Expansion test.22")`);
 main = activate(main, /^local env_ok, env_why = pcall\(setfenv, chunk, getfenv\(1\)\)$/m,
   'local env_ok, env_why = pcall(setfenv, chunk, talkhammer_environment)');
 if (main.includes('mask.install')) {
@@ -271,7 +272,7 @@ ruler.init = function(deps)
     diplomacy_expansion = expansion.install({
         cm = cm, core = core, ruler = ruler, state = state, world = world, actions = actions, chronicle = chronicle,
         influence = influence, natural = natural, negotiation = negotiation, council = council, military = military,
-        conversational=conversational,json=json,
+        conversational=conversational,reactions=gift_reactions,json=json,
         ask_envoy = ask_envoy,
         is_open = function()
             local frame = ui and (ui.frame or ui.panel)

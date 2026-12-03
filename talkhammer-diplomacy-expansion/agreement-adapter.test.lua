@@ -62,3 +62,14 @@ assert(not api.execute(room,7,true) and cash.a==cash_before,'missing native meth
 cm.force_make_peace=function() war=false end; cm.force_declare_war=nil
 assert(api.propose(room,{payments={{from='a',to='b',amount=10}},diplomacy={{kind='coalition',target='b',members={'a'},minimum=1}}}))
 assert(not api.execute(room,8,true) and cash.a==cash_before,'missing war method must not pass through peace capability')
+-- A free gift ordered through the group must notify both courts only after native verification.
+local gift_reactions={}
+local grouped=module.install({cm=cm,state=state,chronicle=chronicle,language=function() return 'en' end,
+    ruler={label_for=function(k) return k end,notify_settlement_gift=function(gift) gift_reactions[#gift_reactions+1]=gift end},
+    world={name_of=function(k) return k end}},function() return {a={relation='vassal'},b={relation='vassal'}} end)
+local free={id=2,title='Free gift',members={'a','b'},messages={}}
+city='a'; assert(grouped.propose(free,{settlement={region='grond',from='a',to='b'},payments={}}))
+assert(grouped.execute(free,1,true) and #gift_reactions==0)
+callbacks[#callbacks]()
+assert(#gift_reactions==1 and gift_reactions[1].forced and gift_reactions[1].from=='a','Confirmed free group gift must trigger a reaction with the ordered context')
+grouped.recover(free); assert(#gift_reactions==1)
