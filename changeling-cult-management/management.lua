@@ -1,7 +1,10 @@
 local management = {}
 
 local function before(a, b)
-    if (a.group == "books" or a.group == "supplies") and a.gain ~= b.gain then return a.gain > b.gain end
+    if a.group == "books" or a.group == "supplies" then
+        if a.gain ~= b.gain then return a.gain > b.gain end
+        if (a.supplies_gain or 0) ~= (b.supplies_gain or 0) then return (a.supplies_gain or 0) > (b.supplies_gain or 0) end
+    end
     if a.group == "spread" then
         if a.new_spread ~= b.new_spread then return a.new_spread end
         if a.site.targets ~= b.site.targets then return a.site.targets > b.site.targets end
@@ -76,21 +79,17 @@ function management.rank(jobs, sites, buildings, filters, reverse)
                     entry.books_gain = (level.books or 0) - (current.books or 0)
                     entry.supplies_gain = (level.supplies_output or 0) - (current.supplies_output or 0)
                     entry.gain = entry.books_gain
-                    if entry.supplies_gain > 0 then
-                        local supply = {}
-                        for k, v in pairs(entry) do supply[k] = v end
-                        supply.group, supply.gain = "supplies", entry.supplies_gain
-                        if matches(supply, level, current, filters.supplies or filters.books) then
-                            local other = best.supplies[job.region]
-                            if not other or before(supply, other) then best.supplies[job.region] = supply end
-                        end
-                    end
+                    -- Keep existing lane IDs; they now represent target branches.
+                    entry.group = level.branch == "parasitic" and "supplies" or "books"
                 elseif level.group == "spread" and site.targets > 0
                     and (not has_spread[job.region] or current.group == "spread") then
                     entry.new_spread = not has_spread[job.region]
                     entry.gain = level.spread - (current.spread or 0)
                 end
-                if entry.gain and entry.gain > 0 and matches(entry, level, current, filters[entry.group]) then
+                local improves = entry.gain and entry.gain > 0
+                if entry.books_gain then improves = entry.books_gain > 0 or entry.supplies_gain > 0 end
+                local filter = entry.group == "supplies" and filters.books or filters[entry.group]
+                if improves and matches(entry, level, current, filter) then
                     if entry.group == "conversion" then
                         result.conversion[#result.conversion + 1] = entry
                     else

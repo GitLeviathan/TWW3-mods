@@ -187,9 +187,9 @@ for (const [lane, x] of [['books', 18], ['supplies', 444]]) {
     label(name+'selection'+i, x, y, 416, 71, {text:false, art:[[palette.selection]], layer:2});
     label(name+'place'+i, x+10, y+1, 242, 22, {size:15});
     label(name+'building'+i, x+10, y+24, 242, 44, {size:12, color:'#B8CBD2FF', valign:'Top'});
-    label(name+'gain'+i, x+260, y+1, 146, 22, {size:14, color:'#A6E4F4FF'});
-    label(name+'price'+i, x+260, y+24, 146, 18, {size:12, color:'#E9CB7EFF'});
-    control(name+'pick'+i, x+260, y+43, 146, 28);
+    label(name+'gain'+i, x+260, y, 146, 30, {size:12, color:'#A6E4F4FF'});
+    label(name+'price'+i, x+260, y+31, 146, 14, {size:11, color:'#E9CB7EFF'});
+    control(name+'pick'+i, x+260, y+47, 146, 24);
   }
   control(lane+'_lane_previous', x, 566, 65, 36);
   label(lane+'_lane_page', x+70, 566, 78, 36, {align:'Center'});

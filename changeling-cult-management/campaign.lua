@@ -8,7 +8,7 @@ local tabs = {"gold", "conversion", "books", "spread", "remove"}
 local tab_names = {gold="Доход", books="Гримуары", spread="Распространение", remove="Снос", conversion="Замена"}
 local criteria = {
     gold = "Сначала быстрее окупится · симбиотические и паразитические постройки",
-    books = "Два списка · прирост производства за ход · выбор общий",
+    books = "Слева симбиоз · справа паразитизм · прирост обоих ресурсов за ход",
     spread = "Сначала без постройки, затем по числу доступных регионов",
     remove = "Постройки распространения в культах без доступных соседних поселений",
     conversion = "Выгодные замены симбиоза паразитизмом · сначала быстрее окупится",
@@ -307,8 +307,9 @@ local function draw_books(show)
         local last = math.max(1, math.ceil(#list / book_per_page))
         book_pages[lane] = math.min(book_pages[lane], last)
         book_page_jobs[lane] = {}
-        button(prefix .. "heading", (lane == "books" and "Гримуары" or "Ресурсы культа")
-            .. (reverse_sort[lane] and ": сначала меньше" or ": сначала больше"), not busy and not scanning, reverse_sort[lane])
+        button(prefix .. "heading", (lane == "books" and "Симбиотический культ" or "Паразитический культ")
+            .. (reverse_sort[lane] and ": меньше" or ": больше"), not busy and not scanning, reverse_sort[lane])
+        control(prefix .. "heading"):SetTooltipText("По приросту гримуаров, затем ресурсов культа. При равной прибавке — сначала дешевле.", true)
         for i = 1, book_per_page do
             local job = show and list[(book_pages[lane] - 1) * book_per_page + i]
             local selected = job and is_selected(job)
@@ -319,7 +320,7 @@ local function draw_books(show)
                 write(prefix .. "place" .. i, job.site.name)
                 write(prefix .. "building" .. i, building_name(job.level) .. (job.site.province and "\n" .. job.site.province or ""))
                 control(prefix .. "building" .. i):SetTooltipText(building_name(job.level), true)
-                write(prefix .. "gain" .. i, "+" .. job.gain .. (lane == "books" and " грим./ход" or " рес./ход"))
+                write(prefix .. "gain" .. i, string.format("%+d грим./ход\n%+d рес./ход", job.books_gain, job.supplies_gain))
                 write(prefix .. "price" .. i, job.gold .. "з · " .. job.supplies .. "р · " .. job.turns .. "х")
                 control(prefix .. "price" .. i):SetTooltipText(job.gold .. " зол. · " .. job.supplies .. " рес.\nСрок: " .. job.turns .. " х.", true)
                 button(prefix .. "pick" .. i, selected and "Убрать" or "Выбрать", not busy and not scanning, selected)
@@ -855,5 +856,5 @@ cm:add_first_tick_callback(function()
             if not busy then refresh() end
         end, 150)
     end, true)
-    log("ready|test.14")
+    log("ready|test.15")
 end)

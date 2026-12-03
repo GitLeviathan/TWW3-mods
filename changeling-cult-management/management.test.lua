@@ -69,15 +69,21 @@ local production_jobs = {job("prod",301,growth.."symbiotic_1",nil,"build",900,20
     job("prod",301,growth.."parasitic_1",nil,"build",100,1)}
 local production_sites = {prod={name="Production",gdp=0,targets=1}}
 local production = logic.rank(production_jobs,production_sites,catalog.builds)
-assert(production.books[1].level==growth.."symbiotic_1", "Grimoire list prefers production, not construction cost")
-assert(production.supplies and production.supplies[1].level==growth.."parasitic_1" and production.supplies[1].gain==3,
-    "Supply list ranks production independently of grimoires and construction cost")
+assert(#production.books==1 and production.books[1].level==growth.."symbiotic_1"
+    and production.books[1].books_gain==8 and production.books[1].supplies_gain==2)
+assert(#production.supplies==1 and production.supplies[1].level==growth.."parasitic_1"
+    and production.supplies[1].books_gain==4 and production.supplies[1].supplies_gain==3)
 assert(catalog.builds[growth.."symbiotic_3"].supplies_output==6 and catalog.builds[growth.."parasitic_3"].supplies_output==9)
 local mixed = logic.rank({job("prod",301,growth.."parasitic_2",growth.."symbiotic_2","upgrade",100)},production_sites,catalog.builds)
-assert(#mixed.books==0 and #mixed.supplies==1 and mixed.supplies[1].gain==2,
-    "A conversion losing grimoires but gaining supplies belongs only in the supply list")
+assert(#mixed.books==0 and #mixed.supplies==1 and mixed.supplies[1].books_gain==-4 and mixed.supplies[1].supplies_gain==2,
+    "A conversion belongs to its target branch and exposes both signed gains")
+local symmetric = logic.rank({job("prod",301,growth.."symbiotic_3",growth.."parasitic_3","upgrade",100)},production_sites,catalog.builds)
+assert(#symmetric.books==1 and #symmetric.supplies==0 and symmetric.books[1].books_gain==4
+    and symmetric.books[1].supplies_gain==-3, "Symbiotic target belongs on the left even when supplies decrease")
+local resource_only = logic.rank({job("prod",301,growth.."parasitic_3",growth.."symbiotic_2","upgrade",100)},production_sites,catalog.builds)
+assert(#resource_only.supplies==1 and resource_only.supplies[1].books_gain==0 and resource_only.supplies[1].supplies_gain==5)
 local filtered_production = logic.rank(production_jobs,production_sites,catalog.builds,{books={books_gain=8}})
-assert(#filtered_production.supplies==1 and filtered_production.supplies[1].level==growth.."symbiotic_1")
+assert(#filtered_production.books==1 and #filtered_production.supplies==0)
 -- Both branches must contribute improvements to each ordinary category.
 local branch_sites, branch_jobs = {}, {}
 for group, chain in pairs({gold="income",books="growth",spread="expansion"}) do
@@ -90,9 +96,12 @@ for group, chain in pairs({gold="income",books="growth",spread="expansion"}) do
 end
 local branch_rows = logic.rank(branch_jobs,branch_sites,catalog.builds)
 for _, group in ipairs({"gold","books","spread"}) do
-    assert(#branch_rows[group]==2, group .. " must consider upgrades from both cult branches")
+    local entries = {}
+    for _, entry in ipairs(branch_rows[group]) do entries[#entries+1]=entry end
+    if group=="books" then for _, entry in ipairs(branch_rows.supplies) do entries[#entries+1]=entry end end
+    assert(#entries==2, group .. " must consider upgrades from both cult branches")
     local seen = {}
-    for _, entry in ipairs(branch_rows[group]) do
+    for _, entry in ipairs(entries) do
         seen[catalog.builds[entry.level].branch] = true
         if group=="gold" and catalog.builds[entry.level].branch=="parasitic" then
             assert(entry.gain==150 and math.abs(entry.payback-1000/150)<.001)
