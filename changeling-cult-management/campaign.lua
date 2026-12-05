@@ -47,7 +47,7 @@ local filters = {gold={}, books={}, spread={}, remove={}, conversion={}}
 local reverse_sort = {}
 local book_pages = {books=1, supplies=1}
 local book_page_jobs = {books={}, supplies={}}
-local book_per_page = 5
+local book_per_page = 4
 local lane_actions = {}
 for _, lane in ipairs({"books", "supplies"}) do
     for _, command in ipairs({"heading", "previous", "next", "all"}) do
@@ -320,7 +320,7 @@ local function draw_books(show)
         book_page_jobs[lane] = {}
         local heading = lane == "books" and "Симбионт" or "Паразит"
         if change_type then heading = heading .. (lane == "books" and " > Паразит" or " > Симбионт") end
-        button(prefix .. "heading", heading .. (reverse_sort[tab..lane] and ": обратный порядок" or ": обычный порядок"), not busy and not scanning, reverse_sort[tab..lane])
+        button(prefix .. "heading", heading .. " (" .. #list .. ")" .. (reverse_sort[tab..lane] and ": обратный порядок" or ": обычный порядок"), not busy and not scanning, reverse_sort[tab..lane])
         control(prefix .. "heading"):SetTooltipText(tab == "gold" and "По окупаемости; затем по стоимости."
             or tab == "spread" and "Сначала без распространения, затем по числу доступных соседей."
             or "По приросту гримуаров, затем ресурсов культа; при равенстве — сначала дешевле.", true)
@@ -335,7 +335,7 @@ local function draw_books(show)
                 write(prefix .. "building" .. i, (job.changing_type and conversion_name(job) or building_name(job.level)) .. (job.site.province and "\n" .. job.site.province or ""))
                 control(prefix .. "building" .. i):SetTooltipText((job.changing_type and building_name(job.current).." > " or "")..building_name(job.level), true)
                 local gain = tab == "books" and string.format("%+d грим./ход\n%+d рес./ход", job.books_gain, job.supplies_gain)
-                    or tab == "gold" and string.format("%+.1f зол./ход\n%s",job.gain,job.payback<math.huge and string.format("Окуп.: %.1f х.",job.payback) or job.gain==0 and "Доход без изменений" or "Доход снижается")
+                    or tab == "gold" and string.format("%+.1f зол./ход\n%s",job.gain,job.gain>0 and type(job.payback)=="number" and string.format("Окуп.: %.1f х.",job.payback) or job.gain==0 and "Доход без изменений" or "Доход снижается")
                     or (tostring(job.site.targets).." соседей\n"..(job.new_spread and "Нет распространения" or "Есть распространение"))
                 write(prefix .. "gain" .. i, gain)
                 write(prefix .. "price" .. i, job.gold .. "з · " .. job.supplies .. "р · " .. job.turns .. "х")
@@ -555,6 +555,13 @@ function refresh()
         apply_filters()
         scanning = false
         log("scan|cults=" .. count .. "|jobs=" .. #jobs)
+        local function new_count(list)
+            local total=0
+            for _,job in ipairs(list) do if job.new_spread then total=total+1 end end
+            return total
+        end
+        log("spread_rows|sym="..#rows.spread.."|sym_new="..new_count(rows.spread)
+            .."|para="..#rows.spread_parasitic.."|para_new="..new_count(rows.spread_parasitic))
         render()
     end
     cm:real_callback(scan, 25)
@@ -895,5 +902,5 @@ cm:add_first_tick_callback(function()
             if not busy then refresh() end
         end, 150)
     end, true)
-    log("ready|test.16")
+    log("ready|test.17")
 end)

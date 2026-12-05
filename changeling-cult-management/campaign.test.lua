@@ -1,3 +1,6 @@
+-- The game's reduced math library does not expose math.huge.
+local standard_huge=math.huge
+math.huge=nil
 local catalog = dofile("catalog.lua")
 local management = dofile("management.lua")
 local key = catalog.faction
@@ -266,7 +269,7 @@ click("supplies_lane_next")
 assert(ui("supplies_lane_page").text=="2 / 2")
 click("books_lane_heading")
 assert(ui("books_lane_place1").text=="extra1" and ui("supplies_lane_page").text=="2 / 2")
-assert(ui("supplies_lane_place1").text=="extra6")
+assert(ui("supplies_lane_place1").text=="extra5")
 click("books"); click("gold")
 assert(ui("books_lane_place1").text=="extra1", "Gold keeps its own sort direction")
 click("books")
@@ -296,8 +299,8 @@ end
 string.match=function() error("Mass selection must not call native match") end
 local mass_ok,mass_error=pcall(function()
     click("books_lane_all")
-    assert(ui("total").text=="Всего   5000 зол. · 50 рес.")
-    for i=1,5 do assert(ui("books_lane_selection"..i).visible) end
+    assert(ui("total").text=="Всего   4000 зол. · 40 рес.")
+    for i=1,4 do assert(ui("books_lane_selection"..i).visible) end
     click("books_lane_all"); assert(not ui("clear").enabled)
 end)
 string.find,string.match=native_find,native_match
@@ -360,3 +363,4 @@ local first_remove=ui("place1").text
 click("sort_direction")
 assert(ui("place1").text~=first_remove, "Dismantle direction must actually reverse the visible rows")
 print("Cult management campaign: branch columns, change-type alternatives, shared queue, independent sorting/paging/filters, presets and target revalidation passed")
+math.huge=standard_huge

@@ -77,7 +77,7 @@ function management.rank(jobs, sites, buildings, filters, reverse, change_type)
                     local old_income, new_income = management.income(site, current, level)
                     entry.gain = change_type and new_income - old_income or math.floor(new_income - old_income + .5)
                     entry.income_before, entry.income_after = old_income, new_income
-                    entry.payback = entry.gain > 0 and entry.gold / entry.gain or math.huge
+                    entry.payback = entry.gain > 0 and entry.gold / entry.gain or (1/0)
                 elseif level.group == "books" then
                     entry.books_gain = (level.books or 0) - (current.books or 0)
                     entry.supplies_gain = (level.supplies_output or 0) - (current.supplies_output or 0)

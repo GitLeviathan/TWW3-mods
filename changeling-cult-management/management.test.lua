@@ -1,3 +1,5 @@
+local standard_huge=math.huge
+math.huge=nil
 local logic = dofile("management.lua")
 local buildings = {
     income1 = {group="gold", tier=1, share=.50, host_bonus=.10},
@@ -147,7 +149,7 @@ local conversions = {
 local conversion_result = logic.rank(conversions,conversion_sites,catalog.builds,nil,nil,true)
 local conversion_rows = conversion_result.gold
 assert(#conversion_rows==4 and #conversion_result.gold_parasitic==1, "Retain profitable and loss-making native upgrades in both source branches")
-assert(conversion_rows[4].gain<0 and conversion_rows[4].payback==math.huge, "A loss-making replacement remains available")
+assert(conversion_rows[4].gain<0 and conversion_rows[4].payback==(1/0), "A loss-making replacement remains available")
 assert(conversion_result.conversion==nil, "The old replacement tab no longer exists")
 assert(conversion_rows[1].level==prefix.."parasitic_2" and conversion_rows[2].level==prefix.."parasitic_3")
 assert(conversion_rows[1].income_before==150 and conversion_rows[1].income_after==300
@@ -198,7 +200,7 @@ for group, lanes in pairs(category_lanes) do
 end
 local zero_gain
 for _, entry in ipairs(all_changes.gold) do if entry.gain==0 then zero_gain=entry end end
-assert(zero_gain and zero_gain.payback==math.huge, "Zero-gain changes remain available without finite payback")
+assert(zero_gain and zero_gain.payback==(1/0), "Zero-gain changes remain available without finite payback")
 local cross_only = {}
 for _, entry in ipairs(native_changes) do if entry.kind=="upgrade" then cross_only[#cross_only+1]=entry end end
 local ordinary_cross = logic.rank(cross_only,change_sites,catalog.builds)
@@ -248,3 +250,4 @@ assert(gold==2000 and supplies==20)
 assert(not logic.same(jobs[1], job("wei",1,"income2","income1","upgrade",1999,20)))
 assert(logic.same(jobs[1], job("wei",1,"income2","income1","upgrade",2000,20)))
 print("Cult management: return on investment, cost sorting, spread order, demolition, distinct preset slots and revalidation passed")
+math.huge=standard_huge
