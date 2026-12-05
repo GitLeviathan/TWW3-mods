@@ -888,6 +888,11 @@ cm:add_first_tick_callback(function()
     core:add_listener("changeling_cult_management_found", "ForeignSlotManagerCreatedEvent", function(ctx)
         return ctx:requesting_faction():name() == catalog.faction and not ctx:is_allied()
     end, function(ctx)
+        -- Expansion can create cults after the turn-start scan has finished.
+        -- Refresh independently of whether a construction preset is configured.
+        if panel and panel:Visible() then
+            cm:real_callback(function() if not busy then refresh() end end, 150)
+        end
         if table.concat(preset.levels) == "" then return end
         pending[ctx:region():name()] = true
         save_inbox()
@@ -909,5 +914,5 @@ cm:add_first_tick_callback(function()
             if not busy then refresh() end
         end, 150)
     end, true)
-    log("ready|test.18")
+    log("ready|test.19")
 end)

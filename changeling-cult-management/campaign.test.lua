@@ -373,5 +373,22 @@ assert(ui("sort_direction").visible, "Dismantle must retain its sort direction c
 local first_remove=ui("place1").text
 click("sort_direction")
 assert(ui("place1").text~=first_remove, "Dismantle direction must actually reverse the visible rows")
+
+-- Cults created after the turn-start scan must appear in an already open panel,
+-- including when the player has no construction preset configured.
+click("clear"); click("preset")
+for i=1,4 do click("preset_slot"..i); click("picker_clear") end
+click("mode"); click("mode"); click("preset_save")
+assert(save.changeling_cult_management_preset.mode=="off")
+entries={}; rescan(); click("books")
+assert(not ui("books_lane_pick1").visible)
+job("new",321,growth.."symbiotic_1")
+event("ForeignSlotManagerCreatedEvent", {
+    requesting_faction=function() return {name=function() return key end} end,
+    is_allied=function() return false end,region=function() return locations.new end,
+})
+flush()
+assert(ui("books_lane_pick1").visible and ui("books_lane_place1").text=="new",
+    "A new cult must appear without reopening the panel, even with no preset")
 print("Cult management campaign: branch columns, change-type alternatives, shared queue, independent sorting/paging/filters, presets and target revalidation passed")
 math.huge=standard_huge
