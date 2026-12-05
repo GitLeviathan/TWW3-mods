@@ -25,6 +25,7 @@ local slider=part('vslider')
 for _,id in ipairs({'top','bottom'}) do
  local button=part(id)
  function button:SimulateLClick()
+  if not part('th_history_host').visible then return end
   local value=tonumber(slider.props.Value)+(id=='bottom' and 1 or -1)*tonumber(self.props.stepSize)
   value=math.max(0,math.min(value,tonumber(slider.props.maxValue)))
   slider.props.Value=tostring(value);slider.visual=value
@@ -71,7 +72,7 @@ assert(not part('th_history_host').visible and not ui.label.visible,'Late paint/
 click('choice_1');assert(part('th_history_host').visible and slider.visual==tonumber(slider.props.maxValue),'Reopened group must show newest messages')
 slider.props.Value='40';slider.visual=40;ui.tick()
 room.messages[#room.messages+1]={key='a',line='Late reply'};panel.changed(room.id);ui.tick()
-assert(slider.visual==40,'A live reply preserves deliberate reading position')
+assert(slider.visual==tonumber(slider.props.maxValue),'A live reply defaults to the latest message')
 click('open');click('choice_1');assert(slider.visual==tonumber(slider.props.maxValue),'Explicit reopen returns to latest even in the same room')
 ui.hide();ui.tick();assert(not ui.frame.visible)
 print('Auto group -> group browser -> asynchronous paint -> reopen latest: actual renderer/controller integration passed')

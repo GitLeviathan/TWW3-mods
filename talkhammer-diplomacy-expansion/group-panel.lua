@@ -214,7 +214,7 @@ function panel.install(deps)
                 set('approve',consent_ready and tr('3. Accept','3. Принять'))
                 set('discuss',not placeholder and not room.amendment and chat.discuss and tr('2. Discuss','2. Согласовать'))
                 set('order',tr('Suzerain decision','Решение сюзерена'))
-                set('adopt',room.amendment and tr('1. Adopt amendment','1. Принять поправку'))
+                set('adopt',room.amendment and tr('1. Amendment','1. Поправка'))
                 set('formalize',not room.amendment and chat.formalize and tr('1. Draft terms','1. Оформить'))
             end
             if a.status=='discussion' or a.status=='waiting_condition' then set('cancel',tr('Cancel','Отменить')) end

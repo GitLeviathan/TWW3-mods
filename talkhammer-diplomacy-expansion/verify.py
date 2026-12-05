@@ -28,8 +28,7 @@ def rect(identifier):
     return x,y,float(state.get('width')),float(state.get('height'))
 send=rect('th_speak')
 assert rect('th_history_host') == (20,70,730,302)
-assert rect('th_drag_left') == (0,0,14,500)
-assert rect('th_drag_right') == (1086,0,14,500)
+assert not any(e.get('id') in ('th_drag_left','th_drag_right') for e in layout.iter())
 history_layout=ET.fromstring(entries['ui\\talkhammer\\th_history_list.twui.xml'])
 callbacks={e.get('callback_id') for e in history_layout.iter() if e.get('callback_id')}
 assert {'Listview','List','VSlider','VSliderHandle','SliderIncrementButton','SliderDecrementButton'} <= callbacks
@@ -38,6 +37,8 @@ for identifier in ['members','order','approve','confirm','adopt','formalize','di
     assert button[0]+button[2]<=send[0] or button[0]>=send[0]+send[2] or button[1]+button[3]<=send[1] or button[1]>=send[1]+send[3], identifier+' overlaps Send'
 first,second,third=map(rect,['th_group_formalize','th_group_discuss','th_group_approve'])
 assert first[0]+first[2]<=second[0] and second[0]+second[2]<=third[0]
+order=rect('th_group_order')
+assert order[1]==first[1] and second[0]+second[2]<=order[0] and order[0]+order[2]<=third[0]
 assert rect('th_group_adopt')==first and rect('th_group_confirm')==third
 for test in tests:
     print(test.name, flush=True)

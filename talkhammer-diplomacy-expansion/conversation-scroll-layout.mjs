@@ -10,7 +10,7 @@ function component(id,x,y,w,h,interactive=false) {
   return {id,g,xml:`<${id} this="${g}" id="${id}" uniqueguid="${g}" currentstate="${s}" defaultstate="${s}" offset="${x}.00,${y}.00"><states><default this="${s}" uniqueguid="${s}" name="default" width="${w}" height="${h}" interactive="${interactive}"/></states></${id}>`};
 }
 export function addConversationScroll(layout) {
-  const controls=[component('th_history_host',20,70,730,302),component('th_drag_left',0,0,14,500,true),component('th_drag_right',1086,0,14,500,true)];
+  const controls=[component('th_history_host',20,70,730,302)];
   assert(!layout.includes('id="th_history_host"'),'Scroll UI already installed');
   return layout.replace('</th_frame>',controls.map(c=>`<${c.id} this="${c.g}"/>`).join('\n')+'</th_frame>')
     .replace('</components>',controls.map(c=>c.xml).join('\n')+'</components>');

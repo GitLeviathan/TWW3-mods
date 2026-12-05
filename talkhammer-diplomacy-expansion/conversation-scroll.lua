@@ -2,14 +2,13 @@
 local scrolling={}
 function scrolling.install(deps)
     local ui=deps.ui
-    local root,host,list,box,slider,left,right,context,history_context
+    local root,host,list,box,slider,context,history_context
     local rows,texts={},{}
-    local failed_root,drag_frame,drag_on
-    local follow_pending,history_count
+    local failed_root
+    local follow_pending
     local message_view,latest_requested=true,false
     local overlay_holds={}
-    local side_root
-    local init,show,render,tick,place,scroll,apply_drag=ui.init,ui.show,ui.render_history,ui.tick,ui.place_handle,ui.scroll,ui.apply_drag
+    local init,show,render,tick,place,scroll=ui.init,ui.show,ui.render_history,ui.tick,ui.place_handle,ui.scroll
     local function blocked() return deps.blocked and deps.blocked() or false end
     local function clean(text) return deps.clean and deps.clean(tostring(text or '')) or tostring(text or '') end
     local function legacy_controls(visible)
@@ -44,8 +43,7 @@ function scrolling.install(deps)
         local personal_context
         deps.ruler.show_conversation=function(faction_key,fallback,...)
             if not faction_key then return show_conversation(faction_key,fallback,...) end
-            -- Native reply delivery also calls this entry point. The selection
-            -- path supplies fallback; a same-visible delivery must keep reading.
+            -- Selection/reopening also needs latest when content has not changed.
             local reopen=not message_view or not ui.frame or not ui.frame:Visible()
             if fallback~=nil or reopen or personal_context~=faction_key then ui.scroll_to_latest() end
             personal_context=faction_key
@@ -53,16 +51,9 @@ function scrolling.install(deps)
             return show_conversation(faction_key,fallback,...)
         end
     end
-    local function borders()
-        if side_root==ui.panel then return end
-        side_root=ui.panel
-        left,right=ui.deep_find(ui.panel,'th_drag_left'),ui.deep_find(ui.panel,'th_drag_right')
-        for _,c in ipairs({left or false,right or false}) do if c then c:AddScriptEventReporter() end end
-    end
     local function bind()
         if not ui.panel or failed_root==ui.panel then return false end
         if root==ui.panel and list then return true end
-        borders()
         local candidate=ui.deep_find(ui.panel,'th_history_host')
         if not candidate then return false end
         candidate:SetVisible(false) -- A partial native tree must never cover the fallback body.
@@ -77,15 +68,16 @@ function scrolling.install(deps)
         return tonumber(slider:GetProperty(name)) or 0
     end
     local function position(value)
-        local minimum=property('minValue')
-        value=math.max(minimum,math.min(value,property('maxValue')))
+        local minimum,maximum,current=property('minValue'),property('maxValue'),property('Value')
+        value=math.max(minimum,math.min(value,maximum))
         -- Setting Value/Layout alone can move the thumb without dispatching the
         -- Listview scroll callback. The template's arrow owns that dispatch.
-        local button=assert(ui.deep_find(slider,value>minimum and 'bottom' or 'top'))
+        local bottom=value>=maximum and value>minimum
+        local button=assert(ui.deep_find(slider,(bottom or value>current) and 'bottom' or 'top'))
         local step=button:GetProperty('stepSize') or '10'
-        slider:SetProperty('Value',tostring(minimum))
-        slider:Layout()
-        button:SetProperty('stepSize',tostring(math.max(1,value-minimum)))
+        -- Never reset Value to zero: a hidden/disabled click would leave the
+        -- viewport at the beginning. An endpoint step clamps from any offset.
+        button:SetProperty('stepSize',tostring((bottom or value<=minimum) and math.max(1,maximum-minimum+1) or math.max(1,math.abs(value-current))))
         local ok,err=pcall(function() button:SimulateLClick() end)
         button:SetProperty('stepSize',step)
         if not ok then error(err) end
@@ -93,9 +85,6 @@ function scrolling.install(deps)
     local function paint(entries,key)
         if not bind() then return false end
         local same=context==key
-        local old,maximum=property('Value'),property('maxValue')
-        local follow=latest_requested or not same or old>=maximum-1
-            or follow_pending and follow_pending.root==root and follow_pending.context==context and follow_pending.value==old
         local changed=not same
         for i,text in ipairs(entries) do
             text=clean(text)
@@ -120,9 +109,11 @@ function scrolling.install(deps)
             rows[i]:SetVisible(false);texts[i]=nil
         end
         if changed or latest_requested then
+            -- Native callbacks ignore input while their parent is hidden.
+            visibility()
             list:Layout()
-            if message_visible() then position(follow and property('maxValue') or old) end
-            follow_pending=message_visible() and follow and {root=root,context=key,value=property('Value'),remaining=3} or nil
+            if message_visible() then position(property('maxValue')) end
+            follow_pending=message_visible() and {root=root,context=key,remaining=3} or nil
         end
         context=key;latest_requested=false
         visibility()
@@ -141,20 +132,6 @@ function scrolling.install(deps)
     local function key(title,explicit)
         return table.concat({ui.mode or 'talk',deps.ruler and deps.ruler.counterpart or '',tostring(explicit or title or '')},'|')
     end
-    local function drag()
-        local frame=ui.frame
-        if not frame then return end
-        if ui.panel then borders() end
-        if not left and not right then if apply_drag then return apply_drag() end;return end
-        local enabled=not ui.drag_enabled or ui.drag_enabled()
-        local hover=(left and left:IsMouseOverChildren()) or (right and right:IsMouseOverChildren())
-        local on=not blocked() and not next(overlay_holds) and enabled and (hover or frame:IsDragged()) or false
-        if drag_frame~=frame or drag_on~=on then
-            frame:SetInteractive(true);frame:SetMoveable(on)
-            drag_frame,drag_on=frame,on
-        end
-    end
-    ui.apply_drag=function() drag() end
     ui.init=function(...)
         local result=init(...)
         if result then
@@ -165,7 +142,6 @@ function scrolling.install(deps)
                 visibility()
                 if deps.log then deps.log('SCROLL|initialization: '..tostring(err)) end
             end
-            drag()
         end
         return result
     end
@@ -176,12 +152,9 @@ function scrolling.install(deps)
     end
     ui.show_history=function(header,lines,title,explicit)
         local next_context='history|'..key(title,explicit)
-        local same=history_context==next_context and type(ui.lines)=='table'
-        local at_end=not ui.view_end or ui.view_end>=(history_count or 0)
-        ui.view_end=(latest_requested or not same or at_end) and #lines or math.min(ui.view_end,#lines)
-        if not same then ui.view_first=1 end
+        ui.view_end,ui.view_first=#lines,1
         ui.lines,ui.header,ui.speaker=lines,header,title
-        history_context,history_count=next_context,#lines
+        history_context=next_context
         return ui.render_history()
     end
     ui.render_history=function()
@@ -212,11 +185,10 @@ function scrolling.install(deps)
         local result=tick(...)
         local pending=follow_pending;follow_pending=nil
         local handle=root==ui.panel and slider and ui.deep_find(slider,'handle')
-        if pending and message_visible() and not (handle and handle:IsDragged()) and root==ui.panel and failed_root~=ui.panel and pending.root==root and pending.context==context and pending.value==property('Value') then
+        if pending and message_visible() and not (handle and handle:IsDragged()) and root==ui.panel and failed_root~=ui.panel and pending.root==root and pending.context==context then
             local ok,err=pcall(position,property('maxValue'))
             if ok then
                 pending.remaining=pending.remaining-1
-                pending.value=property('Value')
                 if pending.remaining>0 then follow_pending=pending end
             else
                 failed_root=ui.panel
@@ -224,16 +196,8 @@ function scrolling.install(deps)
                 render()
             end
         end
-        drag()
         visibility()
         return result
-    end
-    if deps.core then
-        for _,event in ipairs({'ComponentMouseOn','ComponentMouseOff'}) do
-            deps.core:add_listener('TalkHammerBorderDrag'..event,event,function(c)
-                return c.string=='th_drag_left' or c.string=='th_drag_right'
-            end,function() drag() end,true)
-        end
     end
 end
 return scrolling

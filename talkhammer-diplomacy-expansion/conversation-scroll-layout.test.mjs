@@ -10,15 +10,25 @@ function rect(id) {
  return [...section.match(/offset="([^"]+)"/)[1].split(',').map(Number), ...['width','height'].map(k=>Number(section.match(new RegExp('\\b'+k+'="(\\d+)"'))[1]))];
 }
 assert.deepEqual(rect('th_history_host'),[20,70,730,302]);
-assert.deepEqual(rect('th_drag_left'),[0,0,14,500]);
-assert.deepEqual(rect('th_drag_right'),[1086,0,14,500]);
+assert(!full.includes('id="th_drag_left"') && !full.includes('id="th_drag_right"'),'Do not inject drag hitboxes into the stock TalkHammer frame');
 const first=rect('th_group_formalize'),second=rect('th_group_discuss'),third=rect('th_group_approve');
 assert(first[0]+first[2]<=second[0] && second[0]+second[2]<=third[0],'Agreement steps must run left to right without overlap');
 assert.deepEqual(rect('th_group_adopt'),first);
 assert.deepEqual(rect('th_group_confirm'),third);
-assert(rect('th_group_order')[1]+rect('th_group_order')[3]<first[1],'Alternative suzerain decision must be separate from the numbered workflow');
+const actionButtons=['th_group_members','th_group_formalize','th_group_discuss','th_group_order','th_group_approve','th_group_cancel','th_speak'];
+for(const [index,id] of actionButtons.entries()) {
+ const [x,y,width,height]=rect(id);
+ assert.equal(y,442,id+' must stay in the bottom action row');
+ assert.equal(height,48,id+' must retain a readable button height');
+ assert(x>=20 && x+width<=1080,id+' must fit inside the panel');
+ if(index) {
+  const previous=rect(actionButtons[index-1]);
+  assert(previous[0]+previous[2]+6<=x,'Action buttons must run left to right with a visible gap: '+id);
+ }
+}
+assert(rect('th_group_order')[2]>=190,'The full suzerain decision label needs enough width');
 const {list,row}=conversationLayouts(native);
 for(const id of ['Listview','List','VSlider','VSliderHandle','SliderIncrementButton','SliderDecrementButton']) assert(list.includes('callback_id="'+id+'"'));
 assert(list.includes('clipchildren="true"') && list.includes('height="302"') && list.includes('dimensions="20.00,250.00"'));
 assert(row.includes('id="th_history_entry"') && row.includes('width="695"') && !row.includes('Never split'));
-console.log('Conversation layout: native wheel/thumb/arrow callbacks, clip, multiline rows and nonoverlapping border strips passed');
+console.log('Conversation layout: native wheel/thumb/arrow callbacks, clip, multiline rows, stock drag and ordered bottom actions passed');

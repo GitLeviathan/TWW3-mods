@@ -25,6 +25,7 @@ local function native_buttons()
  for _,id in ipairs({'bottom','top'}) do
   parts[id].props.stepSize='10'
   parts[id].SimulateLClick=function(self)
+   if not parts.th_history_host.visible then return end
    clicks=clicks+1
    local bar=parts.vslider
    local delta=tonumber(self.props.stepSize)*(self.id=='top' and -1 or 1)
@@ -55,6 +56,7 @@ ui.init=function() return true end
 ui.deep_find=function(_,id) return parts[id] end
 ui.drag_enabled=function() return enabled end
 ui.apply_drag=function() frame:SetMoveable(enabled) end
+local original_drag=ui.apply_drag
 ui.tick=function() end
 ui.show=function(text,title) ui.last_text=text;ui.title=title;if not ui.in_history then ui.lines=nil end;ui.in_history=false;label:SetVisible(true);return true end
 ui.show_history=function(header,lines,title) ui.lines=lines;ui.header=header;ui.speaker=title;return ui.render_history() end
@@ -68,6 +70,8 @@ end
 module.install({ui=ui,ruler=ruler,core={add_listener=function(_,n,e,condition,fn) listeners[e]={condition,fn} end},
  create=create,blocked=function() return blocked end,clean=function(s) return s end})
 ui.init()
+assert(ui.apply_drag==original_drag,'The expansion must leave the stock TalkHammer drag handler untouched')
+ui.apply_drag()
 local lines={string.rep('Long message ',400),'Second message'}
 assert(ui.show_history('Deadline: turn 116',lines,'Morathi'))
 assert(ui.lines==lines and rows[2].text==lines[1] and #rows[2].text>2200,'Full single messages and original history must survive')
@@ -75,12 +79,12 @@ assert(viewport==tonumber(parts.vslider.props.maxValue) and viewport>0,'Opening 
 assert(parts.bottom.props.stepSize=='10','Native button step must be restored after dispatch')
 assert(rows[2].h>302 and not label.visible,'Tall message must be a scrollable native row, not a cropped page')
 assert(not ui.up.visible and not ui.handle.visible and not ui.track.visible,'Do not leave a second decorative scrollbar')
-assert(not frame.moveable,'The message body must not make the entire frame draggable')
+assert(frame.moveable,'Stock TalkHammer dragging remains enabled')
 local count=created
 parts.vslider.props.Value='40';viewport=40
 lines[3]='New message';ui.show_history('Deadline: turn 116',lines,'Morathi')
-assert(parts.vslider.props.Value=='40','An arriving reply must preserve the older text being read')
-assert(viewport==40,'An arriving reply must preserve the actual native viewport')
+assert(parts.vslider.props.Value==parts.vslider.props.maxValue,'An arriving reply must default to the latest message')
+assert(viewport==tonumber(parts.vslider.props.maxValue),'An arriving reply must move the actual native viewport to latest')
 assert(created==count+1,'Reuse unchanged history rows')
 parts.vslider.props.Value=parts.vslider.props.maxValue
 lines[4]=string.rep('Newest ',100);ui.show_history('Deadline: turn 116',lines,'Morathi')
@@ -91,12 +95,9 @@ ui.show_history('',{'A different conversation'},'Hellebron')
 assert(parts.vslider.props.Value==parts.vslider.props.maxValue,'A different ruler must start at their latest message')
 assert(not rows[2].visible and rows[1].text=='A different conversation','Do not retain another ruler text as a visible row')
 
-parts.th_drag_left.hover=true;ui.tick();assert(frame.moveable)
-parts.th_drag_left.hover=false;frame.dragged=true;ui.tick();assert(frame.moveable,'Continue a border-started drag across the body')
-frame.dragged=false;ui.tick();assert(not frame.moveable)
-parts.th_drag_right.hover=true;enabled=false;ui.apply_drag();assert(not frame.moveable,'Respect the existing drag-off setting')
+enabled=false;ui.apply_drag();assert(not frame.moveable,'Respect the existing stock drag-off setting')
 enabled=true;ui.apply_drag();assert(frame.moveable)
-blocked=true;ui.tick();assert(not parts.th_history_host.visible and not frame.moveable,'Do not scroll or drag under an active picker')
+blocked=true;ui.tick();assert(not parts.th_history_host.visible and frame.moveable,'A picker hides history without overriding stock drag behavior')
 blocked=false;parts.th_drag_right.hover=false;ui.tick();assert(parts.th_history_host.visible)
 ui.show(string.rep('Plain text ',400),'Notice');assert(rows[1].text==string.rep('Plain text ',400),'Plain long notices must scroll too')
 -- Reopening the same room requests latest explicitly; live redraws do not.
@@ -131,6 +132,8 @@ ui.show_history('',{string.rep('New history ',400),string.rep('New reply ',400)}
 parts.vslider.props.maxValue=pending_max
 ui.tick();assert(parts.vslider.props.Value==pending_max,'Follow the bottom after the engine publishes deferred list dimensions')
 assert(viewport==tonumber(pending_max),'Deferred layout retry must update actual viewport')
+parts.vslider.props.Value='0';viewport=0
+ui.tick();assert(viewport==tonumber(pending_max),'A deferred engine reset to zero must not be mistaken for deliberate reading')
 -- A reader movement cancels pending follow, even if a thumb drag has not changed Value yet.
 parts.handle.dragged=true;viewport=40
 ui.tick();assert(viewport==40,'A dragged thumb must cancel automatic follow')
@@ -153,7 +156,7 @@ late_layout=false
 ruler.show_conversation('morathi','Type below');parts.vslider.props.Value='40';viewport=40
 personal_lines[2]='Live personal reply'
 ruler.show_conversation('morathi',nil)
-assert(viewport==40,'A same-ruler visible live reply must preserve the actual reader viewport')
+assert(viewport==tonumber(parts.vslider.props.maxValue),'A same-ruler live reply must default to the newest message')
 ruler.show_conversation('morathi','Type below')
 assert(viewport>40 and viewport==tonumber(parts.vslider.props.maxValue),'Explicit same-ruler selection must request latest')
 parts.vslider.props.Value='40';viewport=40;frame:SetVisible(false)
@@ -179,7 +182,7 @@ assert(ui.up.visible and ui.down.visible and ui.track.visible,'Fallback must res
 local fallback_lines={'Older','Middle','Latest'}
 ui.show_history('',fallback_lines,'Fallback');ui.view_end=1
 fallback_lines[4]='New reply';ui.show_history('',fallback_lines,'Fallback')
-assert(ui.view_end==1,'A live reply in legacy fallback must preserve the earlier page being read')
+assert(ui.view_end==4,'A live reply in legacy fallback must default to the final page')
 ui.scroll_to_latest();ui.show_history('',fallback_lines,'Fallback')
 assert(ui.view_end==4,'An explicit latest request must select the final legacy page')
 ui.set_message_overlay('gift_picker',true);ui.show_history('',fallback_lines,'Fallback');ui.tick()
@@ -196,4 +199,4 @@ rows={};ui.panel=component('working_root');parts.th_history_host=component('work
 assert(ui.show_history('',{'Working'},'Working'))
 fail_measure=true;assert(ui.show_history('',{'Changed content'},'Working'));ui.tick()
 assert(label.visible and ui.up.visible and not parts.th_history_host.visible,'Late row failure must restore a usable original renderer')
-print('Conversation scroll: complete messages, native row sizing, reading position, live updates, context isolation and side-only drag passed')
+print('Conversation scroll: complete messages, native row sizing, latest on updates, context isolation and stock drag passed')
