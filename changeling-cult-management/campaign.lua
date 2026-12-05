@@ -533,12 +533,13 @@ function render()
         local level = catalog.preset_builds[draft.levels[i]]
         if show_preset then
             local name = level and building_name(draft.levels[i]) or "Пусто"
-            write("preset_label" .. i, level and level.label:gsub(" · ","\n") or "Пусто")
+            write("preset_label" .. i, "Ячейка "..i.."\n"..(level and level.label:gsub(" · ","\n") or "Пусто"))
             button("preset_slot" .. i, nil, not busy, picker_slot == i)
             local slot = control("preset_slot" .. i)
             if slot then
                 slot:SetImagePath(level and level.icon or empty_slot_icon, building_image_index, true)
-                slot:SetTooltipText(level and name or "Выбрать постройку", true)
+                local position=({"слева сверху","справа сверху","слева снизу","справа снизу"})[i]
+                slot:SetTooltipText("Ячейка "..i.." · "..position.."\n"..(level and name or "Выбрать постройку"), true)
             end
         end
     end
@@ -757,6 +758,7 @@ end
 
 function prepare_preset(region, manual)
     local levels = {}
+    local positions=management.preset_positions(manual and draft.levels or preset.levels,catalog.preset_builds)
     local offered = manual and draft.levels or type(pending[region]) == "table" and pending[region] or preset.levels
     local present={}
     if manual then
@@ -792,8 +794,8 @@ function prepare_preset(region, manual)
         for _,job in ipairs(jobs) do if not selected_slots[job.slot] then available[#available+1]=job end end
         jobs=available
     end
-    local plan = management.preset(jobs, catalog.preset_builds, region, levels)
-    if not plan then return nil, "Не все постройки пресета доступны в этом культе." end
+    local plan = management.preset(jobs, catalog.preset_builds, region, levels, positions)
+    if not plan then return nil, "Ячейки пресета заняты или постройки в них недоступны." end
     if not manual then
         local gold, supplies = management.total(plan)
         local shortage = allowance(gold, supplies)
@@ -844,7 +846,12 @@ local function open_management()
     if not panel then
         panel = core:get_or_create_component("changeling_cult_management", layout_root .. "panel.twui.xml")
         if not panel then log("could not create panel"); return end
-        local x, y = panel:Position()
+        local root=core:get_ui_root()
+        local root_x,root_y=root:Position()
+        local root_w,root_h=root:Dimensions()
+        local width,height=panel:Dimensions()
+        local x=root_x+math.max(0,math.floor((root_w-width)/2))
+        local y=root_y+math.max(0,math.floor((root_h-height)/2))
         panel:SetDockingPoint(0)
         panel:SetMoveable(true)
         panel:SetInteractive(true)
@@ -1050,5 +1057,5 @@ cm:add_first_tick_callback(function()
             if not busy then refresh() end
         end, 150)
     end, true)
-    log("ready|test.23")
+    log("ready|test.24")
 end)

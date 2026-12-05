@@ -1,6 +1,19 @@
 local standard_huge=math.huge
 math.huge=nil
 local logic = dofile("management.lua")
+local slot_buildings={a={group="gold"},b={group="books"}}
+local slot_positions=logic.preset_positions({"","b","a",""},slot_buildings)
+assert(slot_positions.books==1 and slot_positions.gold==2,"Empty preset entries preserve native slot indices")
+local slot_jobs={
+    {region="slot",kind="build",level="a",slot=10,slot_index=0},
+    {region="slot",kind="build",level="a",slot=12,slot_index=2},
+    {region="slot",kind="build",level="b",slot=13,slot_index=3},
+    {region="slot",kind="build",level="b",slot=11,slot_index=1},
+}
+local slot_plan=logic.preset(slot_jobs,slot_buildings,"slot",{"a","b"},slot_positions)
+assert(slot_plan and slot_plan[1].slot==12 and slot_plan[2].slot==11,"Preset placement follows preferred indices, not scan order")
+assert(not logic.preset({slot_jobs[1]},slot_buildings,"slot",{"a"},slot_positions),
+    "An unavailable preferred slot must not fall back to another empty slot")
 local upgrade_catalog=dofile("catalog.lua")
 local upgrade_prefix="wh3_dlc24_tze_the_changeling_"
 local other_jobs={

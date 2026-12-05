@@ -244,7 +244,7 @@ control('preset_missing_next', 597, 566, 65, 36);
 control('preset_missing_all', 667, 566, 193, 36);
 label('disclosure', 19, 629, 1260, 26, {size:14, color:'#B8CBD2FF'});
 component(panel, 0, 0, 1296, 674, {text:false, interactive:true, layer:250,
-  position:'docking="Center" component_anchor_point="0.50,0.50" clipchildren="true"',
+  position:'moveable="Movable XP" clipchildren="true"',
   art:[[palette.window], border]});
 assets.set(entryPath(prefix + '/panel.twui.xml'), Buffer.from(layout(panel)));
 

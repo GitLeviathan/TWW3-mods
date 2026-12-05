@@ -46,7 +46,7 @@ local function add_site(name, slot, level, kind)
         is_null_interface=function() return false end,
         region=function() return locations[name] end,
         slots=function() return list({{has_building=function() return false end}}) end,
-        job={region=name, slot=slot, kind=kind or "build", level=level or income,
+        job={region=name, slot=slot, slot_index=0, kind=kind or "build", level=level or income,
             current=kind == "remove" and level or nil, gold=kind == "remove" and 0 or 1000,
             supplies=kind == "remove" and 0 or 10, turns=2},
     }
@@ -67,12 +67,13 @@ local function button()
 end
 local buttons = setmetatable({}, {__index=function(self,id) local v=button(); rawset(self,id,v); return v end})
 local open, panel = button(), button()
-panel.x, panel.y, panel.docking = 312, 203, 5
+panel.x, panel.y, panel.docking = 0, 0, 0
 function panel:Position() return self.x, self.y end
+function panel:Dimensions() return 1296,674 end
 function panel:SetDockingPoint(value) self.docking=value; self.x,self.y=0,0 end
 function panel:SetMoveable(value) self.moveable=value end
 function panel:MoveTo(x,y) self.x,self.y=x,y end
-local root = {Dimensions=function() return 1920,1080 end}
+local root = {Dimensions=function() return 1920,1080 end,Position=function() return 0,0 end}
 local provinces_open = true
 local provinces = {Visible=function() return true end,
     CurrentState=function() return provinces_open and "selected_hover" or "active" end}
@@ -452,9 +453,11 @@ assert(not ui("preset_missing_heading").visible and not ui("preset_missing_bg1")
 entries={}
 locations.partial=region("partial",100)
 add_site("partial",600,growth.."symbiotic_1")
+entries[1].job.slot_index=1
 entries[1].economy={present={gold=true,diplomacy=true},pending={gold=true}}
 locations.second=region("second",100)
 add_site("second",601,growth.."symbiotic_1")
+entries[2].job.slot_index=1
 entries[2].economy={present={gold=true,diplomacy=true},pending={}}
 rescan();click("preset")
 for i,index in ipairs({2,1,4}) do click("preset_slot"..i);click("preset_option"..index) end
@@ -496,6 +499,7 @@ entries[1].economy={present={gold=true,books=true},pending={}}
 rescan();click("books");click("books_lane_pick1")
 for i=1,7 do
     local name="page"..i;locations[name]=region(name,100);add_site(name,810+i,growth.."symbiotic_1")
+    entries[#entries].job.slot_index=1
     entries[#entries].economy={present={gold=true,diplomacy=true},pending={}}
 end
 rescan();click("preset")
@@ -538,8 +542,8 @@ local regular_scan=env.native.scan
 env.native.scan=function(faction,buildings,name)
     if name~="reserve" then return regular_scan(faction,buildings,name) end
     return {
-        {region=name,slot=900,kind="build",level=growth.."symbiotic_1",gold=1000,supplies=10,turns=2},
-        {region=name,slot=901,kind="build",level=growth.."symbiotic_1",gold=1000,supplies=10,turns=2},
+        {region=name,slot=900,slot_index=0,kind="build",level=growth.."symbiotic_1",gold=1000,supplies=10,turns=2},
+        {region=name,slot=901,slot_index=1,kind="build",level=growth.."symbiotic_1",gold=1000,supplies=10,turns=2},
     }
 end
 rescan();click("gold");click("filter_reset");click("books_lane_pick1")
@@ -589,5 +593,47 @@ entries[1].economy={present={},pending={}}
 rescan();click("gold")
 assert(not ui("books_lane_pick1").visible and not ui("supplies_lane_pick1").visible,
     "Ordinary tabs never offer new buildings in empty cult slots")
+
+-- Preferred slot comes from the full preset, including already fulfilled
+-- categories. Wrong-slot candidates must not win merely by scan order.
+click("clear");entries={}
+locations.placed=region("placed",100)
+add_site("placed",1100,growth.."symbiotic_1")
+entries[1].economy={present={gold=true,diplomacy=true},pending={}}
+local default_scan=env.native.scan
+env.native.scan=function(faction,buildings,name)
+    if name~="placed" then return default_scan(faction,buildings,name) end
+    return {
+        {region=name,slot=1100,slot_index=0,kind="build",level=growth.."symbiotic_1",gold=1000,supplies=10,turns=2},
+        {region=name,slot=1101,slot_index=1,kind="build",level=growth.."symbiotic_1",gold=1000,supplies=10,turns=2},
+    }
+end
+rescan();click("preset");click("preset_missing_pick1")
+local before_placed=#issued
+click("review");click("review")
+assert(#issued==before_placed+1 and issued[#issued].slot==1101 and issued[#issued].slot_index==1,
+    "The second icon places books in native slot1, after the first configured category was skipped")
+enqueued[1101]=true;entries[1].economy.present.books=true;flush()
+entries[1].economy.present.books=nil
+env.native.scan=function() return {{region="placed",slot=1100,slot_index=0,kind="build",level=growth.."symbiotic_1",gold=1000,supplies=10,turns=2}} end
+rescan();click("preset_missing_pick1")
+assert(not ui("clear").enabled and ui("feedback").text:find("Ячейки пресета",1,true),
+    "An unavailable preferred slot never silently falls back to another empty one")
+env.native.scan=default_scan
+
+click("clear");entries={}
+locations.misplaced=region("misplaced",100)
+job("misplaced",1200,"wh3_dlc24_tze_the_changeling_income_symbiotic_2",income)
+entries[1].job.slot_index=2
+entries[1].economy={present={gold=true},pending={}}
+rescan();click("preset_slot1");click("preset_option2");click("preset_save");click("gold")
+assert(ui("books_lane_pick1").visible,"Existing buildings remain upgradeable outside their preset-preferred slot")
+click("books_lane_pick1");click("review")
+local before_misplaced=#issued
+click("review")
+assert(#issued==before_misplaced+1 and issued[#issued].slot==1200 and issued[#issued].slot_index==2,
+    "An existing income upgrade stays in its current native slot even when preset prefers slot0")
+enqueued[1200]=true;flush()
+assert(panel.x==180 and panel.y==120,"Rendering, scanning and queue changes never recenter the moved panel")
 print("Cult management campaign: branch columns, change-type alternatives, shared queue, independent sorting/paging/filters, presets and target revalidation passed")
 math.huge=standard_huge

@@ -136,14 +136,24 @@ function management.rank(jobs, sites, buildings, filters, reverse, change_type)
     return result
 end
 
-function management.preset(jobs, buildings, region, levels)
+function management.preset_positions(levels,buildings)
+    local positions={}
+    for index,key in ipairs(levels) do
+        local building=buildings[key]
+        if building then positions[building.group]=index-1 end
+    end
+    return positions
+end
+
+function management.preset(jobs, buildings, region, levels, positions)
     local groups, choices = {}, {}
     for i, level in ipairs(levels) do
         local building = buildings[level]
         if not building or groups[building.group] then return nil end
         groups[building.group], choices[i] = true, {}
         for _, job in ipairs(jobs) do
-            if job.region == region and job.kind == "build" and job.level == level then
+            if job.region == region and job.kind == "build" and job.level == level
+                and (not positions or positions[building.group]==nil or job.slot_index==positions[building.group]) then
                 choices[i][#choices[i] + 1] = job
             end
         end
