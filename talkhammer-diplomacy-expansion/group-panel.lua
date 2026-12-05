@@ -200,7 +200,12 @@ function panel.install(deps)
         if room.agreement_error then lines[#lines+1]=error_text('terms') end
         if pending then lines[#lines+1] = error_text("waiting") end
         if notice then lines[#lines+1] = notice end
-        if #lines > 0 then ui.show_history("", lines, plain(room.title))
+        local header=room.internal_dispute_id and not room.internal_dispute_terminal and
+            tr('Audience before hostile action. Mediation until player turn ',
+                'Обращение перед враждебным действием. Срок для решения: ход игрока ')..tostring(room.internal_dispute_due)..'\n'
+                ..tr('Discuss a remedy or confirm a settlement below. Closing this window does not settle the dispute.',
+                    'Обсуди выход или подтверди соглашение ниже. Закрытие окна не урегулирует спор.') or ''
+        if #lines > 0 then ui.show_history(header, lines, plain(room.title))
         else ui.show(tr("Write to the group.", "Напиши сообщение участникам группы."), plain(room.title)) end
         if ui.set_sub then ui.set_sub(tr("Group chat", "Групповой чат")) end
         if ui.set_ledger then
@@ -387,6 +392,21 @@ function panel.install(deps)
     end, true)
 
     return {
+        present=function(id)
+            if not chat.get(id) then return false end
+            if stage then
+                if stage~='room' or room_id~=id or not visible() or ui.mode~='group' then return false end
+                draw_room();return true
+            end
+            if ruler.accept_shown or (deps.can_open and not deps.can_open()) then return false end
+            if not ui.init() or not root or not ui.field or not ui.speak_btn or ui.mode~='talk' then return false end
+            if visible() and ((ui.field:GetStateText() or ''):match('%S') or (ui.compose or ''):match('%S')) then return false end
+            ui.show('',tr('Audience','Обращение к сюзерену'))
+            click('open')
+            if not stage then return false end
+            room_id=id;enter('room')
+            return visible() and ui.mode=='group' or false
+        end,
         changed=function(id)
             if stage == "room" and (id==nil or room_id == id) and visible() and ui.mode == "group" then guard(draw_room) end
         end,

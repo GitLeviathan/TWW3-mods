@@ -53,8 +53,9 @@ parley.run({a='a',b='c',kind='shared_enemy'},turn);assert(generated==2,'Benign d
 actions.handlers.declare_war.run('a','outside');assert(#calls==2)
 parley.apply('cool','a','c');assert(#calls==2 and #rooms==2)
 rooms[2].agreement.status='cancelled';turn=16;ctl.tick();assert(#calls==3 and calls[3][1]=='cool','Cancelling card is not settlement')
-assert(vassals.rebel('b','me',turn)==false and vassal.b and #audiences==1)
-assert(audiences[1]:find('rebell',1,true) and not audiences[1]:find('already rebelled',1,true))
+assert(vassals.rebel('b','me',turn)==false and vassal.b and #audiences==0,'Raising a petition must defer native UI/model effects')
+local petition_subject=ruler.subject_for('b')
+assert(petition_subject:find('rebell',1,true) and not petition_subject:find('already rebelled',1,true))
 turn=18;ctl.tick();assert(vassal.b)
 turn=19;ctl.tick();assert(not vassal.b and calls[#calls-1][1]=='rebel' and calls[#calls][1]=='war')
 actions.CONCLUDE['break alliance']('a','c');assert(#rooms==3)
@@ -69,7 +70,7 @@ state.data={};state_log={};vassal.a=true;vassal.b=true;allied.c=true;dead={};war
 parley.run=native.run;parley.apply=native.apply;vassals.rebel=native.rebel;actions.handlers.declare_war.run=native.war;ruler.subject_for=native.subject
 local listener
 local integration=adapter.install({cm=cm,state=state,world={},ruler=ruler,actions=actions,parley=parley,vassals=vassals,chat=chat,
- core={add_listener=function(_,name,event,condition,callback,persistent) listener={condition=condition,callback=callback};assert(event=='FactionTurnStart' and persistent) end}},dofile('internal-disputes.lua'))
+ core={add_listener=function(_,name,event,condition,callback,persistent) if event=='FactionTurnStart' then listener={condition=condition,callback=callback} end;assert(persistent) end}},dofile('internal-disputes.lua'))
 assert(not actions.handlers.declare_war.run('a','c'))
 local complaint=integration.pending()[1]
 assert(complaint and complaint.facts.action=='war' and complaint.due==43)
@@ -84,7 +85,7 @@ assert(complaint.status=='executed')
 listener.callback();assert(#calls==1)
 -- Rebellion must keep vassalage intact during all three full player-turns.
 assert(not vassals.rebel('b','me',turn));local rebellion=integration.pending()[1]
-assert(rebellion and rebellion.kind=='rebellion' and #audiences==1 and vassal.b)
+assert(rebellion and rebellion.kind=='rebellion' and #audiences==0 and vassal.b)
 turn=45;integration.tick();assert(vassal.b)
 turn=46;integration.tick();assert(not vassal.b and rebellion.status=='executed')
 assert(calls[#calls-1][1]=='rebel' and calls[#calls][1]=='war')
@@ -118,7 +119,8 @@ assert(ruler.handle_command({cmd='dispute',text='resolve '..failed.id})==true an
 local before_outcome=#news
 turn=54;integration.tick();assert(failed.status=='executing')
 assert(#deferred==1)
-deferred[1]();assert(failed.status=='failed' and #news==before_outcome+1,'Deferred native failure needs a visible, factual result')
+deferred[1]();assert(failed.status=='executing' and #news==before_outcome,'A pending native decision is not a failure')
+turn=55;integration.tick();assert(failed.status=='manual' and #news==before_outcome+1,'Unconfirmed native result needs explicit review without replay')
 assert(failed.outcome_reported and rooms[failed.room_id].messages[#rooms[failed.room_id].messages].line:find('not confirmed',1,true))
 assert(rooms[failed.room_id].agreement.status=='cancelled','Expired original card must not remain actionable after escalation')
 local terminal_news=#news

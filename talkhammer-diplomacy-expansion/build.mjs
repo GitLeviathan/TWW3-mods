@@ -41,6 +41,7 @@ const agreementModule = await readFile(new URL('./agreement.lua', import.meta.ur
 const proseModule = await readFile(new URL('./dialogue-prose.lua', import.meta.url));
 const internalDisputes = await readFile(new URL('./internal-disputes.lua', import.meta.url));
 const blocMediation = await readFile(new URL('./bloc-mediation.lua', import.meta.url));
+const mediationUi = await readFile(new URL('./mediation-ui.lua', import.meta.url));
 const giftChronicle = (await readFile(new URL('./gift-chronicle.lua', import.meta.url), 'utf8')).trimEnd();
 
 function activate(text, pattern, replacement) {
@@ -59,7 +60,7 @@ end)()(getfenv(1), function(why, message)
     file:close()
 end)
 local function log(msg) safe_out(TAG .. tostring(msg)) end
-log("DIPLOMACY|Expansion test.23")`);
+log("DIPLOMACY|Expansion test.24")`);
 main = activate(main, /^local env_ok, env_why = pcall\(setfenv, chunk, getfenv\(1\)\)$/m,
   'local env_ok, env_why = pcall(setfenv, chunk, talkhammer_environment)');
 if (main.includes('mask.install')) {
@@ -113,10 +114,17 @@ end
 do
     local disputes=load_module("talkhammer/lib/internal_disputes.lua")
     local mediation=load_module("talkhammer/lib/bloc_mediation.lua")
-    if disputes and mediation then
+    local presentation=load_module("talkhammer/lib/mediation_ui.lua")
+    if disputes and mediation and presentation then
+        local present=presentation.new({ui=ui,ruler=ruler,player=function() return cm:get_local_faction_name(true) end,
+            campaign=function() return state.data end,
+            language=function() return lang and lang.code end,
+            groups=function() return group_panel end,
+            busy=function() return (gift_picker and gift_picker.is_active())
+                or (ruler.mask_preview_active and ruler.mask_preview_active()) end})
         local ok,why=pcall(mediation.install,{cm=cm,core=core,state=state,world=world,ruler=ruler,
             actions=actions,parley=parley,vassals=vassals,chat=diplomacy_chat,
-            language=function() return lang and lang.code end,cut=u8.cut,log=log,
+            language=function() return lang and lang.code end,cut=u8.cut,log=log,present=present,
             changed=function(id) if group_panel then group_panel.changed(id) end end},disputes)
         if ok then bloc_mediation_control=why else log("EXPANSION|bloc mediation failed: "..tostring(why)) end
     end
@@ -386,6 +394,7 @@ const entries = new Map([
   ['script\\talkhammer\\lib\\dialogue_prose.lua', proseModule],
   ['script\\talkhammer\\lib\\internal_disputes.lua', internalDisputes],
   ['script\\talkhammer\\lib\\bloc_mediation.lua', blocMediation],
+  ['script\\talkhammer\\lib\\mediation_ui.lua', mediationUi],
   ['script\\talkhammer\\lib\\group_colours.lua', palette.lua],
   ['db\\ui_colours_tables\\talkhammer_group_speakers', palette.table],
   [chroniclePath, Buffer.from(chronicle, 'utf8')], [russianPath, Buffer.from(russian, 'utf8')],

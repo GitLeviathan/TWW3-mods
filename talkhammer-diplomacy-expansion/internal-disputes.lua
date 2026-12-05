@@ -71,6 +71,45 @@ function disputes.new(deps)
         return out
     end
     function api.pending() return api.list('pending') end
+    function api.present()
+        if not deps.present then return false end
+        local bucket,data,player=store(false)
+        for _,d in ipairs(bucket and bucket.items or {}) do
+            if d.status=='pending' and not d.presented_at and valid(d) then
+                local previous=d.due
+                d.due=math.max(previous,deps.turn()+delay)
+                local ok,shown=pcall(deps.present,d)
+                if not current(data,player) then return false end
+                if ok and shown==true then
+                    d.presented_at=deps.turn();save();return true
+                end
+                d.due=previous
+                return false -- One audience at a time; do not steal an active discussion.
+            end
+        end
+        return false
+    end
+    local function verify(d)
+        if deps.verify then return deps.verify(d)
+        elseif is_war(d) then return deps.at_war(d.from,d.to)==true end
+        return false
+    end
+    function api.observe()
+        local bucket,data,player=store(false)
+        for _,d in ipairs(bucket and bucket.items or {}) do
+            local ambiguous=d.status=='failed' and d.outcome=='unverified'
+                or d.status=='manual' and (d.outcome=='interrupted_execution' or d.outcome=='verification_unavailable'
+                    or d.outcome=='verification_error' or d.outcome=='native_result_unconfirmed')
+            if d.execution_started_at and (is_war(d) or d.kind=='rebellion') and (d.status=='executing' or ambiguous) then
+                local ok,confirmed=pcall(verify,d)
+                if not current(data,player) then return end
+                if ok and confirmed==true then
+                    if ambiguous then d.corrected_outcome=d.outcome;d.outcome_reported=nil end
+                    d.status='executed';d.outcome='verified';d.finished_at=deps.turn();in_flight[d]=nil;save()
+                end
+            end
+        end
+    end
     function api.raise(from,to,kind,reason,facts)
         if type(from)~='string' or from=='' or type(to)~='string' or to=='' or from==to
             or type(kind)~='string' or kind=='' or type(reason)~='string' then return nil,'terms' end
@@ -133,10 +172,13 @@ function disputes.new(deps)
         if not bucket then return end
         running=true
         local ok,err=pcall(function()
+            api.observe()
             for _,d in ipairs(bucket.items) do
                 if not current(data,player) then return end
                 if d.status=='executing' and not in_flight[d] then
                     d.status='manual'; d.outcome='interrupted_execution'; d.finished_at=deps.turn(); save()
+                elseif d.status=='executing' and deps.await_result and deps.turn()>d.execution_started_at then
+                    d.status='manual';d.outcome='native_result_unconfirmed';d.finished_at=deps.turn();in_flight[d]=nil;save()
                 elseif d.status=='pending' and ((deps.notify and d.notification~='sent') or (deps.discuss and d.discussion~='opened')) then
                     -- Persisting the complaint precedes delivery. An interrupted callback is not acknowledged mediation.
                     d.status='manual'
@@ -147,7 +189,7 @@ function disputes.new(deps)
                     if not eligible then
                         d.status=why=='already_war' and 'already_war' or 'cancelled'
                         d.outcome=why; d.finished_at=deps.turn(); save()
-                    elseif deps.turn()>=d.due then
+                    elseif deps.turn()>=d.due and (not deps.present or d.presented_at) then
                         d.status='executing'; d.execution_started_at=deps.turn(); save()
                         in_flight[d]=true
                         local called,result=pcall(deps.execute,d)
@@ -165,6 +207,8 @@ function disputes.new(deps)
                             end
                             if not verification_ok then
                                 d.status='manual'; d.outcome='verification_error'
+                            elseif not verified and called and result~=false and deps.await_result then
+                                d.outcome='awaiting_native_result';save();return
                             else
                                 d.status=verified and 'executed' or 'failed'
                                 d.outcome=verified and 'verified' or (not called and 'execution_error' or result==false and 'execution_rejected' or why_verified or 'unverified')

@@ -157,3 +157,51 @@ deps.execute=function() w.calls=w.calls+1; w.relation.a='independent' end
 d=api.raise('a','b','rebellion','independence complaint',{action='rebel'})
 w.turn=23; api.tick(); assert(d.status=='executed' and not w.war and w.calls==1)
 print('Internal disputes: three player turns, mediation, deduplication, current eligibility, deferred verification and no replay passed')
+
+-- A room/news entry is not a visible audience. Block escalation until presentation,
+-- then grant three full player turns once, including a loaded test.23 complaint.
+api,w,state,deps=fixture();local free=false;local shown=0
+deps.present=function(record) if not free then return false end;shown=shown+1;return true end
+d=api.raise('a','b','war','complaint')
+w.turn=24;api.tick();assert(w.calls==0 and d.status=='pending','Unseen complaint must not escalate')
+assert(api.present()==false and d.due==23)
+free=true;assert(api.present() and d.presented_at==24 and d.due==27 and shown==1)
+w.turn=25;module.new(deps).present();api.raise('b','a','war','again')
+assert(d.due==27 and shown==1,'Presentation/load/nomination must not renew an already shown clock')
+w.turn=26;api.tick();assert(w.calls==0)
+w.turn=27;api.tick();assert(w.calls==1)
+
+-- False while a native modal is pending is neither rejection nor completion.
+api,w,state,deps=fixture();local finish
+deps.await_result=true;deps.defer=function(fn) finish=fn end
+deps.execute=function() w.calls=w.calls+1;return true end
+d=api.raise('a','b','war','complaint');w.turn=23;api.tick();finish()
+assert(d.status=='executing' and d.outcome=='awaiting_native_result')
+api.observe();api.tick();assert(d.status=='executing' and w.calls==1)
+w.war=true;api.observe();assert(d.status=='executed' and d.outcome=='verified' and w.calls==1)
+finish();api.tick();assert(w.calls==1)
+
+-- A reload only observes an issued action; it never declares again.
+api,w,state,deps=fixture();deps.await_result=true;deps.defer=function(fn) finish=fn end
+deps.execute=function() w.calls=w.calls+1;return true end
+d=api.raise('a','b','war','complaint');w.turn=23;api.tick();finish()
+restored=module.new(deps);w.war=true;restored.tick()
+assert(d.status=='executed' and w.calls==1)
+
+-- Correct test.23's false failure with native evidence, but never resurrect a settlement.
+for _,status in ipairs({'failed','manual','resolved','cancelled'}) do
+ api,w,state,deps=fixture();d=api.raise('a','b','war','complaint')
+ d.status=status;d.outcome=status=='failed' and 'unverified' or 'interrupted_execution'
+ d.execution_started_at=23;d.execution_returned=true;d.outcome_reported=true;w.war=true
+ api.observe()
+ assert(d.status==((status=='failed' or status=='manual') and 'executed' or status),status)
+ assert(w.calls==0,'Observation must never execute native actions')
+ if status=='failed' or status=='manual' then assert(not d.outcome_reported and d.corrected_outcome) end
+end
+-- A later turn with no positive result becomes explicit manual review, never a retry.
+api,w,state,deps=fixture();deps.await_result=true;deps.defer=function(fn) finish=fn end
+deps.execute=function() w.calls=w.calls+1;return true end
+d=api.raise('a','b','war','complaint');w.turn=23;api.tick();finish();w.turn=24;api.tick()
+assert(d.status=='manual' and d.outcome=='native_result_unconfirmed' and w.calls==1)
+w.war=true;api.observe();assert(d.status=='executed' and w.calls==1)
+print('Visible mediation grace and asynchronous/reloaded/native result correction passed')

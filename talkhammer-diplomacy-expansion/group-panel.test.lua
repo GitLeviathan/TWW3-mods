@@ -21,8 +21,8 @@ function ui.compose_take()
     return text
 end
 function ui.clear_ledger() end
-function ui.show(text, title) ui.text, ui.title = text, title end
-function ui.show_history(_, lines, title) ui.text, ui.title = table.concat(lines, "\n"), title end
+function ui.show(text, title) ui.text, ui.title = text, title;ui.frame.visible=true end
+function ui.show_history(header, lines, title) ui.text, ui.title = header..table.concat(lines, "\n"), title;ui.frame.visible=true end
 function ui.set_ledger(text) ui.ledger = text end
 local ruler = {counterpart="a", tick=function() end, show_conversation=function() ui.mode="talk" end}
 local current = {data={}, save=function() end, untag=function(text) return text end}
@@ -106,3 +106,24 @@ assert(ui.text:find('Условие выполнено',1,true) and controls.th_
 room.agreement.status='expired'
 panel.changed(room.id)
 assert(ui.text:find('Срок истёк',1,true) and not controls.th_group_approve.visible)
+
+-- Automatic mediation must open a saved room, preserve personal drafts and avoid
+-- interrupting another group or a visible message being composed.
+ui.hide();ui.frame.visible=false
+assert(panel.present(room.id),'A hidden panel must open directly on the requested dispute')
+assert(ui.mode=='group' and ui.title=='Border talks' and ui.frame.visible)
+assert(panel.present(room.id),'Showing the same audience again must be harmless')
+ui.hide();assert(ui.field.text=='personal text' and ui.compose=='Draft: ')
+ui.frame.visible=true;ui.mode='talk'
+assert(not panel.present(room.id) and ui.field.text=='personal text','Do not steal a visible personal draft')
+ui.field.text='';ui.compose='';ruler.accept_shown=true
+assert(not panel.present(room.id),'Do not interrupt an acceptance card')
+ruler.accept_shown=nil
+assert(panel.present(room.id))
+local another=chat.create('Other dispute',{'m','h'})
+assert(not panel.present(another.id) and ui.title=='Border talks','An active group is not displaced by another audience')
+room.internal_dispute_id=4;room.internal_dispute_due=90
+assert(panel.present(room.id) and ui.text:find('90',1,true))
+room.internal_dispute_due=95
+assert(panel.present(room.id) and ui.text:find('95',1,true),'First presentation of an already open room must refresh the visible deadline')
+print('Automatic mediation presentation and draft preservation passed')
