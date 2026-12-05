@@ -225,16 +225,17 @@ label('mode_label', 24, 305, 404, 24);
 control('mode', 24, 334, 404, 36);
 control('preset_save', 24, 380, 404, 36);
 label('preset_offer', 24, 443, 404, 70, {color:'#A6E4F4FF'});
-control('preset_next', 24, 532, 145, 36);
-control('preset_apply', 177, 532, 251, 36);
+control('preset_apply', 24, 532, 404, 36);
 label('preset_missing_heading', 450, 107, 404, 40, {size:16});
 label('preset_missing_empty', 454, 166, 392, 64, {size:13, color:'#B8CBD2FF', valign:'Top'});
 for (let index=1;index<=6;index++) {
   const y=162+(index-1)*65;
   label('preset_missing_bg'+index, 444, y, 416, 64, {text:false, art:[[index%2 ? palette.row : palette.alt]], layer:1});
+  label('preset_missing_selection'+index, 444, y, 416, 64, {text:false, art:[[palette.selection]], layer:2});
   label('preset_missing_place'+index, 454, y+1, 396, 23, {size:15});
-  label('preset_missing_province'+index, 454, y+25, 396, 17, {size:11, color:'#B8CBD2FF'});
-  label('preset_missing_status'+index, 454, y+43, 396, 20, {size:12, color:'#E9CB7EFF'});
+  label('preset_missing_province'+index, 454, y+25, 280, 17, {size:11, color:'#B8CBD2FF'});
+  label('preset_missing_status'+index, 454, y+43, 280, 20, {size:12, color:'#E9CB7EFF'});
+  control('preset_missing_pick'+index, 746, y+27, 104, 34);
 }
 control('preset_missing_previous', 444, 566, 104, 36);
 label('preset_missing_page', 552, 566, 196, 36, {align:'Center'});

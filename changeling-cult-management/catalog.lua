@@ -19,11 +19,12 @@ local starters = {
     {"monster_barracks_1", "monsters", "tzeentch_many_eyed_tribute", "Казармы чудовищ"},
     {"mounted_1", "mounted", "tzeentch_transmogrification_locus", "Конница"},
 }
-local preset_options, preset_builds = {}, {}
+local preset_options, preset_builds, preset_families = {}, {}, {}
 for _, starter in ipairs(starters) do
     local key = prefix .. starter[1]
     preset_options[#preset_options + 1] = key
     preset_builds[key] = {group=starter[2], tier=1, icon="ui/buildings/icons/" .. starter[3] .. ".png", label=starter[4]}
+    preset_families[#preset_families+1]={prefix=key:sub(1,-2),group=starter[2]}
 end
 
 return {
@@ -35,6 +36,12 @@ return {
     preset_slots = 4,
     preset_options = preset_options,
     preset_builds = preset_builds,
+    preset_group = function(key)
+        if type(key)~="string" then return end
+        for _,family in ipairs(preset_families) do
+            if key:sub(1,#family.prefix)==family.prefix then return family.group end
+        end
+    end,
     category_names = {
         gold = "Доход",
         books = "Гримуары",

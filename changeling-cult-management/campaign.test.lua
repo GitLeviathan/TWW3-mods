@@ -18,7 +18,10 @@ local function region(name, gdp)
         name=function() return name end, gdp=function() return gdp end, is_null_interface=function() return false end,
         province_name=function() return "province_" .. name end,
         adjacent_region_list=function() return list({}) end,
-        foreign_slot_manager_for_faction=function() return {is_null_interface=function() return false end} end,
+        foreign_slot_manager_for_faction=function()
+            for _,manager in ipairs(entries) do if manager.job.region==name then return manager end end
+            return {is_null_interface=function() return true end}
+        end,
     }
 end
 
@@ -40,6 +43,7 @@ local faction = {
 }
 local function add_site(name, slot, level, kind)
     entries[#entries+1] = {
+        is_null_interface=function() return false end,
         region=function() return locations[name] end,
         slots=function() return list({{has_building=function() return false end}}) end,
         job={region=name, slot=slot, kind=kind or "build", level=level or income,
@@ -211,14 +215,19 @@ event("ForeignSlotManagerCreatedEvent", {
     requesting_faction=function() return {name=function() return key end} end,
     is_allied=function() return false end,region=function() return locations.new end,
 })
-assert(open.tooltip:find("1",1,true) and #issued==2)
-click("preset"); click("preset_apply")
+assert(#issued==2)
+flush()
+click("preset")
+assert(not ui("preset_apply").enabled,"A preset needs an explicitly selected cult")
+click("preset_missing_pick2")
+assert(ui("preset_missing_pick2").state=="selected" and ui("preset_offer").text:find("new",1,true))
+click("preset_apply")
 supplies=0; click("review")
 assert(#issued==2 and ui("feedback").text:find("Не хватает",1,true))
 supplies=50; click("review")
 assert(#issued==3 and issued[3].slot==12)
 enqueued[12]=true; flush()
-assert(open.tooltip=="Управление культами")
+assert(not open.tooltip:find("Новые культы",1,true))
 assert(ui("preset_slot4").visible and ui("preset_slot4").image=="ui/skins/default/build_slot_empty.png")
 click("preset_slot4")
 assert(ui("preset_option1").visible and ui("preset_option1").image_index==1)
@@ -413,12 +422,18 @@ entries[#entries].slots=function() return list({
 }) end
 rescan(); click("preset")
 assert(ui("preset_missing_heading").visible and ui("preset_missing_heading").text:find("7",1,true))
+assert(ui("preset_offer").text:find("Культов в списке: 7",1,true) and open.tooltip:find("7",1,true),
+    "Preset counter, overview and opener must use current inventory, never historical pending")
 assert(ui("preset_missing_place1").text=="econ1" and ui("preset_missing_status1").text=="Нет гримуаров")
 assert(ui("preset_missing_place2").text=="econ2" and ui("preset_missing_status2").text=="Нет дохода")
 assert(ui("preset_missing_status3").text=="Нет дохода и гримуаров")
 click("preset_missing_next")
 assert(ui("preset_missing_page").text=="2 / 2" and ui("preset_missing_place1").text=="econ7")
 assert(not ui("preset_missing_bg2").visible)
+click("preset_missing_pick1")
+assert(ui("preset_missing_selection1").visible and ui("preset_offer").text:find("econ7",1,true))
+click("preset_missing_previous")
+assert(ui("preset_offer").text:find("econ7",1,true),"Changing overview page preserves the selected cult")
 click("preset_slot3")
 assert(ui("preset_option16").visible and ui("preset_missing_place1").visible)
 assert(not ui("mode").visible and not ui("preset_save").visible,
@@ -428,5 +443,48 @@ assert(ui("mode").visible and ui("preset_save").visible)
 click("gold")
 assert(not ui("preset_missing_heading").visible and not ui("preset_missing_bg1").visible,
     "The overview belongs only to the preset page")
+
+-- Manual application fills only absent categories, including when the selected
+-- old cult was never in the new-cult inbox. Existing/queued branches are kept.
+entries={}
+locations.partial=region("partial",100)
+add_site("partial",600,growth.."symbiotic_1")
+entries[1].economy={present={gold=true,diplomacy=true},pending={gold=true}}
+locations.second=region("second",100)
+add_site("second",601,growth.."symbiotic_1")
+entries[2].economy={present={gold=true,diplomacy=true},pending={}}
+rescan();click("preset");click("preset_missing_pick1")
+for i,index in ipairs({2,1,4}) do click("preset_slot"..i);click("preset_option"..index) end
+local before_preset=#issued
+click("preset_apply")
+assert(#issued==before_preset and ui("total").text=="Всего   1000 зол. · 10 рес.",
+    "Preparation builds only missing grimoires and does not issue orders yet")
+assert(ui("queue_items").text:find("partial",1,true) and ui("review").text=="Поставить в очередь")
+click("preset_missing_pick2")
+assert(not ui("clear").enabled and #issued==before_preset,"Changing target cancels the prepared preset")
+click("preset_missing_pick1");click("preset_apply")
+click("preset_slot2");click("preset_option1")
+assert(not ui("clear").enabled,"Editing the visible preset cancels its old prepared orders")
+click("preset_apply")
+entries[1].economy.present.books=true
+rescan()
+assert(not ui("preset_apply").enabled and not ui("clear").enabled,
+    "A target that becomes fully provided clears both its selection and prepared orders")
+entries[1].economy.present.books=nil;table.remove(entries,2)
+rescan();click("preset_missing_pick1");click("preset_apply")
+click("review")
+assert(#issued==before_preset+1 and issued[#issued].region=="partial" and issued[#issued].level==growth.."symbiotic_1")
+enqueued[600]=true;entries[1].economy.present.books=true;entries[1].economy.pending.books=true;flush()
+assert(not ui("preset_apply").enabled and ui("preset_offer").text:find("Культов в списке: 0",1,true),
+    "A fully provided cult disappears and its selection is cleared after queue confirmation")
+assert(open.tooltip:find("0",1,true))
+locations.regular=region("regular",100)
+add_site("regular",602,growth.."symbiotic_1")
+entries[2].economy={present={},pending={}}
+rescan();click("books");click("books_lane_pick1");click("review")
+assert(ui("review").text=="Поставить в очередь")
+rescan()
+assert(ui("review").text=="Поставить в очередь" and ui("total").text=="Всего   1000 зол. · 10 рес.",
+    "Inventory refresh must preserve an ordinary prepared queue with no preset target")
 print("Cult management campaign: branch columns, change-type alternatives, shared queue, independent sorting/paging/filters, presets and target revalidation passed")
 math.huge=standard_huge

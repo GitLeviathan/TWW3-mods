@@ -36,4 +36,11 @@ state.pending="wh3_dlc24_tze_the_changeling_income_parasitic_1"
 economy=native.building_state(manager,catalog)
 assert(economy.present.gold and economy.pending.gold,
     "Read-only inventory must still count queued buildings when the host becomes abandoned or the slot inactive")
+local full_catalog=dofile("catalog.lua")
+assert(full_catalog.preset_group("wh3_dlc24_tze_the_changeling_diplomacy_parasitic_3")=="diplomacy")
+state.current="wh3_dlc24_tze_the_changeling_diplomacy_symbiotic_3"
+state.pending="wh3_dlc24_tze_the_changeling_horror_barracks_2"
+economy=native.building_state(manager,catalog,full_catalog.preset_group)
+assert(economy.present.diplomacy and economy.present.horrors and economy.pending.horrors,
+    "Preset presence recognises higher tiers of every preset family")
 print("Cult native spread occupancy: pending, built/dismantling and removed passed")

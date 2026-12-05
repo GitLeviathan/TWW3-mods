@@ -155,7 +155,7 @@ function native.scan_manager(manager, catalog, jobs)
     end)
 end
 
-function native.building_state(manager, catalog)
+function native.building_state(manager, catalog, group_of)
     if not cult_sets[manager:slot_set_key()] then return end
     local state = {present={}, pending={}}
     visit_cult(manager, function(region, slot_set, _, index)
@@ -164,9 +164,11 @@ function native.building_state(manager, catalog)
         local current=current_building(job,expression)
         local queued=query(job.region_cqi,"GetIfElse(IsContextValid("..expression..".ConstructionItemContext), "
             ..expression..".ConstructionItemContext.BuildingLevelRecordContext.Key, \"\")")
-        if catalog[current] then state.present[catalog[current].group]=true end
-        if catalog[queued] then
-            local group=catalog[queued].group
+        local current_group=catalog[current] and catalog[current].group or group_of and group_of(current)
+        local queued_group=catalog[queued] and catalog[queued].group or group_of and group_of(queued)
+        if current_group then state.present[current_group]=true end
+        if queued_group then
+            local group=queued_group
             state.present[group],state.pending[group]=true,true
         end
     end, true)
