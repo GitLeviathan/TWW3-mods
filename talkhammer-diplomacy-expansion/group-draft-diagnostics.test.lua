@@ -6,6 +6,7 @@ local function fixture()
         relation=function(k) return k=='me' and 'player' or 'vassal' end,save=state.save})
     local chat=groups.new({state=state,player=function() return 'me' end,contacts=function() return {a=true,b=true} end,
         now=function() return 113 end,timeout=function() end,agreements=agreement,
+        changed=function() state.changes=(state.changes or 0)+1 end,
         ask=function(_,_,done) response=done; return true end})
     local room=chat.create('Dispute',{'a','b'})
     room.internal_dispute_id=2; room.internal_dispute_revision=1; room.internal_dispute_due=116
@@ -90,5 +91,26 @@ do
     assert(room.agreement_error=='resolves_dispute' and room.agreement_rejection)
     send(proposal('Actual saved grievance',true))
     assert(room.amendment and not room.agreement_error and not room.agreement_rejection)
+end
+-- The game's restricted math table omits huge. A rejected draft with numeric
+-- diplomacy fields must still notify the view and leave another send possible.
+do
+    local old_huge=math.huge
+    math.huge=nil
+    local ok,err=pcall(function()
+        local chat,room,send,state=fixture()
+        local raw=proposal('', 'true')
+        raw.diplomacy[1].minimum=1/0
+        raw.diplomacy[2].minimum=0/0
+        send(raw)
+        assert(not chat.pending(room.id) and state.changes==1,'A rejected response must refresh the waiting view')
+        assert(room.agreement_rejection.diplomacy[1].turns==0,'Finite numeric diagnostics survive restricted math')
+        assert(room.agreement_rejection.diplomacy[1].minimum==nil and room.agreement_rejection.diplomacy[2].minimum==nil,
+            'Infinite and NaN diagnostics must not enter saved state')
+        send(proposal('', 'true'))
+        assert(not chat.pending(room.id) and state.changes==2,'The player can retry after rejection')
+    end)
+    math.huge=old_huge
+    assert(ok,err)
 end
 print('Group drafts: linked complaint normalization and bounded rejected-draft evidence passed')

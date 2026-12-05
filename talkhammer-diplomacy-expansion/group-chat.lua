@@ -17,7 +17,8 @@ end
 local function rejection(room,proposal,why,turn,revision)
     local function scalar(v)
         if type(v)=='string' then return v:sub(1,256) end
-        if type(v)=='boolean' or (type(v)=='number' and v==v and math.abs(v)<math.huge) then return v end
+        -- Campaign math omits huge; finite subtraction also rejects NaN/infinity.
+        if type(v)=='boolean' or (type(v)=='number' and v-v==0) then return v end
     end
     local d={reason=why,turn=turn,revision=revision or 0,internal_dispute_id=room.internal_dispute_id,
         dispute_type=type(proposal.dispute),dispute=scalar(proposal.dispute),
