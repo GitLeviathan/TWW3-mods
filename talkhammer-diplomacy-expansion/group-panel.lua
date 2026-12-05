@@ -8,9 +8,12 @@ function panel.install(deps)
     local stage, room_id, page, title, chosen, filter, notice
     local displayed = {}
     local armed
-    local deal_controls={'order','approve','confirm','adopt','formalize','cancel'}
+    local deal_controls={'order','approve','confirm','adopt','formalize','discuss','cancel'}
 
     local function tr(en, ru) return deps.language() == "ru" and ru or en end
+    local function message_view(on)
+        if ui.set_message_view then ui.set_message_view(on) end
+    end
     local function plain(text)
         text=state.untag and state.untag(text) or text
         return text and text:gsub(' → ','; '):gsub(' ↔ ',' / ') or ''
@@ -37,6 +40,7 @@ function panel.install(deps)
 
     local function leave()
         if not draft then return end
+        message_view(true)
         local old = draft
         stage, room_id, draft, queued = nil, nil, nil, nil
         if ui.mode == "group" then ui.mode = old.mode end
@@ -62,7 +66,10 @@ function panel.install(deps)
             owner={"Settlement owner has changed.","Владелец поселения изменился."},
             busy={"Agreement cannot be executed again.","Повторное исполнение недоступно."},
             revision={"Terms changed. Review them again.","Условия изменились. Проверь новую редакцию."},
-            terms={"Clarify the participants, settlement and amounts.","Уточни участников, поселение и суммы."},
+            terms={"The draft could not be checked. Clarify its conditions and draft it again.","Проект не удалось проверить. Уточни условия и оформи их заново."},
+            settlement={"The proposed settlement or its owner is invalid.","В проекте неверно указано поселение или его владелец."},
+            payment={"The proposed payment needs valid parties and an amount.","В проекте неверно указаны стороны платежа или сумма."},
+            payments={"The payment list is invalid.","В проекте неверно задан список платежей."},
             condition={"The campaign condition is not fulfilled.","Условие кампании ещё не выполнено."},
             deadline={"The deadline has passed.","Срок исполнения истёк."},
             negotiation={"The negotiation period has not ended.","Срок переговоров ещё не завершён."},
@@ -70,7 +77,7 @@ function panel.install(deps)
             diplomacy={"Clarify the diplomatic obligations and participants.","Уточни дипломатические обязательства и участников."},
             unavailable={"The game cannot verify or perform these diplomatic terms.","Игра не позволяет проверить или исполнить эти дипломатические условия."},
             commitments={"Clarify who makes each promise and to whom.","Уточни, кто и кому даёт каждое обещание."},
-            resolves_dispute={"Link the settlement to this actual dispute.","Свяжи урегулирование с текущим спором."},
+            resolves_dispute={"The draft does not correctly identify the linked grievance. Draft its settlement again.","В проекте неверно обозначено урегулирование этого спора. Нажми «1. Оформить» для нового проекта."},
             dispute_closed={"The linked grievance has already ended. Review new terms without claiming to cancel an action that has happened.",
                 "Этот спор уже завершён. Оформи новые условия без отмены уже совершённого действия."}}
         if errors[code] then return tr(unpack(errors[code])) end
@@ -107,6 +114,18 @@ function panel.install(deps)
         local pending = chat.pending(room.id)
         for _,id in ipairs(deal_controls) do set(id,nil) end
         local a=room.agreement
+        local t=a and a.terms or {}
+        local placeholder=a and room.internal_dispute_id and a.revision==room.internal_dispute_revision
+            and not room.internal_dispute_terminal and not t.settlement and not t.condition
+            and #(t.payments or {})==0 and #(t.diplomacy or {})==0 and #(t.commitments or {})==0
+        local consent_ready=a and not placeholder and not room.amendment
+        if consent_ready and chat.agreements and chat.agreements.has_consent then
+            consent_ready=chat.agreements.has_consent(room,false)
+        else
+            for k in pairs(a and a.affected or {}) do
+                if k~=deps.player() and a.decisions[k]~='accept' then consent_ready=false end
+            end
+        end
         if a then
             lines[#lines+1]=tr('AGREEMENT · revision ','СОГЛАШЕНИЕ · редакция ')..a.revision
             local status={discussion=tr('Discussion','Обсуждение'),executing=tr('Waiting for result','Ожидание результата'),
@@ -190,12 +209,13 @@ function panel.install(deps)
                         end
                     end
                 end
-                set('confirm',tr('Confirm execution','Подтвердить исполнение'))
+                set('confirm',tr('4. Confirm','4. Подтвердить'))
             elseif chat.agreements and a.status=='discussion' and not pending then
-                set('approve',tr('Accept agreement','Принять соглашение'))
+                set('approve',consent_ready and tr('3. Accept','3. Принять'))
+                set('discuss',not placeholder and not room.amendment and chat.discuss and tr('2. Discuss','2. Согласовать'))
                 set('order',tr('Suzerain decision','Решение сюзерена'))
-                set('adopt',room.amendment and tr('Adopt amendment','Принять поправку'))
-                set('formalize',not room.amendment and chat.formalize and tr('Draft terms','Оформить условия'))
+                set('adopt',room.amendment and tr('1. Adopt amendment','1. Принять поправку'))
+                set('formalize',not room.amendment and chat.formalize and tr('1. Draft terms','1. Оформить'))
             end
             if a.status=='discussion' or a.status=='waiting_condition' then set('cancel',tr('Cancel','Отменить')) end
             if room.amendment then
@@ -208,7 +228,7 @@ function panel.install(deps)
         end
         if not armed and not pending and not room.amendment and chat.formalize
             and (not a or a.status=='complete' or a.status=='cancelled' or a.status=='expired' or a.status=='rolled_back') then
-            set('formalize',tr('Draft terms','Оформить условия'))
+            set('formalize',tr('1. Draft terms','1. Оформить'))
         end
         for _,p in ipairs(room.protections or {}) do
             if p.status=='active' then
@@ -224,9 +244,22 @@ function panel.install(deps)
                     ..tr(' until turn ',' до хода ')..t.until_turn
             end
         end
-        if room.agreement_error then lines[#lines+1]=error_text('terms') end
+        if room.agreement_error then lines[#lines+1]=error_text(room.agreement_error) end
         if pending then lines[#lines+1] = error_text("waiting") end
         if notice then lines[#lines+1] = notice end
+        local next_step
+        if pending then next_step=tr('Waiting for ruler replies.','Ждём ответов правителей.')
+        elseif armed then next_step=tr('Step 4: confirm the reviewed terms.','Шаг 4: подтверди проверенные условия.')
+        elseif room.agreement_error then next_step=tr('Step 1: draft the corrected terms.','Шаг 1: оформи исправленные условия.')
+        elseif room.amendment then next_step=tr('Step 1: review and adopt the amendment.','Шаг 1: проверь и прими поправку.')
+        elseif not a or placeholder or a.status=='cancelled' or a.status=='expired' or a.status=='rolled_back' then
+            next_step=tr('Step 1: draft the discussed terms.','Шаг 1: нажми «1. Оформить» для проекта договора.')
+        elseif a.status=='discussion' and consent_ready then next_step=tr('Step 3: accept the agreed package.','Шаг 3: нажми «3. Принять», затем подтверди исполнение.')
+        elseif a.status=='discussion' then next_step=tr('Step 2: request consent to these exact terms.','Шаг 2: нажми «2. Согласовать» и дождись согласий.')
+        elseif a.status=='executing' then next_step=tr('The game is verifying execution.','Игра проверяет исполнение договора.')
+        elseif a.status=='complete' then next_step=tr('Agreement completed.','Соглашение исполнено.')
+        else next_step=tr('Inspect the actual outcome before continuing.','Проверь фактический результат исполнения.') end
+        lines[#lines+1]=next_step
         local header=room.internal_dispute_id and not room.internal_dispute_terminal and
             tr('Audience before hostile action. Mediation until player turn ',
                 'Обращение перед враждебным действием. Срок для решения: ход игрока ')..tostring(room.internal_dispute_due)..'\n'
@@ -234,7 +267,7 @@ function panel.install(deps)
                     'Обсуди выход или подтверди соглашение ниже. Закрытие окна не урегулирует спор.') or ''
         if #lines > 0 then ui.show_history(header, lines, plain(room.title),'group:'..room.id)
         else ui.show(tr("Write to the group.", "Напиши сообщение участникам группы."), plain(room.title)) end
-        if ui.set_sub then ui.set_sub(tr("Group chat", "Групповой чат")) end
+        if ui.set_sub then ui.set_sub(next_step) end
         if ui.set_ledger then
             local names = {tr("Members", "Участники")}
             for i = 1, math.min(5, #room.members) do names[#names+1] = speaker_name(room.members[i], known) end
@@ -248,6 +281,10 @@ function panel.install(deps)
 
     local function draw()
         if stage == "room" then draw_room(); return end
+        message_view(false)
+        ui.show('',tr('Groups','Группы'))
+        if ui.clear_ledger then ui.clear_ledger() end
+        if ui.set_sub then ui.set_sub(tr('Choose a group or create one.','Выбери группу или создай новую.')) end
         armed=nil
         for _,id in ipairs(deal_controls) do set(id,nil) end
         local rows, heading = {}, ""
@@ -306,6 +343,8 @@ function panel.install(deps)
 
     local function enter(next_stage)
         stage, page, filter, notice = next_stage, 1, "", nil
+        message_view(next_stage=='room')
+        if next_stage=='room' and ui.scroll_to_latest then ui.scroll_to_latest() end
         ui.compose = ""
         ui.field:SetStateText("")
         draw()
@@ -322,7 +361,7 @@ function panel.install(deps)
             ui.show("", tr("Groups", "Группы"))
             enter("list")
         elseif not stage then return
-        elseif stage=='room' and (id=='order' or id=='approve' or id=='confirm' or id=='cancel' or id=='adopt' or id=='formalize') then
+        elseif stage=='room' and (id=='order' or id=='approve' or id=='confirm' or id=='cancel' or id=='adopt' or id=='formalize' or id=='discuss') then
             local room=chat.get(room_id)
             if not room or not chat.agreements then return end
             local ok,why
@@ -339,6 +378,10 @@ function panel.install(deps)
             if id=='formalize' then
                 armed=nil
                 if chat.formalize then ok,why=chat.formalize(room_id) else why='unavailable' end
+            end
+            if id=='discuss' then
+                armed=nil
+                if chat.discuss then ok,why=chat.discuss(room_id) else why='unavailable' end
             end
             notice=not ok and error_text(why or 'terms') or nil
             draw_room()
@@ -389,7 +432,7 @@ function panel.install(deps)
         if result and ui.panel and ui.panel ~= root then
             leave()
             root, controls = ui.panel, {}
-            for _, id in ipairs({"open", "members", "picker", "heading", "previous", "next", "back", "quick", "action",'order','approve','confirm','adopt','formalize','cancel'}) do
+            for _, id in ipairs({"open", "members", "picker", "heading", "previous", "next", "back", "quick", "action",'order','approve','confirm','adopt','formalize','discuss','cancel'}) do
                 controls[id] = ui.deep_find(root, prefix .. id)
             end
             for i = 1, page_size do controls["choice_" .. i] = ui.deep_find(root, prefix .. "choice_" .. i) end

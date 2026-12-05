@@ -19,7 +19,21 @@ local function component(id)
  function c:Layout() end
  return c
 end
-local parts={};for _,id in ipairs({'th_history_host','th_drag_left','th_drag_right','list_box','vslider'}) do parts[id]=component(id) end
+local parts={};for _,id in ipairs({'th_history_host','th_drag_left','th_drag_right','list_box','vslider','bottom','top','handle'}) do parts[id]=component(id) end
+local viewport,clicks=0,0
+local function native_buttons()
+ for _,id in ipairs({'bottom','top'}) do
+  parts[id].props.stepSize='10'
+  parts[id].SimulateLClick=function(self)
+   clicks=clicks+1
+   local bar=parts.vslider
+   local delta=tonumber(self.props.stepSize)*(self.id=='top' and -1 or 1)
+   local value=math.max(tonumber(bar.props.minValue),math.min(tonumber(bar.props.maxValue),tonumber(bar.props.Value)+delta))
+   bar.props.Value=tostring(value);viewport=value
+  end
+ end
+end
+native_buttons()
 local root,frame,label=component('root'),component('th_frame'),component('th_body')
 local created,rows,fail_create,late_layout,pending_max=0,{},false,false,nil
 local function create(id,path,parent)
@@ -46,19 +60,27 @@ ui.show=function(text,title) ui.last_text=text;ui.title=title;if not ui.in_histo
 ui.show_history=function(header,lines,title) ui.lines=lines;ui.header=header;ui.speaker=title;return ui.render_history() end
 ui.render_history=function() ui.in_history=true;return ui.show(table.concat(ui.lines,'\n'),ui.speaker) end
 local listeners={};local ruler={counterpart='morathi'}
+local personal_lines={string.rep('Personal history ',400)}
+function ruler.show_conversation(key,fallback)
+ ruler.counterpart=key;ui.mode='talk';frame:SetVisible(true)
+ return ui.show_history('',personal_lines,key)
+end
 module.install({ui=ui,ruler=ruler,core={add_listener=function(_,n,e,condition,fn) listeners[e]={condition,fn} end},
  create=create,blocked=function() return blocked end,clean=function(s) return s end})
 ui.init()
 local lines={string.rep('Long message ',400),'Second message'}
 assert(ui.show_history('Deadline: turn 116',lines,'Morathi'))
 assert(ui.lines==lines and rows[2].text==lines[1] and #rows[2].text>2200,'Full single messages and original history must survive')
+assert(viewport==tonumber(parts.vslider.props.maxValue) and viewport>0,'Opening must move the native viewport, not only its slider properties')
+assert(parts.bottom.props.stepSize=='10','Native button step must be restored after dispatch')
 assert(rows[2].h>302 and not label.visible,'Tall message must be a scrollable native row, not a cropped page')
 assert(not ui.up.visible and not ui.handle.visible and not ui.track.visible,'Do not leave a second decorative scrollbar')
 assert(not frame.moveable,'The message body must not make the entire frame draggable')
 local count=created
-parts.vslider.props.Value='40'
+parts.vslider.props.Value='40';viewport=40
 lines[3]='New message';ui.show_history('Deadline: turn 116',lines,'Morathi')
 assert(parts.vslider.props.Value=='40','An arriving reply must preserve the older text being read')
+assert(viewport==40,'An arriving reply must preserve the actual native viewport')
 assert(created==count+1,'Reuse unchanged history rows')
 parts.vslider.props.Value=parts.vslider.props.maxValue
 lines[4]=string.rep('Newest ',100);ui.show_history('Deadline: turn 116',lines,'Morathi')
@@ -77,16 +99,96 @@ enabled=true;ui.apply_drag();assert(frame.moveable)
 blocked=true;ui.tick();assert(not parts.th_history_host.visible and not frame.moveable,'Do not scroll or drag under an active picker')
 blocked=false;parts.th_drag_right.hover=false;ui.tick();assert(parts.th_history_host.visible)
 ui.show(string.rep('Plain text ',400),'Notice');assert(rows[1].text==string.rep('Plain text ',400),'Plain long notices must scroll too')
+-- Reopening the same room requests latest explicitly; live redraws do not.
+parts.vslider.props.Value='40';viewport=40
+ui.scroll_to_latest();ui.show_history('',lines,'Notice')
+assert(viewport==tonumber(parts.vslider.props.maxValue) and viewport>40,'Explicit reopen must scroll the existing room to latest')
+ui.set_message_view(false)
+local saved_lines=ui.lines
+ui.tick();ui.show_history('',lines,'Notice');ui.tick()
+assert(not parts.th_history_host.visible and not label.visible and not ui.up.visible and not ui.down.visible and not ui.track.visible,'Menus must hide both native and legacy history through paint and tick')
+assert(ui.lines==saved_lines,'Suspension must retain conversation data')
+-- A picker owns an independent visibility hold, never the base room/menu state.
+ui.set_message_overlay('gift_picker',true);ui.set_message_overlay('gift_picker',false)
+assert(not parts.th_history_host.visible and not label.visible,'Releasing a gift picker must not expose history on a group selector')
+ui.set_message_view(true);ui.scroll_to_latest();ui.show_history('',lines,'Notice')
+ui.set_message_overlay('gift_picker',true)
+local held_clicks=clicks
+parts.vslider.props.maxValue=tostring(tonumber(parts.vslider.props.maxValue)+100)
+ui.show_history('',lines,'Notice');ui.tick()
+assert(clicks==held_clicks and not parts.th_history_host.visible and not label.visible and not ui.up.visible,'A gift picker must hold native and fallback history hidden through paint and tick')
+ui.set_message_overlay('second_picker',true);ui.set_message_overlay('gift_picker',false)
+assert(not parts.th_history_host.visible,'Releasing one overlay must retain another named hold')
+ui.set_message_overlay('second_picker',false)
+assert(parts.th_history_host.visible,'Releasing the final overlay must restore an open room')
+local released_clicks=clicks;ui.tick()
+assert(clicks==released_clicks,'Overlay release must not revive cancelled deferred follow')
+ui.set_message_view(true);ui.scroll_to_latest();ui.show_history('',lines,'Notice')
+assert(parts.th_history_host.visible and viewport==tonumber(parts.vslider.props.maxValue),'Returning to a room must restore its latest messages')
 -- Native callback layout can publish its new maximum on the following UI frame.
 late_layout=true
 ui.show_history('',{string.rep('New history ',400),string.rep('New reply ',400)},'Delayed layout')
 parts.vslider.props.maxValue=pending_max
 ui.tick();assert(parts.vslider.props.Value==pending_max,'Follow the bottom after the engine publishes deferred list dimensions')
+assert(viewport==tonumber(pending_max),'Deferred layout retry must update actual viewport')
+-- A reader movement cancels pending follow, even if a thumb drag has not changed Value yet.
+parts.handle.dragged=true;viewport=40
+ui.tick();assert(viewport==40,'A dragged thumb must cancel automatic follow')
+parts.handle.dragged=false
+-- More than one deferred engine layout frame is allowed, but work is bounded.
+ui.scroll_to_latest();ui.show_history('',lines,'Notice')
+ui.tick();parts.vslider.props.maxValue=tostring(tonumber(parts.vslider.props.maxValue)+200)
+ui.tick();assert(viewport==tonumber(parts.vslider.props.maxValue),'Follow must survive a second deferred layout frame')
+for i=1,8 do ui.tick() end
+local settled_clicks=clicks
+for i=1,8 do ui.tick() end
+assert(clicks==settled_clicks,'Deferred follow must settle without an endless callback loop')
+ui.scroll_to_latest();ui.show_history('',lines,'Notice');ui.set_message_view(false)
+local hidden_clicks=clicks
+parts.vslider.props.maxValue=tostring(tonumber(parts.vslider.props.maxValue)+100)
+ui.tick();ui.tick()
+assert(clicks==hidden_clicks and not parts.th_history_host.visible,'Cancelled deferred follow cannot dispatch or resurrect history on a menu')
+ui.set_message_view(true)
 late_layout=false
+ruler.show_conversation('morathi','Type below');parts.vslider.props.Value='40';viewport=40
+personal_lines[2]='Live personal reply'
+ruler.show_conversation('morathi',nil)
+assert(viewport==40,'A same-ruler visible live reply must preserve the actual reader viewport')
+ruler.show_conversation('morathi','Type below')
+assert(viewport>40 and viewport==tonumber(parts.vslider.props.maxValue),'Explicit same-ruler selection must request latest')
+parts.vslider.props.Value='40';viewport=40;frame:SetVisible(false)
+ruler.show_conversation('morathi',nil)
+assert(viewport>40 and viewport==tonumber(parts.vslider.props.maxValue),'A hidden personal frame must reopen at latest')
+parts.vslider.props.Value='40';viewport=40
+ruler.show_conversation('hellebron',nil)
+assert(viewport>40 and viewport==tonumber(parts.vslider.props.maxValue),'A different personal context must open at latest')
+-- A failing native callback restores temporary properties before fallback.
+local native_click=parts.bottom.SimulateLClick
+parts.bottom.SimulateLClick=function() error('callback failed') end
+assert(ui.show_history('',{string.rep('Callback failure ',400)},'Failed callback'))
+assert(parts.bottom.props.stepSize=='10' and label.visible,'Callback failure must restore stepSize and show fallback')
+parts.bottom.SimulateLClick=native_click
+local old_host_visibility=parts.th_history_host.SetVisible
+parts.th_history_host.SetVisible=function() error('destroyed frame') end
+ui.panel=component('between_frames');ui.tick()
+parts.th_history_host.SetVisible=old_host_visibility
 fail_create=true;ui.panel=component('rebuilt_root')
 assert(ui.show_history('',{'Fallback message'},'Fallback'),'Native failure must use the original renderer without recursion')
 ui.tick();assert(label.visible and not parts.th_history_host.visible,'Fallback must not leave an empty native list on top of text')
 assert(ui.up.visible and ui.down.visible and ui.track.visible,'Fallback must restore the original history controls')
+local fallback_lines={'Older','Middle','Latest'}
+ui.show_history('',fallback_lines,'Fallback');ui.view_end=1
+fallback_lines[4]='New reply';ui.show_history('',fallback_lines,'Fallback')
+assert(ui.view_end==1,'A live reply in legacy fallback must preserve the earlier page being read')
+ui.scroll_to_latest();ui.show_history('',fallback_lines,'Fallback')
+assert(ui.view_end==4,'An explicit latest request must select the final legacy page')
+ui.set_message_overlay('gift_picker',true);ui.show_history('',fallback_lines,'Fallback');ui.tick()
+assert(not label.visible and not ui.up.visible and not ui.down.visible and not ui.track.visible,'A named overlay must hide the legacy fallback too')
+ui.set_message_overlay('gift_picker',false)
+assert(label.visible and ui.up.visible,'Releasing the final overlay must restore the legacy fallback room')
+ui.set_message_view(false);ui.show_history('',{'Menu update'},'Fallback');ui.tick()
+assert(not label.visible and not ui.up.visible and not ui.down.visible and not ui.track.visible,'Legacy fallback must remain hidden on menus')
+ui.set_message_view(true)
 fail_create=false;rows={};ui.panel=component('partial_root');parts.th_history_host=component('new_host');parts.vslider=nil
 assert(ui.show_history('',{'Partial initialization'},'Fallback'))
 assert(not parts.th_history_host.visible,'A list with missing native descendants must not cover the fallback body')

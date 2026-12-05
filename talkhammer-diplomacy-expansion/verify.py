@@ -33,9 +33,12 @@ assert rect('th_drag_right') == (1086,0,14,500)
 history_layout=ET.fromstring(entries['ui\\talkhammer\\th_history_list.twui.xml'])
 callbacks={e.get('callback_id') for e in history_layout.iter() if e.get('callback_id')}
 assert {'Listview','List','VSlider','VSliderHandle','SliderIncrementButton','SliderDecrementButton'} <= callbacks
-for identifier in ['members','order','approve','confirm','adopt','formalize','cancel']:
+for identifier in ['members','order','approve','confirm','adopt','formalize','discuss','cancel']:
     button=rect('th_group_'+identifier)
     assert button[0]+button[2]<=send[0] or button[0]>=send[0]+send[2] or button[1]+button[3]<=send[1] or button[1]>=send[1]+send[3], identifier+' overlaps Send'
+first,second,third=map(rect,['th_group_formalize','th_group_discuss','th_group_approve'])
+assert first[0]+first[2]<=second[0] and second[0]+second[2]<=third[0]
+assert rect('th_group_adopt')==first and rect('th_group_confirm')==third
 for test in tests:
     print(test.name, flush=True)
     lua = LuaRuntime()

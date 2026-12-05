@@ -24,6 +24,10 @@ function ui.clear_ledger() end
 function ui.show(text, title) ui.text, ui.title = text, title;ui.frame.visible=true end
 function ui.show_history(header, lines, title) ui.text, ui.title = header..table.concat(lines, "\n"), title;ui.frame.visible=true end
 function ui.set_ledger(text) ui.ledger = text end
+function ui.set_sub(text) ui.subtitle=text end
+ui.message_view=true;ui.latest=0
+function ui.set_message_view(value) ui.message_view=value end
+function ui.scroll_to_latest() ui.latest=ui.latest+1 end
 local ruler = {counterpart="a", tick=function() end, show_conversation=function() ui.mode="talk" end}
 local current = {data={}, save=function() end, untag=function(text) return text end}
 local panel
@@ -102,7 +106,7 @@ assert(ui.text:find('Ожидаем выполнения условия',1,true)
 assert(not controls.th_group_order.visible and not controls.th_group_approve.visible,'Pending conditions cannot be executed from the card')
 room.agreement.status='discussion'; room.agreement.condition_fulfilled=true
 panel.changed(room.id)
-assert(ui.text:find('Условие выполнено',1,true) and controls.th_group_approve.visible,'A fulfilled condition requires a new confirmation')
+assert(ui.text:find('Условие выполнено',1,true) and controls.th_group_discuss.visible,'A fulfilled condition requires consent review before confirmation')
 room.agreement.status='expired'
 panel.changed(room.id)
 assert(ui.text:find('Срок истёк',1,true) and not controls.th_group_approve.visible)
@@ -148,3 +152,26 @@ room.amendment=nil
 chat.agreements.prepare=function() return true end
 click('order');assert(controls.th_group_confirm.visible and not controls.th_group_formalize.visible,'Confirmation gets its own step')
 print('Group settlement UI: treaty effects, visible promises, formalize/adopt and separate confirmation passed')
+
+-- Reproduce automatic/open room -> Groups -> room without history over picker.
+click('open');assert(not ui.message_view and controls.th_group_picker.visible,'Group browser must suspend message rendering')
+local opens=ui.latest
+click('choice_1');assert(ui.message_view and ui.latest==opens+1,'Explicit room opening starts at the latest message')
+room.agreement.decisions={};panel.changed(room.id)
+assert(controls.th_group_discuss.visible and not controls.th_group_approve.visible,'Consent request precedes accepting')
+assert(ui.subtitle:find('2',1,true),'Current next step must be visible outside scrolling history')
+local discussed
+chat.discuss=function(id) discussed=id;return true end
+click('discuss');assert(discussed==room.id and executed==1)
+room.agreement.decisions={m='accept',h='accept'};panel.changed(room.id)
+assert(controls.th_group_approve.visible and ui.subtitle:find('3',1,true))
+room.agreement_error='resolves_dispute';panel.changed(room.id)
+assert(not ui.text:find('поселение и суммы',1,true) and ui.text:find('спор',1,true),'Show real rejected-draft reason')
+room.agreement_error=nil;click('approve')
+assert(controls.th_group_confirm.visible and ui.subtitle:find('4',1,true))
+print('Group navigation/workflow: selector suspension, reopen latest, ordered consent/accept/confirm and precise errors passed')
+
+room.agreement={revision=5,status='discussion',affected={a=true,m=true,h=true},
+ decisions={a='accept',h='accept',m='refuse'},terms={payments={},diplomacy={{kind='coalition',target='enemy',members={'a','h','m'},minimum=2}}}}
+panel.changed(room.id)
+assert(controls.th_group_approve.visible and ui.subtitle:find('3',1,true),'A threshold coalition can proceed with its consenting minimum')

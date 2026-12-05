@@ -175,6 +175,12 @@ function agreements.new(deps)
         for _,op in ipairs(operations) do if op.kind~='peace' then ordered[#ordered+1]=op end end
         return selected,ordered
     end
+    function api.has_consent(room,force)
+        local a=room.agreement
+        if not a or a.status~='discussion' then return false,'busy' end
+        local selected,why=selection(a,force)
+        return selected~=nil,not selected and why or nil
+    end
     function api.prepare(room, force)
         local a=room.agreement
         if not a or a.status~='discussion' then return nil,'busy' end

@@ -31,6 +31,7 @@ function panel.install(deps)
         queued = nil
         if components.picker then pcall(function() components.picker:SetVisible(false) end) end
         if components.scroll_host then pcall(function() components.scroll_host:DestroyChildren() end) end
+        if ui.set_message_overlay then ui.set_message_overlay('gift_picker',false) end
         if draft then
             pcall(function()
                 draft.field:SetStateText(draft.text)
@@ -61,6 +62,7 @@ function panel.install(deps)
     local function draw(rebuild)
         local step = selection.step
         local review = step == "review"
+        if ui.set_message_overlay then ui.set_message_overlay('gift_picker',true) end
         components.picker:SetVisible(true)
         if rebuild then
             components.scroll_host:DestroyChildren()
@@ -175,6 +177,7 @@ function panel.install(deps)
     ui.init = function(...)
         local result = init(...)
         if result and ui.panel and ui.panel ~= root then
+            if ui.set_message_overlay then ui.set_message_overlay('gift_picker',false) end
             root, components, selection, open_shown = ui.panel, {}, nil, nil
             components.picker = ui.deep_find(root, prefix .. "picker")
             if components.picker then

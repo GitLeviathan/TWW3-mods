@@ -21,6 +21,8 @@ local ui = { panel = {}, frame = component("frame"), mode = "talk", deep_find = 
     field = component("field"), speak_btn = component("speak"),
     init = function() return true end, hide = function() component("frame").visible = false end }
 ui.frame.visible = true
+local history_overlays={}
+ui.set_message_overlay=function(key,visible) history_overlays[key]=visible end
 ui.field.text, ui.speak_btn.text = "Черновик реплики", "Сказать"
 local ruler = { counterpart = "sisters", tick = function() end,
     gift_choices = function(_key, region)
@@ -52,6 +54,7 @@ local function part(id) return component(prefix .. id) end
 assert(part("open").visible and not part("picker").visible)
 click("open")
 assert(part("picker").visible and part("choice_1").text == "Форт Оберштир")
+assert(history_overlays.gift_picker==true,'Settlement picker must hide history in the same draw, before the next UI tick')
 assert(part("choice_10").text == "City 10", "The scroll list must contain items past the old eight-row page")
 assert(ui.field.text == "" and ui.speak_btn.text == "Найти")
 ui.field.text = "City 3"
@@ -59,6 +62,7 @@ assert(picker.consume_speak(), "Enter/Speak must stay in the picker")
 assert(part("choice_1").text == "City 3")
 click("back")
 assert(not part("picker").visible and not submitted)
+assert(history_overlays.gift_picker==false,'Closing the settlement picker releases only its own overlay hold')
 assert(ui.field.text == "Черновик реплики" and ui.speak_btn.text == "Сказать")
 assert(not picker.consume_speak(), "ordinary chat must retain its submit path")
 click("open")

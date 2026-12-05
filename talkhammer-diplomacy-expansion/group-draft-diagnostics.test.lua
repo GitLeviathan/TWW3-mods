@@ -1,0 +1,94 @@
+local groups=dofile('group-chat.lua')
+local function fixture()
+    local response
+    local state={data={},save=function() end}
+    local agreement=dofile('agreement.lua').new({player=function() return 'me' end,
+        relation=function(k) return k=='me' and 'player' or 'vassal' end,save=state.save})
+    local chat=groups.new({state=state,player=function() return 'me' end,contacts=function() return {a=true,b=true} end,
+        now=function() return 113 end,timeout=function() end,agreements=agreement,
+        ask=function(_,_,done) response=done; return true end})
+    local room=chat.create('Dispute',{'a','b'})
+    room.internal_dispute_id=2; room.internal_dispute_revision=1; room.internal_dispute_due=116
+    assert(agreement.propose(room,{payments={},dispute='Actual saved grievance',negotiation_until=0}))
+    local function send(proposal)
+        assert(chat.send(room.id,'Draft treaties'))
+        response({{key='a',line='Draft only',decision='accept',decision_revision=room.agreement.revision}},proposal)
+    end
+    return chat,room,send,state,function() response({}) end
+end
+local function proposal(dispute,resolves)
+    return {payments={},dispute=dispute,resolves_dispute=resolves,
+        diplomacy={{kind='trade',from='a',to='b',turns=0},{kind='non_aggression',from='a',to='b',turns=0}}}
+end
+
+-- The model explicitly resolves the linked complaint but omits its duplicate text.
+for _,empty in ipairs({'','   '}) do
+    local chat,room,send=fixture()
+    local raw=proposal(empty,true)
+    send(raw)
+    assert(room.agreement.revision==2,'A linked original complaint supplies its existing description to an explicit resolution draft')
+    assert(room.agreement.terms.dispute=='Actual saved grievance' and room.agreement.terms.resolves_dispute)
+    assert(#room.agreement.terms.diplomacy==2 and not next(room.agreement.decisions),'A fresh draft grants no consent')
+    assert(room.internal_dispute_revision==1 and raw.dispute==empty,'Do not mutate saved linkage or the model response')
+end
+do
+    local _,room,send=fixture()
+    send(proposal(nil,true))
+    assert(room.agreement.revision==2 and room.agreement.terms.dispute=='Actual saved grievance')
+end
+
+-- Outside that exact placeholder case, retain the rejection and its raw evidence.
+for _,case in ipairs({'wrong_type','unlinked','terminal','later_revision','no_description','concrete','conditional'}) do
+    local chat,room,send,state=fixture()
+    if case=='unlinked' then room.internal_dispute_id=nil end
+    if case=='terminal' then room.internal_dispute_terminal='executed' end
+    if case=='later_revision' then room.agreement.revision=2 end
+    if case=='no_description' then room.agreement.terms.dispute='' end
+    if case=='concrete' then room.agreement.terms.diplomacy={{kind='trade',from='a',to='b',turns=0}} end
+    if case=='conditional' then room.agreement.terms.condition={region='fort',owner='a',by_turn=0} end
+    local original=room.agreement
+    local raw=proposal('',case=='wrong_type' and 'true' or true)
+    send(raw)
+    assert(room.agreement==original and not room.amendment,'An invalid draft must leave the active card intact')
+    local d=room.agreement_rejection
+    assert(d,'A rejected proposal must retain bounded diagnostic evidence')
+    assert(d.reason==room.agreement_error and d.turn==113 and d.revision==original.revision)
+    assert(d.dispute_type=='string' and d.dispute=='' and d.resolves_dispute_type==type(raw.resolves_dispute))
+    assert(d.resolves_dispute==raw.resolves_dispute and d.diplomacy_count==2)
+    assert(d.diplomacy[1].kind=='trade' and d.diplomacy[2].from=='a' and d.diplomacy[2].to=='b')
+    raw.diplomacy[1].from='changed'
+    assert(d.diplomacy[1].from=='a','Diagnostic evidence must not alias mutable model output')
+    local reopened=groups.new({state=state,player=function() return 'me' end})
+    assert(reopened.get(room.id).agreement_rejection==d,'Evidence must live in persistent room state')
+end
+do
+    local _,room,send=fixture()
+    local raw=proposal('',true)
+    for i=3,40 do raw.diplomacy[i]={kind='trade',from='a',to='b',turns=0} end
+    raw.resolves_dispute=function() end
+    send(raw)
+    local d=room.agreement_rejection
+    assert(d and #d.diplomacy==8 and d.diplomacy_count==40)
+    assert(d.resolves_dispute_type=='function' and d.resolves_dispute==nil)
+    local function save_safe(value)
+        for k,v in pairs(value) do
+            assert(type(k)=='number' or type(k)=='string' and k:match('^[%a_][%w_]*$'),'Save serializer needs safe keys')
+            if type(v)=='table' then save_safe(v)
+            else assert(type(v)=='string' or type(v)=='boolean' or type(v)=='number') end
+        end
+    end
+    save_safe(d)
+end
+do
+    local _,room,send,_,finish=fixture()
+    send(proposal(string.rep('x',1000),'true'))
+    assert(#room.agreement_rejection.dispute<=256,'Diagnostic prose must remain bounded')
+    send(proposal('Actual saved grievance',true))
+    assert(not room.agreement_error and not room.agreement_rejection,'A valid draft clears stale rejection evidence')
+    finish()
+    send(proposal('',true)) -- revision 2 is concrete, so this is not the original placeholder
+    assert(room.agreement_error=='resolves_dispute' and room.agreement_rejection)
+    send(proposal('Actual saved grievance',true))
+    assert(room.amendment and not room.agreement_error and not room.agreement_rejection)
+end
+print('Group drafts: linked complaint normalization and bounded rejected-draft evidence passed')

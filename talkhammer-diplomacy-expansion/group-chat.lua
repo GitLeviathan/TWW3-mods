@@ -12,6 +12,32 @@ local function concrete(terms)
         or type(terms.commitments)=='table' and #terms.commitments>0)
 end
 
+-- Keep only one bounded descriptor, with literal serializer-safe keys and values.
+-- This is evidence, never a draft that may be adopted or executed.
+local function rejection(room,proposal,why,turn,revision)
+    local function scalar(v)
+        if type(v)=='string' then return v:sub(1,256) end
+        if type(v)=='boolean' or (type(v)=='number' and v==v and math.abs(v)<math.huge) then return v end
+    end
+    local d={reason=why,turn=turn,revision=revision or 0,internal_dispute_id=room.internal_dispute_id,
+        dispute_type=type(proposal.dispute),dispute=scalar(proposal.dispute),
+        resolves_dispute_type=type(proposal.resolves_dispute),resolves_dispute=scalar(proposal.resolves_dispute),diplomacy={}}
+    for _,field in ipairs({'payments','diplomacy','commitments'}) do
+        d[field..'_type']=type(proposal[field])
+        d[field..'_count']=type(proposal[field])=='table' and #proposal[field] or 0
+    end
+    for i=1,math.min(d.diplomacy_count,8) do
+        local item=proposal.diplomacy[i]
+        local row={value_type=type(item)}
+        if type(item)=='table' then
+            for _,field in ipairs({'kind','from','to','turns','target','minimum'}) do row[field]=scalar(item[field]) end
+        end
+        d.diplomacy[#d.diplomacy+1]=row
+    end
+    room.agreement_error=why
+    room.agreement_rejection=d
+end
+
 function groups.new(deps)
     local api, waiting, recovered = {}, {}, {}
     local state = deps.state
@@ -165,19 +191,28 @@ function groups.new(deps)
                     and not room.internal_dispute_terminal and room.internal_dispute_revision==revision
                     and trim(agreement.terms.dispute)~='' and not concrete(agreement.terms)
                     and not agreement.terms.condition
-                local promote=placeholder and concrete(proposal)
+                local candidate=proposal
+                -- Explicit resolution of this original linked complaint may reuse
+                -- its actual saved description. No parties or consent are inferred.
+                if placeholder and type(proposal)=='table' and proposal.resolves_dispute==true
+                    and (proposal.dispute==nil or type(proposal.dispute)=='string' and trim(proposal.dispute)=='') then
+                    candidate={}
+                    for k,v in pairs(proposal) do candidate[k]=v end
+                    candidate.dispute=agreement.terms.dispute
+                end
+                local promote=placeholder and concrete(candidate)
                 -- Drafting the first concrete package is not consent to either revision.
                 if not promote then api.agreements.respond(room,revision,decisions) end
-                if type(proposal)=='table' and (concrete(proposal) or trim(proposal.dispute)~='') then
+                if type(candidate)=='table' and (concrete(candidate) or trim(candidate.dispute)~='') then
                     if agreement and agreement.status=='discussion' and not promote then
-                        local normalized,why=api.agreements.validate(room,proposal)
-                        if normalized then room.amendment=normalized; room.agreement_error=nil
-                        else room.agreement_error=why end
+                        local normalized,why=api.agreements.validate(room,candidate)
+                        if normalized then room.amendment=normalized; room.agreement_error=nil; room.agreement_rejection=nil
+                        else rejection(room,proposal,why,turn,revision) end
                     else
-                        local ok,why=api.agreements.propose(room,proposal)
+                        local ok,why=api.agreements.propose(room,candidate)
                         new_proposal=not not ok
-                        if ok then room.agreement_error=nil; room.amendment=nil end
-                        if not ok then room.agreement_error=why end
+                        if ok then room.agreement_error=nil; room.agreement_rejection=nil; room.amendment=nil end
+                        if not ok then rejection(room,proposal,why,turn,revision) end
                     end
                 end
                 state.save()
