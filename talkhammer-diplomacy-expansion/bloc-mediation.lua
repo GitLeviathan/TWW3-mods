@@ -1,0 +1,273 @@
+-- Guards TalkHammer's own diplomatic actions; this does not block the game's native AI.
+local mediation={}
+function mediation.install(deps,module)
+    local cm,state,ruler=deps.cm,deps.state,deps.ruler or {}
+    local actions,parley,vassals=deps.actions or {},deps.parley or {},deps.vassals or {}
+    local service,bypass
+    local function now() return cm:turn_number() end
+    local function player() return cm:get_local_faction_name(true) end
+    local function tr(en,ru) return deps.language and deps.language()=='ru' and ru or en end
+    local function save() if state.save then state.save() end end
+    local function live(key)
+        if type(key)~='string' or key=='' then return end
+        local ok,f=pcall(function() return cm:get_faction(key) end)
+        if not ok or not f then return end
+        local valid=pcall(function() assert(not f:is_null_interface() and not f:is_dead()) end)
+        if valid then return f end
+    end
+    local function bool(f,method,other)
+        local ok,result=pcall(function() return f[method](f,other) end)
+        return ok and result==true
+    end
+    local function relation(key)
+        local f,me=live(key),live(player())
+        if not f or not me then return 'outside' end
+        if key==player() then return 'player' end
+        if bool(f,'is_human') then return 'outside' end
+        if bool(f,'is_vassal_of',me) then return 'vassal' end
+        if bool(f,'allied_with',me) then return 'ally' end
+        return 'outside'
+    end
+    local function protected(a,b) return a~=b and relation(a)~='outside' and relation(b)~='outside' end
+    local function at_war(a,b)
+        local f,g=live(a),live(b);if not f or not g then return nil end
+        local ok,result=pcall(function() return f:at_war_with(g) end)
+        if ok and type(result)=='boolean' then return result end
+    end
+    local function label(key)
+        local fn=ruler.label_for or (deps.world or {}).name_of
+        local ok,name=pcall(fn,key)
+        return ok and type(name)=='string' and name or key
+    end
+    local function intent(d)
+        if d.kind=='rebellion' then return label(d.from)..tr(' petitions to leave the rule of ',' просит освободить его от власти ')..label(d.to) end
+        if d.kind=='cool' then return label(d.from)..tr(' seeks to worsen relations with ',' намерен ухудшить отношения с ')..label(d.to) end
+        if d.kind=='treaty' then return label(d.from)..tr(' seeks to terminate a treaty with ',' намерен разорвать договор с ')..label(d.to) end
+        return label(d.from)..tr(' seeks war with ',' намерен начать войну с ')..label(d.to)
+    end
+    local function allegations(d)
+        local f=d.facts or {};local lines={}
+        for _,k in ipairs({'why','stakes'}) do if type(f[k])=='string' and f[k]~='' then lines[#lines+1]=f[k] end end
+        if #lines>0 then return tr('Stated allegations/reasons (not independently verified): ','Заявленные причины и претензии (независимо не проверены): ')..table.concat(lines,'; ') end
+        return tr('The autonomy system proposed hostility but supplied no concrete grievance. State a claim as your position; do not invent an accomplished betrayal or event as fact.',
+            'Автономия предложила враждебное действие без конкретной претензии. Изложи свою позицию, не выдумывай уже совершённое предательство или событие.')
+    end
+    local function context(key)
+        local lines={}
+        for _,d in ipairs(service.pending()) do
+            if not key or d.from==key or d.to==key then
+                lines[#lines+1]=intent(d)..'. '..tr('No hostile action has been executed. Mediation until player turn ',
+                    'Враждебное действие ещё не исполнено. Срок переговоров: ход игрока ')..d.due..'. '..d.reason..' '..allegations(d)..' '..tr('Dispute #','Спор №')..d.id..': /dispute resolve '..d.id
+            end
+        end
+        if #lines==0 then return '' end
+        return '\nINTERNAL BLOC GRIEVANCES:\n'..table.concat(lines,'\n')
+            ..'\nDiscuss positions and remedies; do not claim war or secession already happened. Consent to a completed settlement ends the grievance; cancelling a card does not.'
+    end
+    local old_run,old_apply,old_rebel=parley.run,parley.apply,vassals.rebel
+    local handlers=actions.handlers or {}
+    local old_war=handlers.declare_war and handlers.declare_war.run
+    local concludes={}
+    for kind,fn in pairs(actions.CONCLUDE or {}) do
+        if type(kind)=='string' and kind:match('^break ') and type(fn)=='function' then concludes[kind]=fn end
+    end
+    local function allowed(a,b,action)
+        return bypass and bypass.from==a and bypass.to==b and (bypass.action==action or bypass.action=='rebel' and action=='war')
+    end
+    local function execute(d)
+        if actions.blocked then return false end
+        local fact=d.facts or {};local action=fact.action
+        bypass={from=d.from,to=d.to,action=action}
+        local ok,result=pcall(function()
+            if action=='rebel' and old_rebel then return old_rebel(d.from,d.to,now()) end
+            if action=='war' and old_war then return old_war(d.from,d.to) end
+            if action=='cool' and old_apply then return old_apply('cool',d.from,d.to) end
+            if action=='conclude' and concludes[fact.treaty] then return concludes[fact.treaty](d.from,d.to) end
+            return false
+        end)
+        bypass=nil
+        return ok and result~=false
+    end
+    local function publish_outcomes()
+        if not service then return end
+        for _,d in ipairs(service.list()) do
+            if d.status~='pending' and d.status~='executing' and not d.outcome_reported then
+                local line
+                if d.status=='executed' then
+                    line=d.kind=='war' and tr('War declaration verified: ','Объявление войны подтверждено: ')
+                        or d.kind=='rebellion' and tr('Departure from vassalage verified: ','Выход из вассалитета подтверждён: ')
+                        or tr('Native hostile action accepted: ','Враждебное действие принято игрой: ')
+                elseif d.status=='resolved' then line=tr('Dispute settled: ','Спор урегулирован: ')
+                elseif d.status=='already_war' then line=tr('War already exists; no new declaration issued: ','Война уже идёт; новое объявление не исполнено: ')
+                elseif d.status=='cancelled' then line=tr('Dispute closed after circumstances changed; no action executed: ','Спор закрыт из-за изменения обстоятельств; действие не исполнено: ')
+                else line=tr('Hostile action not confirmed; inspect current relations: ','Враждебное действие не подтверждено; проверь текущие отношения: ') end
+                line=line..label(d.from)..' / '..label(d.to)..' (#'..d.id..', '..tostring(d.outcome or d.status)..')'
+                d.outcome_reported=true;save()
+                if state.remember then pcall(state.remember,d.from,now(),line,'ruler');pcall(state.remember,d.to,now(),line,'ruler') end
+                if ruler.news_add then pcall(ruler.news_add,now(),line,'audience',{d.from,d.to},true) end
+                local room=d.room_id and deps.chat and deps.chat.get and deps.chat.get(d.room_id)
+                if room then
+                    room.messages=room.messages or {};room.messages[#room.messages+1]={key=player(),line=line,turn=now()}
+                    local a=room.agreement
+                    if a and a.status=='discussion' and room.internal_dispute_revision==a.revision then a.status='cancelled' end
+                    room.internal_dispute_terminal=d.status;save()
+                    if deps.changed then pcall(deps.changed,room.id) end
+                end
+            end
+        end
+    end
+    service=module.new({state=state,player=player,turn=now,protected=protected,relation=relation,
+        alive=function(key) return live(key)~=nil end,at_war=at_war,
+        eligible=function() return not actions.blocked,'actions_blocked' end,execute=execute,
+        verify=function(d)
+            if d.kind=='war' then return at_war(d.from,d.to)==true end
+            if d.kind=='rebellion' then return live(d.from)~=nil and not bool(live(d.from),'is_vassal_of',live(d.to)) end
+            return true -- cool/treaty expose no authoritative result reader; native function accepted.
+        end,
+        defer=cm.callback and function(fn) cm:callback(function() fn();publish_outcomes() end,1) end or nil,
+        notify=function(d)
+            local line=intent(d)..'. '..tr('Hostile action postponed until turn ','Враждебное действие отложено до хода ')..d.due..'. '..d.reason..' '..allegations(d)..' '..tr('To settle explicitly as suzerain, use ','Для явного урегулирования от имени сюзерена: ')..'/dispute resolve '..d.id..' (/disputes)'
+            if not state.remember or not ruler.news_add then return false end
+            state.remember(d.from,now(),line,'ruler');state.remember(d.to,now(),line,'ruler')
+            ruler.news_add(now(),line,'audience',{d.from,d.to},true)
+            return true
+        end,
+        discuss=function(d)
+            local chat=deps.chat
+            if d.from~=player() and d.to~=player() and chat and chat.create and chat.agreements then
+                local room=chat.create(tr('Dispute: ','Спор: ')..label(d.from)..' / '..label(d.to),{d.from,d.to})
+                if not room then return false end
+                room.internal_dispute_id=d.id;room.internal_dispute_due=d.due
+                local proposed=chat.agreements.propose(room,{dispute=intent(d)..'. '..d.reason..' '..tr('Escalation deadline: turn ','Срок до обострения: ход ')..d.due,negotiation_until=0,payments={},diplomacy={}})
+                if not proposed then return false end
+                room.internal_dispute_revision=room.agreement and room.agreement.revision
+                save()
+                if not chat.send(room.id,tr('Both rulers: state your position and possible remedies. War and secession have not been declared. This is mediation before any hostile action.',
+                    'Оба правителя: изложите свои позиции и способы урегулирования. Война и выход из подчинения ещё не объявлены. Сначала обсудите претензии.')..' '..allegations(d)) then return false end
+                return room.id
+            end
+            if ruler.request_audience then
+                local who=d.from==player() and d.to or d.from
+                return ruler.request_audience(now(),who)~=nil
+            end
+            return false
+        end})
+    if ruler.subject_for then
+        local original=ruler.subject_for
+        ruler.subject_for=function(key,...)
+            for _,d in ipairs(service.pending()) do
+                if (d.from==key and d.to==player()) or (d.to==key and d.from==player()) then
+                    return intent(d)..'. '..d.reason..' '..allegations(d)..' /dispute resolve '..d.id..' '..tr('Discuss a remedy before any rebellion or war. No hostile action has happened yet.',
+                        'Обсуди выход из спора до восстания или войны. Враждебное действие ещё не произошло.'),{kind='internal_dispute',dispute_id=d.id}
+                end
+            end
+            return original(key,...)
+        end
+    end
+    if ruler.identity then
+        local original=ruler.identity
+        ruler.identity=function(key,...) return original(key,...)..context(key) end
+    end
+    if ruler.talk_to then
+        local original=ruler.talk_to
+        ruler.talk_to=function(key,text,...)
+            local command=type(text)=='string' and text:match('^%s*(.-)%s*$') or ''
+            local resolve=command:match('^/dispute resolve (%d+)$')
+            if command~='/disputes' and not resolve then return original(key,text,...) end
+            local line,other
+            if resolve then
+                local found
+                for _,d in ipairs(service.pending()) do
+                    local subject=d.from==player() and d.to or d.to==player() and d.from or nil
+                    if d.id==tonumber(resolve) and subject and relation(subject)=='vassal'
+                        and (key==player() or key==subject) then found=d;break end
+                end
+                if found then
+                    service.settle(found.id,'explicit_player_arbitration');found.outcome_reported=true;save()
+                    line=tr('Dispute resolved by explicit suzerain decision: #','Спор урегулирован явным решением сюзерена: №')..found.id
+                    other=found.from==key and found.to or found.from
+                else line=tr('No pending dispute with this ruler has that id.','У этого правителя нет ожидающего спора с таким номером.') end
+            else
+                line=context(key==player() and nil or key)
+                if line=='' then line=tr('No pending internal bloc grievances.','Нет ожидающих споров внутри блока.') end
+            end
+            if state.remember then
+                state.remember(key,now(),line,'ruler')
+                if other and other~=key then state.remember(other,now(),line,'ruler') end
+            end
+            if ruler.news_add then ruler.news_add(now(),line,'audience',{key,other},true) end
+            if ruler.show_conversation then pcall(ruler.show_conversation,key) end
+            return true
+        end
+    end
+    if ruler.handle_command then
+        local original=ruler.handle_command
+        ruler.handle_command=function(command,...)
+            if type(command)=='table' and (command.cmd=='disputes' or command.cmd=='dispute') then
+                local key=ruler.counterpart or player()
+                return ruler.talk_to(key,'/'..command.cmd..(command.text and command.text~='' and ' '..command.text or ''))
+            end
+            return original(command,...)
+        end
+    end
+    local function guard(a,b,kind,reason,facts)
+        if not protected(a,b) then return false end
+        if kind=='war' and at_war(a,b)==true then return false end
+        service.raise(a,b,kind,reason,facts)
+        return true
+    end
+    if old_run then parley.run=function(pair,turn,...)
+        if type(pair)=='table' and pair.kind=='war' and guard(pair.a,pair.b,'war',
+            tr('A proposed hostile meeting requires mediation first.','Намерение начать враждебные переговоры требует предварительного разбора претензий.'),
+            {action='war',why=pair.why,stakes=pair.stakes}) then
+            if type(pair.after)=='function' then pcall(pair.after) end
+            return false,'internal bloc mediation pending'
+        end
+        return old_run(pair,turn,...)
+    end end
+    if old_apply then parley.apply=function(outcome,a,b,...)
+        if (outcome=='war' or outcome=='cool') and not allowed(a,b,outcome)
+            and guard(a,b,outcome,tr('A hostile diplomatic outcome was proposed.','Предложено враждебное дипломатическое действие.'),{action=outcome}) then
+            return false,'internal bloc mediation pending'
+        end
+        return old_apply(outcome,a,b,...)
+    end end
+    if old_war then handlers.declare_war.run=function(a,b,...)
+        if not allowed(a,b,'war') and guard(a,b,'war',tr('The ruler seeks a declaration of war.','Правитель намерен объявить войну.'),{action='war'}) then
+            return false,'internal bloc mediation pending'
+        end
+        return old_war(a,b,...)
+    end end
+    if old_rebel then vassals.rebel=function(key,me,turn,...)
+        if not allowed(key,me,'rebel') and me==player() and relation(key)=='vassal'
+            and guard(key,me,'rebellion',tr('The vassal petitions the suzerain before considering rebellion.','Вассал сначала обращается к сюзерену, прежде чем решиться на восстание.'),{action='rebel'}) then
+            return false,'internal bloc mediation pending'
+        end
+        return old_rebel(key,me,turn,...)
+    end end
+    for kind,original in pairs(concludes) do
+        local treaty,fn=kind,original
+        actions.CONCLUDE[treaty]=function(a,b,...)
+            if not allowed(a,b,'conclude') and guard(a,b,'treaty',tr('The ruler seeks to terminate ','Правитель намерен разорвать ')..treaty,{action='conclude',treaty=treaty}) then
+                return false,'internal bloc mediation pending'
+            end
+            return fn(a,b,...)
+        end
+    end
+    local function tick()
+        for _,d in ipairs(service.pending()) do
+            if d.room_id and deps.chat and deps.chat.get then
+                local room=deps.chat.get(d.room_id)
+                if room and room.agreement and room.agreement.status=='complete' then service.settle(d.id,'completed_mediation_agreement') end
+            end
+        end
+        service.tick();publish_outcomes()
+    end
+    if deps.core and deps.core.add_listener then
+        deps.core:add_listener('TalkHammerInternalBlocMediation','FactionTurnStart',function(event)
+            return event:faction():name()==player()
+        end,function() tick() end,true)
+    end
+    return {tick=tick,context=context,list=service.list,pending=service.pending,settle=service.settle,service=service}
+end
+return mediation
