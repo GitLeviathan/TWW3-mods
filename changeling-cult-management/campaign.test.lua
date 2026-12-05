@@ -218,10 +218,10 @@ event("ForeignSlotManagerCreatedEvent", {
 assert(#issued==2)
 flush()
 click("preset")
-assert(not ui("preset_apply").enabled,"A preset needs an explicitly selected cult")
 click("preset_missing_pick2")
-assert(ui("preset_missing_pick2").state=="selected" and ui("preset_offer").text:find("new",1,true))
-click("preset_apply")
+assert(ui("preset_missing_pick2").text=="Убрать" and ui("total").text=="Всего   1000 зол. · 10 рес.",
+    "Picking a preset cult immediately adds its jobs to the shared queue")
+assert(ui("review").text=="Проверить очередь" and #issued==2)
 supplies=0; click("review")
 assert(#issued==2 and ui("feedback").text:find("Не хватает",1,true))
 supplies=50; click("review")
@@ -430,10 +430,8 @@ assert(ui("preset_missing_status3").text=="Нет дохода и гримуар
 click("preset_missing_next")
 assert(ui("preset_missing_page").text=="2 / 2" and ui("preset_missing_place1").text=="econ7")
 assert(not ui("preset_missing_bg2").visible)
-click("preset_missing_pick1")
-assert(ui("preset_missing_selection1").visible and ui("preset_offer").text:find("econ7",1,true))
 click("preset_missing_previous")
-assert(ui("preset_offer").text:find("econ7",1,true),"Changing overview page preserves the selected cult")
+assert(ui("preset_missing_page").text=="1 / 2")
 click("preset_slot3")
 assert(ui("preset_option16").visible and ui("preset_missing_place1").visible)
 assert(not ui("mode").visible and not ui("preset_save").visible,
@@ -453,38 +451,105 @@ entries[1].economy={present={gold=true,diplomacy=true},pending={gold=true}}
 locations.second=region("second",100)
 add_site("second",601,growth.."symbiotic_1")
 entries[2].economy={present={gold=true,diplomacy=true},pending={}}
-rescan();click("preset");click("preset_missing_pick1")
+rescan();click("preset")
 for i,index in ipairs({2,1,4}) do click("preset_slot"..i);click("preset_option"..index) end
 local before_preset=#issued
-click("preset_apply")
+click("preset_missing_pick1")
 assert(#issued==before_preset and ui("total").text=="Всего   1000 зол. · 10 рес.",
-    "Preparation builds only missing grimoires and does not issue orders yet")
-assert(ui("queue_items").text:find("partial",1,true) and ui("review").text=="Поставить в очередь")
+    "Selecting builds only missing grimoires and does not issue orders yet")
+assert(ui("queue_items").text:find("partial",1,true) and ui("review").text=="Проверить очередь")
 click("preset_missing_pick2")
-assert(not ui("clear").enabled and #issued==before_preset,"Changing target cancels the prepared preset")
-click("preset_missing_pick1");click("preset_apply")
-click("preset_slot2");click("preset_option1")
-assert(not ui("clear").enabled,"Editing the visible preset cancels its old prepared orders")
-click("preset_apply")
-entries[1].economy.present.books=true
-rescan()
-assert(not ui("preset_apply").enabled and not ui("clear").enabled,
-    "A target that becomes fully provided clears both its selection and prepared orders")
-entries[1].economy.present.books=nil;table.remove(entries,2)
-rescan();click("preset_missing_pick1");click("preset_apply")
+assert(ui("total").text=="Всего   2000 зол. · 20 рес." and ui("preset_missing_selection1").visible
+    and ui("preset_missing_selection2").visible,"Several cults share one selection queue")
+click("preset_missing_pick1")
+assert(ui("total").text=="Всего   1000 зол. · 10 рес." and ui("preset_missing_selection2").visible)
+click("preset_missing_pick1")
+click("preset_slot1");click("preset_option10")
+assert(ui("total").text=="Всего   2000 зол. · 20 рес.","Editing icons preserves previously selected jobs")
+click("books");click("preset")
+assert(ui("preset_missing_selection1").visible and ui("preset_missing_selection2").visible)
+assert(ui("preset_missing_all").text=="Снять страницу")
+click("preset_missing_all");assert(not ui("clear").enabled)
+click("preset_missing_all");assert(ui("total").text=="Всего   2000 зол. · 20 рес.")
+click("review")
+assert(#issued==before_preset and ui("review").text=="Поставить в очередь")
 click("review")
 assert(#issued==before_preset+1 and issued[#issued].region=="partial" and issued[#issued].level==growth.."symbiotic_1")
-enqueued[600]=true;entries[1].economy.present.books=true;entries[1].economy.pending.books=true;flush()
-assert(not ui("preset_apply").enabled and ui("preset_offer").text:find("Культов в списке: 0",1,true),
-    "A fully provided cult disappears and its selection is cleared after queue confirmation")
+enqueued[600],enqueued[601]=true,true
+for _,manager in ipairs(entries) do manager.economy.present.books=true;manager.economy.pending.books=true end
+flush()
+assert(#issued==before_preset+2 and issued[#issued].region=="second")
+assert(not ui("clear").enabled and ui("preset_offer").text:find("Культов в списке: 0",1,true))
 assert(open.tooltip:find("0",1,true))
+
+-- Page selection has the same behavior as ordinary rows: preserve another
+-- page and unrelated work, allow selection while unaffordable, and clear all.
+entries={}
 locations.regular=region("regular",100)
-add_site("regular",602,growth.."symbiotic_1")
-entries[2].economy={present={},pending={}}
+job("regular",800,growth.."symbiotic_2",growth.."symbiotic_1")
+entries[1].economy={present={gold=true,books=true},pending={}}
+rescan();click("books");click("books_lane_pick1")
+for i=1,7 do
+    local name="page"..i;locations[name]=region(name,100);add_site(name,810+i,growth.."symbiotic_1")
+    entries[#entries].economy={present={gold=true,diplomacy=true},pending={}}
+end
+rescan();click("preset")
+gold,supplies=0,0
+local saved_find,saved_match=string.find,string.match
+string.find=function(value,pattern,init,plain) assert(plain==true);return saved_find(value,pattern,init,plain) end
+string.match=function() error("Preset page selection must not invoke native patterns") end
+local bulk_ok,bulk_error=pcall(function() click("preset_missing_all") end)
+string.find,string.match=saved_find,saved_match
+assert(bulk_ok,bulk_error)
+assert(ui("total").text=="Всего   7000 зол. · 70 рес.","Preset page preserves ordinary selections and permits shortages")
+local before_bulk=#issued
+click("review")
+assert(#issued==before_bulk and not ui("review").enabled and ui("feedback").text:find("Не хватает",1,true))
+gold,supplies=20000,200
+click("preset_missing_next");click("preset_missing_pick1")
+assert(ui("total").text=="Всего   8000 зол. · 80 рес.")
+click("gold");click("preset")
+assert(ui("preset_missing_page").text=="2 / 2" and ui("preset_missing_selection1").visible)
+click("preset_missing_previous");click("preset_missing_all")
+assert(ui("total").text=="Всего   2000 зол. · 20 рес.","Deselecting page preserves the other page and ordinary work")
+click("preset_missing_next")
+assert(ui("preset_missing_pick1").text=="Убрать")
+click("clear")
+assert(ui("preset_missing_pick1").text=="Выбрать" and not ui("clear").enabled)
+entries={entries[1]}
 rescan();click("books");click("books_lane_pick1");click("review")
 assert(ui("review").text=="Поставить в очередь")
 rescan()
 assert(ui("review").text=="Поставить в очередь" and ui("total").text=="Всего   1000 зол. · 10 рес.",
     "Inventory refresh must preserve an ordinary prepared queue with no preset target")
+
+-- A preset reserves slots already selected through ordinary tabs and skips
+-- those categories, so deselecting the preset cannot erase unrelated work.
+click("clear");entries={}
+locations.reserve=region("reserve",100)
+add_site("reserve",900,income)
+entries[1].economy={present={diplomacy=true},pending={}}
+local regular_scan=env.native.scan
+env.native.scan=function(faction,buildings,name)
+    if name~="reserve" then return regular_scan(faction,buildings,name) end
+    return {
+        {region=name,slot=900,kind="build",level=growth.."symbiotic_1",gold=1000,supplies=10,turns=2},
+        {region=name,slot=901,kind="build",level=growth.."symbiotic_1",gold=1000,supplies=10,turns=2},
+    }
+end
+rescan();click("gold");click("filter_reset");click("books_lane_pick1")
+click("preset");click("preset_missing_pick1")
+assert(ui("total").text=="Всего   2000 зол. · 20 рес.","Preset adds only missing books in an unreserved slot")
+click("preset_missing_pick1")
+assert(ui("total").text=="Всего   1000 зол. · 10 рес.","Removing a preset preserves the income selected through its ordinary tab")
+env.native.scan=regular_scan
+
+click("clear");entries={}
+locations.zero=region("zero",0)
+job("zero",950,"wh3_dlc24_tze_the_changeling_income_symbiotic_2",income)
+entries[1].economy={present={gold=true},pending={}}
+rescan();click("gold")
+assert(ui("books_lane_pick1").visible and ui("books_lane_gain1").text=="+0.0 зол./ход\nДоход без изменений",
+    "An available zero-income upgrade must be rendered without a payback claim")
 print("Cult management campaign: branch columns, change-type alternatives, shared queue, independent sorting/paging/filters, presets and target revalidation passed")
 math.huge=standard_huge

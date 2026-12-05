@@ -43,7 +43,7 @@ local opener, panel
 local controls, pending, selections, selected_slots, recent = {}, {}, {}, {}, {}
 local scan_jobs, scan_sites = {}, {}
 local missing_sites, missing_page = {}, 1
-local selected_preset_region, inventory_ready
+local preset_jobs, inventory_ready = {}, false
 local missing_actions={}
 for i=1,per_page do missing_actions["preset_missing_pick"..i]=i end
 local rows, tab, page = {gold={}, books={}, spread={}, remove={}, conversion={}}, "gold", 1
@@ -68,7 +68,7 @@ local scan_id = 0
 local feedback = ""
 local show_preset, picker_slot = false, nil
 local page_jobs = {}
-local render, refresh, drain_presets
+local render, refresh, drain_presets, prepare_preset
 
 local function log(value)
     out("CULT_MANAGEMENT|" .. tostring(value))
@@ -218,6 +218,7 @@ end
 
 local function reset_selection()
     selections, selected_slots, reviewing = {}, {}, nil
+    preset_jobs={}
     queue_page = 1
 end
 
@@ -240,6 +241,26 @@ end
 local function is_selected(job)
     local selected = selected_slots[job.slot]
     return selected and management.same(selected, job)
+end
+
+local function preset_selected(region)
+    for _,job in ipairs(preset_jobs[region] or {}) do if is_selected(job) then return true end end
+    return false
+end
+
+local function preset_page_entries()
+    local entries={}
+    for i=1,per_page do
+        local entry=missing_sites[(missing_page-1)*per_page+i]
+        if entry then entries[#entries+1]=entry end
+    end
+    return entries
+end
+
+local function preset_page_selected()
+    local entries=preset_page_entries()
+    for _,entry in ipairs(entries) do if not preset_selected(entry.region) then return false end end
+    return #entries>0
 end
 
 local function page_selected(jobs)
@@ -291,12 +312,6 @@ local function offers()
     for key in pairs(pending) do candidates[#candidates + 1] = key end
     table.sort(candidates)
     return candidates
-end
-
-local function selected_preset_cult()
-    for _,entry in ipairs(missing_sites) do
-        if entry.region==selected_preset_region then return entry end
-    end
 end
 
 local function allowance(gold, supplies)
@@ -401,7 +416,7 @@ end
 local function draw_missing_cults()
     local last=math.max(1,math.ceil(#missing_sites/per_page))
     missing_page=math.min(missing_page,last)
-    for _,id in ipairs({"heading","previous","next","page"}) do visible("preset_missing_"..id,show_preset) end
+    for _,id in ipairs({"heading","previous","next","page","all"}) do visible("preset_missing_"..id,show_preset) end
     write("preset_missing_heading","Нет дохода / гримуаров · "..#missing_sites)
     visible("preset_missing_empty",show_preset and #missing_sites==0)
     write("preset_missing_empty",scanning and "Обновляю список культов…" or "У всех культов есть доход и гримуары\nили уже идёт их строительство.")
@@ -410,7 +425,7 @@ local function draw_missing_cults()
         for _,id in ipairs({"bg","place","province","status","pick"}) do
             visible("preset_missing_"..id..i,show_preset and entry~=nil)
         end
-        local selected=entry and entry.region==selected_preset_region
+        local selected=entry and preset_selected(entry.region)
         visible("preset_missing_selection"..i,show_preset and not not selected)
         if entry then
             write("preset_missing_place"..i,entry.site.name)
@@ -419,12 +434,14 @@ local function draw_missing_cults()
             write("preset_missing_status"..i,entry.missing_gold and entry.missing_books and "Нет дохода и гримуаров"
                 or entry.missing_gold and "Нет дохода" or "Нет гримуаров")
             control("preset_missing_province"..i):SetTooltipText(entry.site.province or "",true)
-            button("preset_missing_pick"..i,selected and "Выбран" or "Выбрать",not busy and not scanning,selected)
+            button("preset_missing_pick"..i,selected and "Убрать" or "Выбрать",not busy and not scanning,selected)
         end
     end
     write("preset_missing_page",missing_page.." / "..last)
     button("preset_missing_previous","Назад",missing_page>1 and not scanning and not busy)
     button("preset_missing_next","Далее",missing_page<last and not scanning and not busy)
+    button("preset_missing_all",preset_page_selected() and "Снять страницу" or "Выбрать страницу",
+        #preset_page_entries()>0 and not scanning and not busy)
 end
 
 function render()
@@ -452,7 +469,7 @@ function render()
     draw_filters(active, count)
     write("sort", scanning and "Обновляю список работ…" or (count == 0 and
         (next(filters[tab]) and "Нет работ по выбранным фильтрам."
-            or tab == "gold" and not change_type and "Нет работ с прибавкой золота. Симбиоз зависит от дохода поселения." or "Подходящих работ нет.")
+            or tab == "gold" and not change_type and "Нет доступных работ. Строящиеся и сносимые ячейки заняты." or "Подходящих работ нет.")
         or next(filters[tab]) and ((tab == "books" and "Вариантов в списках: " or "Работ по фильтрам: ") .. count)
         or change_type and "Смена типа: выбери перестройки, затем проверь общую очередь"
         or tab ~= "remove" and "Слева только Симбионт · справа только Паразит · обычные улучшения без смены типа"
@@ -491,15 +508,14 @@ function render()
 
     local choosing = show_preset and picker_slot ~= nil
     visible("preset_heading", show_preset)
-    for _,id in ipairs({"mode_label","mode","preset_save","preset_offer","preset_apply"}) do
+    for _,id in ipairs({"mode_label","mode","preset_save","preset_offer"}) do
         visible(id,show_preset and not choosing)
     end
     draw_missing_cults()
     write("preset_heading", "Пресет построек")
-    local target=selected_preset_cult()
-    write("preset_offer","Культов в списке: "..#missing_sites.."\n"..(target and ("Выбран культ\n"..target.site.name) or "Выбери культ в списке справа."))
-    control("preset_offer"):SetTooltipText(target and target.site.name or "",true)
-    button("preset_apply", "Подготовить работы", target~=nil and not busy and not scanning)
+    local chosen=0
+    for region in pairs(preset_jobs) do if preset_selected(region) then chosen=chosen+1 end end
+    write("preset_offer","Культов в списке: "..#missing_sites.."\nВыбрано культов: "..chosen.."\nВыбери работы и проверь очередь.")
     for i = 1, catalog.preset_slots do
         visible("preset_label" .. i, show_preset and not choosing)
         visible("preset_slot" .. i, show_preset)
@@ -592,10 +608,6 @@ function refresh()
         if index < count then cm:real_callback(scan, 25); return end
         scan_jobs, scan_sites = jobs, sites
         missing_sites=management.missing_economy(sites)
-        if not selected_preset_cult() then
-            if reviewing and reviewing.preset_region and reviewing.preset_region==selected_preset_region then reset_selection() end
-            selected_preset_region=nil
-        end
         inventory_ready=true
         update_opener()
         apply_filters()
@@ -679,6 +691,21 @@ local function execute(queue, origin)
             for i = completed + 1, #queue do remaining[#remaining + 1] = queue[i].level end
             pending[origin] = #remaining > 0 and remaining or nil
             save_inbox()
+        elseif completed>0 then
+            local touched={}
+            for i=1,completed do
+                local job=queue[i]
+                if job.preset_region and pending[job.preset_region] then touched[job.preset_region]={} end
+            end
+            for i=completed+1,#queue do
+                local job=queue[i]
+                if touched[job.preset_region] then
+                    local remaining=touched[job.preset_region]
+                    remaining[#remaining+1]=job.level
+                end
+            end
+            for region,remaining in pairs(touched) do pending[region]=#remaining>0 and remaining or nil end
+            if next(touched) then save_inbox() end
         end
         refresh()
         if not panel or not panel:Visible() then log(feedback) end
@@ -717,7 +744,7 @@ local function execute(queue, origin)
     return true
 end
 
-local function prepare_preset(region, manual)
+function prepare_preset(region, manual)
     local levels = {}
     local offered = manual and draft.levels or type(pending[region]) == "table" and pending[region] or preset.levels
     local present={}
@@ -729,6 +756,12 @@ local function prepare_preset(region, manual)
         local site=site_of(location,manager)
         if not site then return nil,"Культ больше недоступен." end
         present=site.groups
+        for _,job in ipairs(selections) do
+            if job.region==region and job.kind~="remove" then
+                local group=catalog.preset_group(job.level)
+                if group then present[group]=true end
+            end
+        end
     end
     local configured=false
     for _,value in ipairs(offered) do
@@ -739,16 +772,36 @@ local function prepare_preset(region, manual)
             if not present[building.group] then levels[#levels+1]=value end
         end
     end
-    if manual and configured and #levels==0 then return nil,"Все категории пресета уже построены или строятся." end
+    if manual and configured and #levels==0 then return nil,"Все категории пресета уже построены, строятся или выбраны." end
     if #levels == 0 then return nil, "В пресете нет построек." end
     local ok, jobs = pcall(native.scan, player(), catalog.preset_builds, region)
     if not ok then log(jobs); return nil, "Не удалось прочитать культ." end
+    if manual then
+        local available={}
+        for _,job in ipairs(jobs) do if not selected_slots[job.slot] then available[#available+1]=job end end
+        jobs=available
+    end
     local plan = management.preset(jobs, catalog.preset_builds, region, levels)
     if not plan then return nil, "Не все постройки пресета доступны в этом культе." end
-    local gold, supplies = management.total(plan)
-    local shortage = allowance(gold, supplies)
-    if shortage then return nil, shortage end
+    if not manual then
+        local gold, supplies = management.total(plan)
+        local shortage = allowance(gold, supplies)
+        if shortage then return nil, shortage end
+    end
     return plan
+end
+
+local function choose_preset(entry,enabled)
+    if not enabled then
+        for _,job in ipairs(preset_jobs[entry.region] or {}) do if is_selected(job) then choose(job,false) end end
+        preset_jobs[entry.region]=nil
+        return true
+    end
+    local plan,reason=prepare_preset(entry.region,true)
+    if not plan then return false,reason end
+    for _,job in ipairs(plan) do job.preset_region=entry.region;choose(job,true) end
+    preset_jobs[entry.region]=plan
+    return true
 end
 
 function drain_presets()
@@ -815,7 +868,7 @@ local function click(id)
     end
     if not panel or not panel:Visible() then return end
     local action = id:sub(6)
-    local page_action = action == "books_lane_all" or action == "supplies_lane_all"
+    local page_action = action == "books_lane_all" or action == "supplies_lane_all" or action == "preset_missing_all"
     if page_action then page_ui_probe("before_selection") end
     if action == "close" then picker_slot, filter_column = nil, nil; panel:SetVisible(false); return end
     if busy then return end
@@ -836,9 +889,18 @@ local function click(id)
     elseif show_preset and not scanning and missing_actions[action] then
         local entry=missing_sites[(missing_page-1)*per_page+missing_actions[action]]
         if entry then
-            if reviewing and reviewing.preset_region and selected_preset_region~=entry.region then reset_selection() end
-            selected_preset_region=entry.region
+            local ok,reason=choose_preset(entry,not preset_selected(entry.region))
+            if not ok then feedback=entry.site.name.."\n"..reason end
         end
+    elseif show_preset and not scanning and action=="preset_missing_all" then
+        local enabled,skipped=not preset_page_selected(),0
+        for _,entry in ipairs(preset_page_entries()) do
+            if not enabled or not preset_selected(entry.region) then
+                local ok=choose_preset(entry,enabled)
+                if not ok then skipped=skipped+1 end
+            end
+        end
+        if skipped>0 then feedback="Не выбрано культов: "..skipped..". Проверь доступность построек пресета." end
     elseif tab ~= "remove" and not show_preset and lane_actions[action] and not scanning then
         local instruction = lane_actions[action]
         local lane, command = instruction.lane, instruction.command
@@ -874,7 +936,6 @@ local function click(id)
             apply_filters()
         end
     elseif show_preset and picker_slot and action == "picker_clear" then
-        if reviewing and reviewing.preset_region then reset_selection() end
         draft.levels[picker_slot], picker_slot = "", nil
     elseif action == "picker_cancel" then
         picker_slot = nil
@@ -897,16 +958,6 @@ local function click(id)
         end
     elseif action == "preset_save" then
         save_preset()
-    elseif action == "preset_apply" then
-        local target=selected_preset_cult()
-        if target and not scanning then
-            local plan, reason = prepare_preset(target.region,true)
-            if plan then
-                reset_selection()
-                for _, job in ipairs(plan) do choose(job, true) end
-                reviewing = {jobs=selections, origin=pending[target.region] and target.region or nil,preset_region=target.region}
-            else feedback = reason end
-        end
     elseif action == "review" and not scanning and player_turn() then
         if reviewing then execute(reviewing.jobs, reviewing.origin); return end
         if #selections > 0 then review_selection() end
@@ -921,7 +972,6 @@ local function click(id)
             if slot and draft.levels[slot] ~= nil then
                 picker_slot = picker_slot ~= slot and slot or nil
             elseif picker_slot and level then
-                if reviewing and reviewing.preset_region then reset_selection() end
                 draft.levels[picker_slot], picker_slot = level, nil
             end
         end
@@ -986,5 +1036,5 @@ cm:add_first_tick_callback(function()
             if not busy then refresh() end
         end, 150)
     end, true)
-    log("ready|test.21")
+    log("ready|test.22")
 end)

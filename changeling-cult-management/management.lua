@@ -102,6 +102,7 @@ function management.rank(jobs, sites, buildings, filters, reverse, change_type)
                     entry.gain = level.spread - (current.spread or 0)
                 end
                 local improves = entry.gain and entry.gain > 0
+                if level.group=="gold" and entry.gain==0 then improves=true end
                 if entry.books_gain then improves = entry.books_gain > 0 or entry.supplies_gain > 0 end
                 local filter = filters[level.group]
                 if (improves or change_type and entry.gain ~= nil) and matches(entry, level, current, filter) then

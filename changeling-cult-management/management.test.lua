@@ -74,6 +74,14 @@ assert(not logic.preset(jobs, buildings, "wei", {"books1","books1"}))
 assert(not logic.preset(jobs, buildings, "hai", {"books1"}))
 local catalog = dofile("catalog.lua")
 local goldprefix="wh3_dlc24_tze_the_changeling_income_"
+local zero_jobs={job("zero",390,goldprefix.."symbiotic_2",goldprefix.."symbiotic_1","upgrade",1000),
+    job("rich",391,goldprefix.."symbiotic_2",goldprefix.."symbiotic_1","upgrade",1000)}
+local zero_sites={zero={name="Zero",gdp=0,targets=1},rich={name="Rich",gdp=1000,targets=1}}
+local zero_rows=logic.rank(zero_jobs,zero_sites,catalog.builds).gold
+assert(#zero_rows==2 and zero_rows[2].region=="zero" and zero_rows[2].gain==0 and zero_rows[2].payback==(1/0),
+    "A native income upgrade stays available at zero predicted gain and sorts behind paying upgrades")
+assert(#logic.rank(zero_jobs,zero_sites,catalog.builds,{gold={gain=1}}).gold==1,
+    "An explicit gain filter still excludes zero-income upgrades")
 local branch_work={job("a",401,goldprefix.."symbiotic_2",goldprefix.."symbiotic_1","upgrade",100),
     job("b",402,goldprefix.."parasitic_2",goldprefix.."parasitic_1","upgrade",100),
     job("a",401,goldprefix.."parasitic_2",goldprefix.."symbiotic_1","upgrade",100)}
