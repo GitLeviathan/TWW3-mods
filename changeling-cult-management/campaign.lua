@@ -42,6 +42,7 @@ local draft
 local opener, panel
 local controls, pending, selections, selected_slots, recent = {}, {}, {}, {}, {}
 local scan_jobs, scan_sites = {}, {}
+local missing_sites, missing_page = {}, 1
 local rows, tab, page = {gold={}, books={}, spread={}, remove={}, conversion={}}, "gold", 1
 local filters = {gold={}, books={}, spread={}, remove={}, conversion={}}
 local reverse_sort = {}
@@ -135,20 +136,28 @@ end
 local function site_of(region, manager)
     local key = region:name()
     local targets = target_count(region)
-    local has_spread = false
+    local present = {}
     local slots = manager:slots()
     for i = 0, slots:num_items() - 1 do
         local slot = slots:item_at(i)
         if slot:has_building() then
             local level = catalog.builds[slot:building()]
-            if level and level.group == "spread" then has_spread = true; break end
+            if level then present[level.group] = true end
         end
     end
     local spread_pending = false
-    if native.spread_state then has_spread, spread_pending = native.spread_state(manager, catalog.builds) end
+    if native.building_state then
+        local state=native.building_state(manager,catalog.builds)
+        if not state then return end
+        for group,value in pairs(state.present) do if value then present[group]=true end end
+        spread_pending=not not state.pending.spread
+    elseif native.spread_state then
+        present.spread,spread_pending=native.spread_state(manager,catalog.builds)
+    end
     local province = region:province_name()
     return {name=settlement_name(key), province=localise("provinces_onscreen_" .. province, nil),
-        gdp=region:gdp(), targets=targets, has_spread=has_spread, spread_pending=spread_pending}
+        gdp=region:gdp(), targets=targets, has_spread=not not present.spread, spread_pending=spread_pending,
+        has_income=not not present.gold, has_books=not not present.books}
 end
 
 local function control(id)
@@ -386,6 +395,31 @@ local function draw_filters(active, count)
     button("filter_reset", "Сбросить фильтры", not busy)
 end
 
+local function draw_missing_cults()
+    local last=math.max(1,math.ceil(#missing_sites/per_page))
+    missing_page=math.min(missing_page,last)
+    for _,id in ipairs({"heading","previous","next","page"}) do visible("preset_missing_"..id,show_preset) end
+    write("preset_missing_heading","Нет дохода / гримуаров · "..#missing_sites)
+    visible("preset_missing_empty",show_preset and #missing_sites==0)
+    write("preset_missing_empty",scanning and "Обновляю список культов…" or "У всех культов есть доход и гримуары\nили уже идёт их строительство.")
+    for i=1,per_page do
+        local entry=missing_sites[(missing_page-1)*per_page+i]
+        for _,id in ipairs({"bg","place","province","status"}) do
+            visible("preset_missing_"..id..i,show_preset and entry~=nil)
+        end
+        if entry then
+            write("preset_missing_place"..i,entry.site.name)
+            control("preset_missing_place"..i):SetTooltipText(entry.site.name,true)
+            write("preset_missing_province"..i,entry.site.province or "")
+            write("preset_missing_status"..i,entry.missing_gold and entry.missing_books and "Нет дохода и гримуаров"
+                or entry.missing_gold and "Нет дохода" or "Нет гримуаров")
+        end
+    end
+    write("preset_missing_page",missing_page.." / "..last)
+    button("preset_missing_previous","Назад",missing_page>1 and not scanning and not busy)
+    button("preset_missing_next","Далее",missing_page<last and not scanning and not busy)
+end
+
 function render()
     if not panel or not panel:Visible() then return end
     local gold, supplies = balances()
@@ -448,26 +482,26 @@ function render()
     draw_books(listing and tab ~= "remove")
     write("disclosure", active and ((tab == "gold" or tab == "conversion") and "Окупаемость приблизительная. Она рассчитана по приросту дохода от одной работы." or "Цены, срок и наличие ресурсов проверяются при отправке работ.") or "Очередь создаётся для нового культа только при наличии всех выбранных построек и ресурсов.")
 
+    local choosing = show_preset and picker_slot ~= nil
     visible("preset_heading", show_preset)
-    visible("mode_label", show_preset)
-    visible("mode", show_preset)
-    visible("preset_save", show_preset)
-    visible("preset_offer", show_preset)
-    visible("preset_next", show_preset)
-    visible("preset_apply", show_preset)
-    write("preset_heading", "Пресет нового культа")
+    for _,id in ipairs({"mode_label","mode","preset_save","preset_offer","preset_next","preset_apply"}) do
+        visible(id,show_preset and not choosing)
+    end
+    draw_missing_cults()
+    write("preset_heading", "Пресет построек")
     local offer, offer_count = current_offer()
-    write("preset_offer", offer and string.format("Новый культ %d / %d · %s", offer_index, offer_count, settlement_name(offer))
+    write("preset_offer", offer and string.format("Новый культ %d / %d\n%s", offer_index, offer_count, settlement_name(offer))
         or "Нет новых культов для применения пресета.")
+    control("preset_offer"):SetTooltipText(offer and settlement_name(offer) or "",true)
     button("preset_next", "Следующий культ", offer_count > 1 and not busy)
-    button("preset_apply", "Подготовить работы для нового культа", offer ~= nil and not busy)
+    button("preset_apply", "Подготовить работы", offer ~= nil and not busy)
     for i = 1, catalog.preset_slots do
-        visible("preset_label" .. i, show_preset)
+        visible("preset_label" .. i, show_preset and not choosing)
         visible("preset_slot" .. i, show_preset)
         local level = catalog.preset_builds[draft.levels[i]]
         if show_preset then
             local name = level and building_name(draft.levels[i]) or "Пусто"
-            write("preset_label" .. i, name)
+            write("preset_label" .. i, level and level.label:gsub(" · ","\n") or "Пусто")
             button("preset_slot" .. i, nil, not busy, picker_slot == i)
             local slot = control("preset_slot" .. i)
             if slot then
@@ -476,7 +510,6 @@ function render()
             end
         end
     end
-    local choosing = show_preset and picker_slot ~= nil
     for _, id in ipairs({"picker_bg", "picker_hint", "picker_clear", "picker_cancel"}) do visible(id, choosing) end
     write("picker_hint", choosing and ("Выбери постройку для ячейки " .. picker_slot) or "")
     button("picker_clear", "Оставить пустой", not busy)
@@ -539,9 +572,8 @@ function refresh()
             for i = index, math.min(index + 2, count - 1) do
                 local manager = managers:item_at(i)
                 local region = manager:region()
-                local prior_count = #jobs
                 native.scan_manager(manager, catalog.builds, jobs)
-                if #jobs > prior_count then sites[region:name()] = site_of(region, manager) end
+                sites[region:name()] = site_of(region, manager)
             end
         end)
         if not ok then
@@ -554,6 +586,7 @@ function refresh()
         index = index + 3
         if index < count then cm:real_callback(scan, 25); return end
         scan_jobs, scan_sites = jobs, sites
+        missing_sites=management.missing_economy(sites)
         apply_filters()
         scanning = false
         log("scan|cults=" .. count .. "|jobs=" .. #jobs)
@@ -766,6 +799,10 @@ local function click(id)
         apply_filters()
     elseif action == "preset" then
         show_preset, picker_slot, filter_column = not show_preset, nil, nil
+    elseif show_preset and not scanning and action == "preset_missing_previous" then
+        missing_page=math.max(1,missing_page-1)
+    elseif show_preset and not scanning and action == "preset_missing_next" then
+        missing_page=missing_page+1
     elseif tab ~= "remove" and not show_preset and lane_actions[action] and not scanning then
         local instruction = lane_actions[action]
         local lane, command = instruction.lane, instruction.command
@@ -914,5 +951,5 @@ cm:add_first_tick_callback(function()
             if not busy then refresh() end
         end, 150)
     end, true)
-    log("ready|test.19")
+    log("ready|test.20")
 end)

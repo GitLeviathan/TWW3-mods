@@ -135,15 +135,15 @@ local function scan_slot(jobs, region, slot_set, model_slot, index, catalog)
     end
 end
 
-local function visit_cult(manager, visit)
+local function visit_cult(manager, visit, inventory)
     local set = manager:slot_set_key()
     if not cult_sets[set] then return end
     local region = manager:region()
-    if region:is_abandoned() then return end
+    if region:is_abandoned() and not inventory then return end
     local slots = manager:slots()
     for index = 0, slots:num_items() - 1 do
         local slot = slots:item_at(index)
-        if slot:template_key() == cult_template and slot:active() then
+        if slot:template_key() == cult_template and (inventory or slot:active()) then
             visit(region, set, slot, index)
         end
     end
@@ -155,18 +155,27 @@ function native.scan_manager(manager, catalog, jobs)
     end)
 end
 
-function native.spread_state(manager, catalog)
-    local present, pending = false, false
+function native.building_state(manager, catalog)
+    if not cult_sets[manager:slot_set_key()] then return end
+    local state = {present={}, pending={}}
     visit_cult(manager, function(region, slot_set, _, index)
         local job={region_cqi=region:cqi(),slot_set=slot_set,slot_index=index}
         local expression=slot_expression(job)
         local current=current_building(job,expression)
         local queued=query(job.region_cqi,"GetIfElse(IsContextValid("..expression..".ConstructionItemContext), "
             ..expression..".ConstructionItemContext.BuildingLevelRecordContext.Key, \"\")")
-        if catalog[current] and catalog[current].group=="spread" then present=true end
-        if catalog[queued] and catalog[queued].group=="spread" then present,pending=true,true end
-    end)
-    return present,pending
+        if catalog[current] then state.present[catalog[current].group]=true end
+        if catalog[queued] then
+            local group=catalog[queued].group
+            state.present[group],state.pending[group]=true,true
+        end
+    end, true)
+    return state
+end
+
+function native.spread_state(manager, catalog)
+    local state=native.building_state(manager,catalog) or {present={},pending={}}
+    return not not state.present.spread,not not state.pending.spread
 end
 
 function native.scan(faction, catalog, region_key)

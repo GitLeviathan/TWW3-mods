@@ -1,5 +1,19 @@
 local management = {}
 
+function management.missing_economy(sites)
+    local result={}
+    for region,site in pairs(sites) do
+        if not site.has_income or not site.has_books then
+            result[#result+1]={region=region,site=site,missing_gold=not site.has_income,missing_books=not site.has_books}
+        end
+    end
+    table.sort(result,function(a,b)
+        if a.site.name~=b.site.name then return a.site.name<b.site.name end
+        return a.region<b.region
+    end)
+    return result
+end
+
 local function before(a, b)
     if a.group == "books" or a.group == "supplies" then
         if a.gain ~= b.gain then return a.gain > b.gain end

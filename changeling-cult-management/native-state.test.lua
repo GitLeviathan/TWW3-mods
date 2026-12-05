@@ -19,4 +19,21 @@ assert(present and not pending, "A built or dismantling spread building counts u
 state.current=nil
 present,pending=native.spread_state(manager,catalog)
 assert(not present and not pending, "After demolition there is no built or pending spread")
+state.current="wh3_dlc24_tze_the_changeling_income_symbiotic_2"
+state.pending="wh3_dlc24_tze_the_changeling_growth_parasitic_1"
+local economy=native.building_state(manager,catalog)
+assert(economy.present.gold and economy.present.books and economy.pending.books and not economy.pending.gold,
+    "A built income and queued grimoire count as both categories, across either cult branch")
+state.current=nil
+economy=native.building_state(manager,catalog)
+assert(not economy.present.gold and economy.present.books, "An empty slot does not imply a built income category")
+state.pending=nil
+economy=native.building_state(manager,catalog)
+assert(not next(economy.present), "A fully empty cult has no economic buildings")
+region.is_abandoned=function() return true end
+slot.active=function() return false end
+state.pending="wh3_dlc24_tze_the_changeling_income_parasitic_1"
+economy=native.building_state(manager,catalog)
+assert(economy.present.gold and economy.pending.gold,
+    "Read-only inventory must still count queued buildings when the host becomes abandoned or the slot inactive")
 print("Cult native spread occupancy: pending, built/dismantling and removed passed")

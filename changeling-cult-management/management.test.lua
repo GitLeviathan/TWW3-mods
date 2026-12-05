@@ -1,6 +1,13 @@
 local standard_huge=math.huge
 math.huge=nil
 local logic = dofile("management.lua")
+local missing=logic.missing_economy({full={name="Full",has_income=true,has_books=true},
+    gold={name="B",has_income=true,has_books=false},books={name="C",has_income=false,has_books=true},
+    empty={name="A",has_income=false,has_books=false}})
+assert(#missing==3 and missing[1].region=="empty" and missing[2].region=="gold" and missing[3].region=="books")
+assert(missing[1].missing_gold and missing[1].missing_books and not missing[2].missing_gold
+    and missing[2].missing_books and missing[3].missing_gold and not missing[3].missing_books,
+    "The overview identifies each absent category and excludes complete cults")
 local buildings = {
     income1 = {group="gold", tier=1, share=.50, host_bonus=.10},
     income2 = {group="gold", tier=2, share=.75, host_bonus=.25},

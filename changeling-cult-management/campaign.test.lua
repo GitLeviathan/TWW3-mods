@@ -89,7 +89,7 @@ env.find_uicomponent = function(parent,id)
 end
 env.native = {
     scan_manager=function(manager,_,jobs)
-        if not enqueued[manager.job.slot] then jobs[#jobs+1] = manager.job end
+        if not manager.no_jobs and not enqueued[manager.job.slot] then jobs[#jobs+1] = manager.job end
     end,
     scan=function(_,_,region_key)
         local rows = {}
@@ -390,5 +390,43 @@ event("ForeignSlotManagerCreatedEvent", {
 flush()
 assert(ui("books_lane_pick1").visible and ui("books_lane_place1").text=="new",
     "A new cult must appear without reopening the panel, even with no preset")
+
+-- The preset overview inventories all cults, including those with no available
+-- jobs, and counts pending construction as an existing economic category.
+entries={}
+env.native.building_state=function(manager) return manager.economy end
+for i=1,9 do
+    local name="econ"..i
+    locations[name]=region(name,0)
+    add_site(name,400+i)
+    local manager=entries[#entries]
+    manager.no_jobs=true
+    manager.economy={present={gold=i==1 or i>=8,books=i==2 or i>=8},pending={books=i==9}}
+end
+locations.built=region("built",0)
+add_site("built",499)
+entries[#entries].no_jobs=true
+entries[#entries].economy={present={},pending={}}
+entries[#entries].slots=function() return list({
+    {has_building=function() return true end,building=function() return parasitic end},
+    {has_building=function() return true end,building=function() return growth.."symbiotic_3" end},
+}) end
+rescan(); click("preset")
+assert(ui("preset_missing_heading").visible and ui("preset_missing_heading").text:find("7",1,true))
+assert(ui("preset_missing_place1").text=="econ1" and ui("preset_missing_status1").text=="Нет гримуаров")
+assert(ui("preset_missing_place2").text=="econ2" and ui("preset_missing_status2").text=="Нет дохода")
+assert(ui("preset_missing_status3").text=="Нет дохода и гримуаров")
+click("preset_missing_next")
+assert(ui("preset_missing_page").text=="2 / 2" and ui("preset_missing_place1").text=="econ7")
+assert(not ui("preset_missing_bg2").visible)
+click("preset_slot3")
+assert(ui("preset_option16").visible and ui("preset_missing_place1").visible)
+assert(not ui("mode").visible and not ui("preset_save").visible,
+    "The compact picker must hide the settings it overlays")
+click("picker_cancel")
+assert(ui("mode").visible and ui("preset_save").visible)
+click("gold")
+assert(not ui("preset_missing_heading").visible and not ui("preset_missing_bg1").visible,
+    "The overview belongs only to the preset page")
 print("Cult management campaign: branch columns, change-type alternatives, shared queue, independent sorting/paging/filters, presets and target revalidation passed")
 math.huge=standard_huge

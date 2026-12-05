@@ -206,27 +206,39 @@ label('queue_summary_line', 886, 495, 378, 2, {text:false, art:[[palette.line]],
 label('total', 886, 501, 378, 30, {color:'#E9CB7EFF'});
 control('clear', 883, 540, 106, 36);
 control('review', 996, 540, 272, 36);
-label('preset_heading', 21, 107, 824, 33, {size:18});
+label('preset_heading', 21, 107, 416, 33, {size:18});
 for (let index = 1; index <= 4; index++) {
-  const x = 24 + (index-1) * 208;
-  buildingTile('preset_slot'+index, x+62, 151);
-  label('preset_label'+index, x, 231, 198, 34, {size:14, align:'Center'});
+  const x = 24 + (index-1) * 103;
+  buildingTile('preset_slot'+index, x+9, 151);
+  label('preset_label'+index, x, 231, 98, 42, {size:11, align:'Center'});
 }
-label('picker_bg', 18, 271, 842, 249, {text:false, art:[[palette.window], border], layer:1});
-label('picker_hint', 31, 278, 785, 29, {size:15});
+label('picker_bg', 18, 231, 416, 385, {text:false, art:[[palette.window], border], layer:1});
+label('picker_hint', 31, 238, 390, 25, {size:15});
 for (let index = 1; index <= 16; index++) {
-  const x = 33 + (index-1) % 8 * 103;
-  const y = 311 + Math.floor((index-1) / 8) * 77;
+  const x = 30 + (index-1) % 4 * 103;
+  const y = 270 + Math.floor((index-1) / 4) * 78;
   buildingTile('preset_option'+index, x, y);
 }
-control('picker_clear', 31, 473, 184, 34);
-control('picker_cancel', 713, 473, 126, 34);
-label('mode_label', 24, 526, 167, 38);
-control('mode', 198, 526, 388, 38);
-control('preset_save', 596, 526, 255, 38);
-label('preset_offer', 24, 572, 391, 36, {color:'#A6E4F4FF'});
-control('preset_next', 420, 572, 145, 36);
-control('preset_apply', 571, 572, 280, 36);
+control('picker_clear', 31, 582, 200, 34);
+control('picker_cancel', 307, 582, 110, 34);
+label('mode_label', 24, 305, 404, 24);
+control('mode', 24, 334, 404, 36);
+control('preset_save', 24, 380, 404, 36);
+label('preset_offer', 24, 443, 404, 70, {color:'#A6E4F4FF'});
+control('preset_next', 24, 532, 145, 36);
+control('preset_apply', 177, 532, 251, 36);
+label('preset_missing_heading', 450, 107, 404, 40, {size:16});
+label('preset_missing_empty', 454, 166, 392, 64, {size:13, color:'#B8CBD2FF', valign:'Top'});
+for (let index=1;index<=6;index++) {
+  const y=162+(index-1)*65;
+  label('preset_missing_bg'+index, 444, y, 416, 64, {text:false, art:[[index%2 ? palette.row : palette.alt]], layer:1});
+  label('preset_missing_place'+index, 454, y+1, 396, 23, {size:15});
+  label('preset_missing_province'+index, 454, y+25, 396, 17, {size:11, color:'#B8CBD2FF'});
+  label('preset_missing_status'+index, 454, y+43, 396, 20, {size:12, color:'#E9CB7EFF'});
+}
+control('preset_missing_previous', 444, 566, 104, 36);
+label('preset_missing_page', 552, 566, 196, 36, {align:'Center'});
+control('preset_missing_next', 756, 566, 104, 36);
 label('disclosure', 19, 629, 1260, 26, {size:14, color:'#B8CBD2FF'});
 component(panel, 0, 0, 1296, 674, {text:false, interactive:true, layer:250,
   position:'docking="Center" component_anchor_point="0.50,0.50" clipchildren="true"',
