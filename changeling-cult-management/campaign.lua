@@ -4,8 +4,10 @@ local building_image_index = 1 -- The tile's first image is the parchment behind
 local saved_key = "changeling_cult_management_preset"
 local inbox_key = "changeling_cult_management_new_cults"
 local per_page = 6
-local tabs = {"gold", "conversion", "books", "spread", "remove"}
-local tab_names = {gold="Доход", books="Гримуары", spread="Распространение", remove="Снос", conversion="Замена"}
+local tabs = {"gold", "books", "spread", "remove"}
+local tab_names = {gold="Доход", books="Гримуары", spread="Распространение", remove="Снос"}
+local change_type = false
+local lane_groups = {gold={"gold","gold_parasitic"}, books={"books","supplies"}, spread={"spread","spread_parasitic"}}
 local criteria = {
     gold = "Сначала быстрее окупится · симбиотические и паразитические постройки",
     books = "Слева симбиоз · справа паразитизм · прирост обоих ресурсов за ход",
@@ -142,9 +144,11 @@ local function site_of(region, manager)
             if level and level.group == "spread" then has_spread = true; break end
         end
     end
+    local spread_pending = false
+    if native.spread_state then has_spread, spread_pending = native.spread_state(manager, catalog.builds) end
     local province = region:province_name()
     return {name=settlement_name(key), province=localise("provinces_onscreen_" .. province, nil),
-        gdp=region:gdp(), targets=targets, has_spread=has_spread}
+        gdp=region:gdp(), targets=targets, has_spread=has_spread, spread_pending=spread_pending}
 end
 
 local function control(id)
@@ -245,7 +249,9 @@ end
 
 local function conversion_name(job)
     local numerals = {"I", "II", "III"}
-    return "Симбиоз " .. numerals[catalog.builds[job.current].tier] .. " > Паразитизм " .. numerals[catalog.builds[job.level].tier]
+    local current, target = catalog.builds[job.current], catalog.builds[job.level]
+    return (current.branch == "symbiotic" and "Симбионт " or "Паразит ") .. numerals[current.tier]
+        .. " > " .. (target.branch == "symbiotic" and "Симбионт " or "Паразит ") .. numerals[target.tier]
 end
 
 local function effect(job)
@@ -294,22 +300,30 @@ local function fields_for(column)
 end
 
 local function apply_filters(changed_lane)
-    rows = management.rank(scan_jobs, scan_sites, catalog.builds, filters, reverse_sort)
+    local orders = {remove=reverse_sort.remove}
+    if lane_groups[tab] then
+        for i,lane in ipairs({"books","supplies"}) do orders[lane_groups[tab][i]]=reverse_sort[tab..lane] end
+    end
+    rows = management.rank(scan_jobs, scan_sites, catalog.builds, filters, orders, change_type and tab ~= "remove")
     if changed_lane then book_pages[changed_lane] = 1
     else book_pages.books, book_pages.supplies = 1, 1 end
 end
 
 local function draw_books(show)
-    for _, lane in ipairs({"books", "supplies"}) do
+    for column, lane in ipairs({"books", "supplies"}) do
         local prefix = lane .. "_lane_"
         for _, suffix in ipairs({"heading", "previous", "page", "next", "all"}) do visible(prefix .. suffix, show) end
-        local list = rows[lane] or {}
+        local group = lane_groups[tab] and lane_groups[tab][column]
+        local list = group and rows[group] or {}
         local last = math.max(1, math.ceil(#list / book_per_page))
         book_pages[lane] = math.min(book_pages[lane], last)
         book_page_jobs[lane] = {}
-        button(prefix .. "heading", (lane == "books" and "Симбиотический культ" or "Паразитический культ")
-            .. (reverse_sort[lane] and ": меньше" or ": больше"), not busy and not scanning, reverse_sort[lane])
-        control(prefix .. "heading"):SetTooltipText("По приросту гримуаров, затем ресурсов культа. При равной прибавке — сначала дешевле.", true)
+        local heading = lane == "books" and "Симбионт" or "Паразит"
+        if change_type then heading = heading .. (lane == "books" and " > Паразит" or " > Симбионт") end
+        button(prefix .. "heading", heading .. (reverse_sort[tab..lane] and ": обратный порядок" or ": обычный порядок"), not busy and not scanning, reverse_sort[tab..lane])
+        control(prefix .. "heading"):SetTooltipText(tab == "gold" and "По окупаемости; затем по стоимости."
+            or tab == "spread" and "Сначала без распространения, затем по числу доступных соседей."
+            or "По приросту гримуаров, затем ресурсов культа; при равенстве — сначала дешевле.", true)
         for i = 1, book_per_page do
             local job = show and list[(book_pages[lane] - 1) * book_per_page + i]
             local selected = job and is_selected(job)
@@ -318,9 +332,12 @@ local function draw_books(show)
             if job then
                 book_page_jobs[lane][i] = job
                 write(prefix .. "place" .. i, job.site.name)
-                write(prefix .. "building" .. i, building_name(job.level) .. (job.site.province and "\n" .. job.site.province or ""))
-                control(prefix .. "building" .. i):SetTooltipText(building_name(job.level), true)
-                write(prefix .. "gain" .. i, string.format("%+d грим./ход\n%+d рес./ход", job.books_gain, job.supplies_gain))
+                write(prefix .. "building" .. i, (job.changing_type and conversion_name(job) or building_name(job.level)) .. (job.site.province and "\n" .. job.site.province or ""))
+                control(prefix .. "building" .. i):SetTooltipText((job.changing_type and building_name(job.current).." > " or "")..building_name(job.level), true)
+                local gain = tab == "books" and string.format("%+d грим./ход\n%+d рес./ход", job.books_gain, job.supplies_gain)
+                    or tab == "gold" and string.format("%+.1f зол./ход\n%s",job.gain,job.payback<math.huge and string.format("Окуп.: %.1f х.",job.payback) or job.gain==0 and "Доход без изменений" or "Доход снижается")
+                    or (tostring(job.site.targets).." соседей\n"..(job.new_spread and "Нет распространения" or "Есть распространение"))
+                write(prefix .. "gain" .. i, gain)
                 write(prefix .. "price" .. i, job.gold .. "з · " .. job.supplies .. "р · " .. job.turns .. "х")
                 control(prefix .. "price" .. i):SetTooltipText(job.gold .. " зол. · " .. job.supplies .. " рес.\nСрок: " .. job.turns .. " х.", true)
                 button(prefix .. "pick" .. i, selected and "Убрать" or "Выбрать", not busy and not scanning, selected)
@@ -379,27 +396,31 @@ function render()
     for _, key in ipairs(tabs) do button(key, tab_names[key], not busy, not show_preset and key == tab) end
     button("preset", "Пресет построек", not busy, show_preset)
     local active = not show_preset
-    visible("sort_direction", active and tab ~= "books")
+    visible("change_type", active and tab ~= "remove")
+    button("change_type", change_type and "Смена типа: включена" or "Смена типа", not busy and not scanning, change_type)
+    visible("sort_direction", active and tab == "remove")
     local descending = (tab == "spread") ~= not not reverse_sort[tab]
-    button("sort_direction", descending and "Порядок: по убыванию" or "Порядок: по возрастанию", not busy and not scanning, reverse_sort[tab])
+    button("sort_direction", descending and "По убыванию" or "По возрастанию", not busy and not scanning, reverse_sort[tab])
     for _, id in ipairs({"sort", "header"}) do
         visible(id, active)
     end
     local listing = active and not filter_column
-    for _, id in ipairs({"previous", "next", "all", "page"}) do visible(id, listing and tab ~= "books") end
+    for _, id in ipairs({"previous", "next", "all", "page"}) do visible(id, listing and tab == "remove") end
     local current = rows[tab]
-    local count = #current + (tab == "books" and #(rows.supplies or {}) or 0)
+    local count = #current + (lane_groups[tab] and #(rows[lane_groups[tab][2]] or {}) or 0)
     draw_filters(active, count)
     write("sort", scanning and "Обновляю список работ…" or (count == 0 and "Подходящих работ нет."
         or next(filters[tab]) and ((tab == "books" and "Вариантов в списках: " or "Работ по фильтрам: ") .. count)
-        or tab ~= "books" and reverse_sort[tab] and ({gold="Сначала дольше окупится", conversion="Выгодные замены симбиоза паразитизмом · сначала дольше окупится",
+        or change_type and "Смена типа: выбери перестройки, затем проверь общую очередь"
+        or tab ~= "remove" and "Слева только Симбионт · справа только Паразит · обычные улучшения без смены типа"
+        or reverse_sort[tab] and ({gold="Сначала дольше окупится", conversion="Выгодные замены симбиоза паразитизмом · сначала дольше окупится",
             spread="Сначала с постройкой, затем по возрастанию числа доступных регионов", remove="Постройки распространения без соседних целей · обратный порядок"})[tab]
         or criteria[tab]))
     local last_page = math.max(1, math.ceil(#current / per_page))
     page = math.min(page, last_page)
     page_jobs = {}
     for i = 1, per_page do
-        local job = listing and tab ~= "books" and current[(page - 1) * per_page + i]
+        local job = listing and tab == "remove" and current[(page - 1) * per_page + i]
         local selected = job and is_selected(job)
         for _, id in ipairs({"row_bg", "place", "building", "effect", "price", "pick"}) do visible(id .. i, not not job) end
         visible("row_mark" .. i, not not selected)
@@ -422,7 +443,7 @@ function render()
     button("previous", "Назад", page > 1 and not busy)
     button("next", "Далее", page < last_page and not busy)
     button("all", page_selected() and "Снять на странице" or "Выбрать страницу", #page_jobs > 0 and not busy and not scanning)
-    draw_books(listing and tab == "books")
+    draw_books(listing and tab ~= "remove")
     write("disclosure", active and ((tab == "gold" or tab == "conversion") and "Окупаемость приблизительная. Она рассчитана по приросту дохода от одной работы." or "Цены, срок и наличие ресурсов проверяются при отправке работ.") or "Очередь создаётся для нового культа только при наличии всех выбранных построек и ресурсов.")
 
     visible("preset_heading", show_preset)
@@ -483,7 +504,7 @@ function render()
     for i, job in ipairs(display) do
         if job.kind == "remove" then demolition = true end
         if i > (queue_page - 1) * per_page and i <= queue_page * per_page then
-            names[#names + 1] = short_place(job) .. "\n" .. (job.group == "conversion" and conversion_name(job) or building_name(job.level))
+            names[#names + 1] = short_place(job) .. "\n" .. (job.changing_type and conversion_name(job) or building_name(job.level))
         end
     end
     local shortage = allowance(cost_gold, cost_supplies)
@@ -562,6 +583,18 @@ local function queue_valid(job)
         if region:is_null_interface() then return false end
         return target_count(region) == 0
     end
+    local target = catalog.builds[job.level]
+    if target and target.group == "spread" and not job.changing_type then
+        local region = cm:get_region(job.region)
+        if not region or region:is_null_interface() or target_count(region) == 0 then return false end
+        if native.spread_state then
+            local manager=region:foreign_slot_manager_for_faction(catalog.faction)
+            if manager:is_null_interface() then return false end
+            local _,pending=native.spread_state(manager,catalog.builds)
+            if pending then return false end
+        end
+        return true
+    end
     return true
 end
 
@@ -614,7 +647,8 @@ local function execute(queue, origin)
             local checked, queued = pcall(native.queued, job)
             if checked and queued then
                 completed, index = completed + 1, index + 1
-                log("queued|" .. job.region .. "|" .. job.level .. "|" .. job.kind)
+                log("queued|" .. job.region .. "|" .. job.level .. "|" .. job.kind .. "|slot=" .. tostring(job.slot)
+                    .. "|targets_at_scan=" .. tostring(job.site and job.site.targets))
                 advance()
             elseif attempts < 8 then
                 cm:real_callback(verify, 125)
@@ -711,13 +745,18 @@ local function click(id)
     feedback = ""
     if tab_names[action] then
         tab, page, show_preset, picker_slot, filter_column = action, 1, false, nil, nil
+        apply_filters()
+    elseif action == "change_type" and not show_preset and tab ~= "remove" and not scanning then
+        change_type = not change_type
+        filter_column = nil
+        apply_filters()
     elseif action == "preset" then
         show_preset, picker_slot, filter_column = not show_preset, nil, nil
-    elseif tab == "books" and not show_preset and lane_actions[action] and not scanning then
+    elseif tab ~= "remove" and not show_preset and lane_actions[action] and not scanning then
         local instruction = lane_actions[action]
         local lane, command = instruction.lane, instruction.command
         if book_pages[lane] then
-            if command == "heading" then reverse_sort[lane] = not reverse_sort[lane]; apply_filters(lane)
+            if command == "heading" then reverse_sort[tab..lane] = not reverse_sort[tab..lane]; apply_filters(lane)
             elseif command == "previous" then book_pages[lane] = math.max(1, book_pages[lane] - 1)
             elseif command == "next" then book_pages[lane] = book_pages[lane] + 1
             elseif command == "all" then choose_page(book_page_jobs[lane])
@@ -856,5 +895,5 @@ cm:add_first_tick_callback(function()
             if not busy then refresh() end
         end, 150)
     end, true)
-    log("ready|test.15")
+    log("ready|test.16")
 end)

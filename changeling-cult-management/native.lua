@@ -155,6 +155,20 @@ function native.scan_manager(manager, catalog, jobs)
     end)
 end
 
+function native.spread_state(manager, catalog)
+    local present, pending = false, false
+    visit_cult(manager, function(region, slot_set, _, index)
+        local job={region_cqi=region:cqi(),slot_set=slot_set,slot_index=index}
+        local expression=slot_expression(job)
+        local current=current_building(job,expression)
+        local queued=query(job.region_cqi,"GetIfElse(IsContextValid("..expression..".ConstructionItemContext), "
+            ..expression..".ConstructionItemContext.BuildingLevelRecordContext.Key, \"\")")
+        if catalog[current] and catalog[current].group=="spread" then present=true end
+        if catalog[queued] and catalog[queued].group=="spread" then present,pending=true,true end
+    end)
+    return present,pending
+end
+
 function native.scan(faction, catalog, region_key)
     local jobs = {}
     if faction:is_null_interface() or faction:name() ~= faction_key then return jobs end

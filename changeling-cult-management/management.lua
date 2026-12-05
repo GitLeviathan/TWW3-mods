@@ -5,12 +5,12 @@ local function before(a, b)
         if a.gain ~= b.gain then return a.gain > b.gain end
         if (a.supplies_gain or 0) ~= (b.supplies_gain or 0) then return (a.supplies_gain or 0) > (b.supplies_gain or 0) end
     end
-    if a.group == "spread" then
+    if a.group == "spread" or a.group == "spread_parasitic" then
         if a.new_spread ~= b.new_spread then return a.new_spread end
         if a.site.targets ~= b.site.targets then return a.site.targets > b.site.targets end
         if a.gain ~= b.gain then return a.gain > b.gain end
     end
-    if (a.group == "gold" or a.group == "conversion") and a.payback ~= b.payback then return a.payback < b.payback end
+    if (a.group == "gold" or a.group == "gold_parasitic") and a.payback ~= b.payback then return a.payback < b.payback end
     if a.gold ~= b.gold then return a.gold < b.gold end
     if a.supplies ~= b.supplies then return a.supplies < b.supplies end
     if a.site.name ~= b.site.name then return a.site.name < b.site.name end
@@ -27,7 +27,7 @@ end
 local function matches(entry, level, current, filter)
     if not filter then return true end
     local present = entry.current ~= nil
-    if entry.group == "spread" then present = not entry.new_spread end
+    if entry.group == "spread" or entry.group == "spread_parasitic" then present = not entry.new_spread end
     return (filter.present == nil or filter.present == present)
         and (not filter.current_tier or current.tier == filter.current_tier)
         and (not filter.tier or level.tier == filter.tier)
@@ -41,10 +41,10 @@ local function matches(entry, level, current, filter)
         and (not filter.turns or entry.turns <= filter.turns)
 end
 
-function management.rank(jobs, sites, buildings, filters, reverse)
+function management.rank(jobs, sites, buildings, filters, reverse, change_type)
     filters = filters or {}
-    local result = {gold={}, books={}, supplies={}, spread={}, remove={}, conversion={}}
-    local best = {gold={}, books={}, supplies={}, spread={}}
+    local result = {gold={}, gold_parasitic={}, books={}, supplies={}, spread={}, spread_parasitic={}, remove={}}
+    local best = {gold={}, gold_parasitic={}, books={}, supplies={}, spread={}, spread_parasitic={}}
     local has_spread = {}
     for key, site in pairs(sites) do has_spread[key] = site.has_spread end
     for _, job in ipairs(jobs) do
@@ -58,40 +58,41 @@ function management.rank(jobs, sites, buildings, filters, reverse)
             for field, value in pairs(job) do entry[field] = value end
             local current = buildings[job.current] or {}
             entry.group, entry.site = level.group, site
-            if job.kind == "remove" then
+            local cross = current.branch and level.branch and current.branch ~= level.branch
+            if job.kind == "remove" and not change_type then
                 if level.group == "spread" and site.targets == 0 then
                     entry.group = "remove"
                     if matches(entry, level, current, filters.remove) then result.remove[#result.remove + 1] = entry end
                 end
-            elseif not (current.tier and level.tier and level.tier < current.tier) then
-                local conversion = job.kind == "upgrade" and current.group == "gold" and level.group == "gold"
-                    and current.branch == "symbiotic" and level.branch == "parasitic" and level.tier >= current.tier
+            elseif job.kind ~= "remove" and not (current.tier and level.tier and level.tier < current.tier)
+                and (not current.group or current.group == level.group)
+                and ((change_type and cross and job.kind == "upgrade" and current.group == level.group)
+                    or (not change_type and not cross)) then
+                entry.changing_type = not not change_type
+                local branch = change_type and current.branch or level.branch
+                if branch == "parasitic" then
+                    entry.group = ({gold="gold_parasitic",books="supplies",spread="spread_parasitic"})[level.group] or level.group
+                end
                 if level.group == "gold" and (level.share or level.flat_gold) then
                     local old_income, new_income = management.income(site, current, level)
-                    entry.gain = math.floor(new_income - old_income + .5)
-                    if conversion then
-                        entry.group = "conversion"
-                        entry.income_before, entry.income_after = old_income, new_income
-                        entry.gain = new_income - old_income
-                    end
-                    if entry.gain > 0 then entry.payback = entry.gold / entry.gain end
+                    entry.gain = change_type and new_income - old_income or math.floor(new_income - old_income + .5)
+                    entry.income_before, entry.income_after = old_income, new_income
+                    entry.payback = entry.gain > 0 and entry.gold / entry.gain or math.huge
                 elseif level.group == "books" then
                     entry.books_gain = (level.books or 0) - (current.books or 0)
                     entry.supplies_gain = (level.supplies_output or 0) - (current.supplies_output or 0)
                     entry.gain = entry.books_gain
-                    -- Keep existing lane IDs; they now represent target branches.
-                    entry.group = level.branch == "parasitic" and "supplies" or "books"
-                elseif level.group == "spread" and site.targets > 0
-                    and (not has_spread[job.region] or current.group == "spread") then
+                elseif level.group == "spread" and (change_type or site.targets > 0 and not site.spread_pending
+                    and (not has_spread[job.region] or current.group == "spread")) then
                     entry.new_spread = not has_spread[job.region]
                     entry.gain = level.spread - (current.spread or 0)
                 end
                 local improves = entry.gain and entry.gain > 0
                 if entry.books_gain then improves = entry.books_gain > 0 or entry.supplies_gain > 0 end
-                local filter = entry.group == "supplies" and filters.books or filters[entry.group]
-                if improves and matches(entry, level, current, filter) then
-                    if entry.group == "conversion" then
-                        result.conversion[#result.conversion + 1] = entry
+                local filter = filters[level.group]
+                if (improves or change_type and entry.gain ~= nil) and matches(entry, level, current, filter) then
+                    if change_type then
+                        result[entry.group][#result[entry.group] + 1] = entry
                     else
                         local group = best[entry.group]
                         local other = group[job.region]

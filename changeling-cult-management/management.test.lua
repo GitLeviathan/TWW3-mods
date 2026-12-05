@@ -64,6 +64,17 @@ assert(#preset==2 and preset[1].slot~=preset[2].slot)
 assert(not logic.preset(jobs, buildings, "wei", {"books1","books1"}))
 assert(not logic.preset(jobs, buildings, "hai", {"books1"}))
 local catalog = dofile("catalog.lua")
+local goldprefix="wh3_dlc24_tze_the_changeling_income_"
+local branch_work={job("a",401,goldprefix.."symbiotic_2",goldprefix.."symbiotic_1","upgrade",100),
+    job("b",402,goldprefix.."parasitic_2",goldprefix.."parasitic_1","upgrade",100),
+    job("a",401,goldprefix.."parasitic_2",goldprefix.."symbiotic_1","upgrade",100)}
+local branch_sites_test={a={name="A",gdp=200,targets=1},b={name="B",gdp=200,targets=1}}
+local ordinary=logic.rank(branch_work,branch_sites_test,catalog.builds)
+assert(#ordinary.gold==1 and #ordinary.gold_parasitic==1 and ordinary.gold[1].level==goldprefix.."symbiotic_2",
+    "Normal income lists separate branches and never recommend changing type")
+local change=logic.rank(branch_work,branch_sites_test,catalog.builds,nil,nil,true)
+assert(#change.gold==1 and #change.gold_parasitic==0 and change.gold[1].level==goldprefix.."parasitic_2"
+    and change.gold[1].changing_type, "Type-change mode lists native cross-branch jobs by current type")
 local growth = "wh3_dlc24_tze_the_changeling_growth_"
 local production_jobs = {job("prod",301,growth.."symbiotic_1",nil,"build",900,20),
     job("prod",301,growth.."parasitic_1",nil,"build",100,1)}
@@ -75,13 +86,15 @@ assert(#production.supplies==1 and production.supplies[1].level==growth.."parasi
     and production.supplies[1].books_gain==4 and production.supplies[1].supplies_gain==3)
 assert(catalog.builds[growth.."symbiotic_3"].supplies_output==6 and catalog.builds[growth.."parasitic_3"].supplies_output==9)
 local mixed = logic.rank({job("prod",301,growth.."parasitic_2",growth.."symbiotic_2","upgrade",100)},production_sites,catalog.builds)
-assert(#mixed.books==0 and #mixed.supplies==1 and mixed.supplies[1].books_gain==-4 and mixed.supplies[1].supplies_gain==2,
-    "A conversion belongs to its target branch and exposes both signed gains")
-local symmetric = logic.rank({job("prod",301,growth.."symbiotic_3",growth.."parasitic_3","upgrade",100)},production_sites,catalog.builds)
-assert(#symmetric.books==1 and #symmetric.supplies==0 and symmetric.books[1].books_gain==4
-    and symmetric.books[1].supplies_gain==-3, "Symbiotic target belongs on the left even when supplies decrease")
-local resource_only = logic.rank({job("prod",301,growth.."parasitic_3",growth.."symbiotic_2","upgrade",100)},production_sites,catalog.builds)
-assert(#resource_only.supplies==1 and resource_only.supplies[1].books_gain==0 and resource_only.supplies[1].supplies_gain==5)
+assert(#mixed.books==0 and #mixed.supplies==0, "Ordinary production excludes cross-branch jobs")
+local mixed_change = logic.rank({job("prod",301,growth.."parasitic_2",growth.."symbiotic_2","upgrade",100)},production_sites,catalog.builds,nil,nil,true)
+assert(#mixed_change.books==1 and #mixed_change.supplies==0 and mixed_change.books[1].books_gain==-4
+    and mixed_change.books[1].supplies_gain==2, "Type changes retain signed gains in the source branch")
+local symmetric = logic.rank({job("prod",301,growth.."symbiotic_3",growth.."parasitic_3","upgrade",100)},production_sites,catalog.builds,nil,nil,true)
+assert(#symmetric.books==0 and #symmetric.supplies==1 and symmetric.supplies[1].books_gain==4
+    and symmetric.supplies[1].supplies_gain==-3, "Parasitic source remains on the right when converting to symbiosis")
+local resource_only = logic.rank({job("prod",301,growth.."parasitic_3",growth.."symbiotic_2","upgrade",100)},production_sites,catalog.builds,nil,nil,true)
+assert(#resource_only.books==1 and resource_only.books[1].books_gain==0 and resource_only.books[1].supplies_gain==5)
 local filtered_production = logic.rank(production_jobs,production_sites,catalog.builds,{books={books_gain=8}})
 assert(#filtered_production.books==1 and #filtered_production.supplies==0)
 -- Both branches must contribute improvements to each ordinary category.
@@ -98,7 +111,8 @@ local branch_rows = logic.rank(branch_jobs,branch_sites,catalog.builds)
 for _, group in ipairs({"gold","books","spread"}) do
     local entries = {}
     for _, entry in ipairs(branch_rows[group]) do entries[#entries+1]=entry end
-    if group=="books" then for _, entry in ipairs(branch_rows.supplies) do entries[#entries+1]=entry end end
+    local right = ({gold="gold_parasitic",books="supplies",spread="spread_parasitic"})[group]
+    for _, entry in ipairs(branch_rows[right]) do entries[#entries+1]=entry end
     assert(#entries==2, group .. " must consider upgrades from both cult branches")
     local seen = {}
     for _, entry in ipairs(entries) do
@@ -110,13 +124,13 @@ for _, group in ipairs({"gold","books","spread"}) do
     assert(seen.symbiotic and seen.parasitic)
 end
 local flat_build = job("newflat",200,"wh3_dlc24_tze_the_changeling_income_parasitic_1",nil,"build",300)
-local flat_rows = logic.rank({flat_build},{newflat={name="New",gdp=0,targets=0}},catalog.builds).gold
+local flat_rows = logic.rank({flat_build},{newflat={name="New",gdp=0,targets=0}},catalog.builds).gold_parasitic
 assert(#flat_rows==1 and flat_rows[1].gain==150 and flat_rows[1].payback==2,
     "A new parasitic income building is valid even with zero host GDP")
 local prefix = "wh3_dlc24_tze_the_changeling_income_"
 local lower_tier = logic.rank({job("low",201,prefix.."parasitic_1",prefix.."symbiotic_2","upgrade",100)},
     {low={name="Low",gdp=100,targets=0}},catalog.builds)
-assert(#lower_tier.gold==0 and #lower_tier.conversion==0,
+assert(#lower_tier.gold==0 and #lower_tier.gold_parasitic==0,
     "Profitable lower-tier branch changes must not bypass the replacement restriction through Income")
 local conversion_sites = {low={name="Low",gdp=200,targets=0}, other={name="Other",gdp=100,targets=0},
     rich={name="Rich",gdp=2000,targets=0}}
@@ -130,26 +144,98 @@ local conversions = {
     job("low",25,prefix.."parasitic_2",nil,"build"),
     job("low",26,prefix.."parasitic_2",prefix.."symbiotic_2","remove"),
 }
-local conversion_rows = logic.rank(conversions,conversion_sites,catalog.builds).conversion
-assert(conversion_rows and #conversion_rows==3, "Retain all profitable same/higher native upgrades, exclude other work")
+local conversion_result = logic.rank(conversions,conversion_sites,catalog.builds,nil,nil,true)
+local conversion_rows = conversion_result.gold
+assert(#conversion_rows==4 and #conversion_result.gold_parasitic==1, "Retain profitable and loss-making native upgrades in both source branches")
+assert(conversion_rows[4].gain<0 and conversion_rows[4].payback==math.huge, "A loss-making replacement remains available")
+assert(conversion_result.conversion==nil, "The old replacement tab no longer exists")
 assert(conversion_rows[1].level==prefix.."parasitic_2" and conversion_rows[2].level==prefix.."parasitic_3")
 assert(conversion_rows[1].income_before==150 and conversion_rows[1].income_after==300
     and conversion_rows[1].gain==150 and conversion_rows[1].payback==2)
 assert(conversion_rows[2].income_after==450 and conversion_rows[2].gain==300 and conversion_rows[2].payback==3)
 local conversion_filtered = logic.rank(conversions,conversion_sites,catalog.builds,
-    {conversion={current_tier=2,gain=200,gold=1000,turns=2,payback=4,supplies=10}}).conversion
+    {gold={current_tier=2,gain=200,gold=1000,turns=2,payback=4,supplies=10}},nil,true).gold
 assert(#conversion_filtered==1 and conversion_filtered[1].level==prefix.."parasitic_3")
-local conversion_reverse = logic.rank(conversions,conversion_sites,catalog.builds,nil,{conversion=true}).conversion
+local conversion_reverse = logic.rank(conversions,conversion_sites,catalog.builds,nil,{gold=true},true).gold
 for i, entry in ipairs(conversion_rows) do assert(logic.same(entry,conversion_reverse[#conversion_rows-i+1])) end
 local old_income, new_income = logic.income({gdp=900},catalog.builds[prefix.."parasitic_1"],catalog.builds[prefix.."symbiotic_1"])
 assert(old_income==150 and math.abs(new_income-550)<.001, "Share income must account for changed host income")
 local fractional_jobs = {job("fractional",40,prefix.."parasitic_1",prefix.."symbiotic_1","upgrade",100)}
 local fractional_sites = {fractional={name="Fractional",gdp=299,targets=0}}
-local fractional = logic.rank(fractional_jobs,fractional_sites,catalog.builds).conversion[1]
+local fractional = logic.rank(fractional_jobs,fractional_sites,catalog.builds,nil,nil,true).gold[1]
 assert(fractional.gain==.5 and fractional.income_before==149.5 and fractional.payback==200,
     "Fractional gain must stay precise for payback")
-assert(#logic.rank(fractional_jobs,fractional_sites,catalog.builds,{conversion={gain=1}}).conversion==0,
+assert(#logic.rank(fractional_jobs,fractional_sites,catalog.builds,{gold={gain=1}},nil,true).gold==0,
     "Fractional gain must stay precise for filtering")
+-- Native candidates include both same-tier replacements and cross-branch upgrade edges.
+local category_lanes = {gold={"gold","gold_parasitic"}, books={"books","supplies"}, spread={"spread","spread_parasitic"}}
+local native_changes, change_sites = {}, {}
+for group, chain in pairs({gold="income",books="growth",spread="expansion"}) do
+    for _, source in ipairs({"symbiotic","parasitic"}) do
+        local target = source=="symbiotic" and "parasitic" or "symbiotic"
+        local region = group .. source
+        local root = "wh3_dlc24_tze_the_changeling_" .. chain .. "_"
+        change_sites[region] = {name=region,gdp=300,targets=2}
+        local from = root .. source .. "_1"
+        for tier=1,2 do
+            native_changes[#native_changes+1] = job(region,600,root..target.."_"..tier,from,"upgrade",100)
+        end
+        native_changes[#native_changes+1] = job(region,601,root..target.."_1",nil,"build",100)
+        native_changes[#native_changes+1] = job(region,602,from,from,"remove",0,0)
+        native_changes[#native_changes+1] = job(region,603,root..target.."_1",root..source.."_2","upgrade",100)
+    end
+end
+local all_changes = logic.rank(native_changes,change_sites,catalog.builds,nil,nil,true)
+for group, lanes in pairs(category_lanes) do
+    for i, lane in ipairs(lanes) do
+        local source = i==1 and "symbiotic" or "parasitic"
+        assert(#all_changes[lane]==2, group .. " preserves both native alternatives from each source branch")
+        for _, entry in ipairs(all_changes[lane]) do
+            assert(entry.kind=="upgrade" and entry.changing_type and catalog.builds[entry.current].branch==source)
+            assert(catalog.builds[entry.level].branch~=source)
+        end
+    end
+end
+local zero_gain
+for _, entry in ipairs(all_changes.gold) do if entry.gain==0 then zero_gain=entry end end
+assert(zero_gain and zero_gain.payback==math.huge, "Zero-gain changes remain available without finite payback")
+local cross_only = {}
+for _, entry in ipairs(native_changes) do if entry.kind=="upgrade" then cross_only[#cross_only+1]=entry end end
+local ordinary_cross = logic.rank(cross_only,change_sites,catalog.builds)
+for _, lanes in pairs(category_lanes) do
+    assert(#ordinary_cross[lanes[1]]==0 and #ordinary_cross[lanes[2]]==0,
+        "Ordinary mode rejects same-tier, higher-tier and lower-tier cross-branch work in both directions")
+end
+local changes_filtered = logic.rank(native_changes,change_sites,catalog.builds,{gold={tier=2},books={tier=2},spread={tier=2}},nil,true)
+for _, lanes in pairs(category_lanes) do
+    assert(#changes_filtered[lanes[1]]==1 and #changes_filtered[lanes[2]]==1, "Shared category filters apply to both source columns")
+end
+local expansion = "wh3_dlc24_tze_the_changeling_expansion_"
+local exhausted_sites = {spent={name="Spent",gdp=0,targets=0,has_spread=true}}
+local exhausted_jobs = {
+    job("spent",700,expansion.."symbiotic_1",expansion.."symbiotic_1","remove",0,0),
+    job("spent",700,expansion.."symbiotic_2",expansion.."symbiotic_1","upgrade"),
+    job("spent",700,expansion.."parasitic_1",expansion.."symbiotic_1","upgrade"),
+}
+local exhausted = logic.rank(exhausted_jobs,exhausted_sites,catalog.builds)
+assert(#exhausted.spread==0 and #exhausted.spread_parasitic==0 and #exhausted.remove==1,
+    "An exhausted spread cult offers demolition, without ordinary spread work")
+local explicit_change = logic.rank(exhausted_jobs,exhausted_sites,catalog.builds,nil,nil,true)
+assert(#explicit_change.spread==1 and explicit_change.spread[1].gain==2 and #explicit_change.remove==0,
+    "Explicit type-change mode retains native spread replacements even without current targets")
+-- A fresh scan after demolition must allow rebuilding when a new neighboring target appears.
+local fresh_jobs = {job("spent",700,expansion.."symbiotic_1",nil,"build"),job("spent",700,expansion.."parasitic_1",nil,"build")}
+local fresh_sites = {spent={name="Spent",gdp=0,targets=0,has_spread=false}}
+local after_demolition = logic.rank(fresh_jobs,fresh_sites,catalog.builds)
+assert(#after_demolition.spread==0 and #after_demolition.spread_parasitic==0)
+fresh_sites.spent.targets=1
+local new_neighbor = logic.rank(fresh_jobs,fresh_sites,catalog.builds)
+assert(#new_neighbor.spread==1 and #new_neighbor.spread_parasitic==1 and new_neighbor.spread[1].new_spread,
+    "After demolition, a newly eligible neighbor permits either branch to spread again")
+fresh_sites.spent.spread_pending=true
+local pending_spread = logic.rank(fresh_jobs,fresh_sites,catalog.builds)
+assert(#pending_spread.spread==0 and #pending_spread.spread_parasitic==0,
+    "A native spread construction already pending prevents duplicate ordinary spread work")
 local full_preset_levels = {catalog.preset_options[1], catalog.preset_options[2], catalog.preset_options[3], catalog.preset_options[4]}
 local full_preset_jobs = {}
 for i, level in ipairs(full_preset_levels) do
