@@ -205,7 +205,7 @@ function panel.install(deps)
                 'Обращение перед враждебным действием. Срок для решения: ход игрока ')..tostring(room.internal_dispute_due)..'\n'
                 ..tr('Discuss a remedy or confirm a settlement below. Closing this window does not settle the dispute.',
                     'Обсуди выход или подтверди соглашение ниже. Закрытие окна не урегулирует спор.') or ''
-        if #lines > 0 then ui.show_history(header, lines, plain(room.title))
+        if #lines > 0 then ui.show_history(header, lines, plain(room.title),'group:'..room.id)
         else ui.show(tr("Write to the group.", "Напиши сообщение участникам группы."), plain(room.title)) end
         if ui.set_sub then ui.set_sub(tr("Group chat", "Групповой чат")) end
         if ui.set_ledger then

@@ -4,6 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { moviePack, readEntry } from '../mod-tools/pack.mjs';
 import { addGiftPanel, giftListLayouts } from './gift-layout.mjs';
+import { addConversationScroll, conversationLayouts } from './conversation-scroll-layout.mjs';
 import { verifyMaskLayout } from '../changeling-diplomacy/mask-layout.mjs';
 import { factionColours } from './faction-colours.mjs';
 
@@ -42,6 +43,7 @@ const proseModule = await readFile(new URL('./dialogue-prose.lua', import.meta.u
 const internalDisputes = await readFile(new URL('./internal-disputes.lua', import.meta.url));
 const blocMediation = await readFile(new URL('./bloc-mediation.lua', import.meta.url));
 const mediationUi = await readFile(new URL('./mediation-ui.lua', import.meta.url));
+const conversationScroll = await readFile(new URL('./conversation-scroll.lua', import.meta.url));
 const giftChronicle = (await readFile(new URL('./gift-chronicle.lua', import.meta.url), 'utf8')).trimEnd();
 
 function activate(text, pattern, replacement) {
@@ -60,7 +62,7 @@ end)()(getfenv(1), function(why, message)
     file:close()
 end)
 local function log(msg) safe_out(TAG .. tostring(msg)) end
-log("DIPLOMACY|Expansion test.24")`);
+log("DIPLOMACY|Expansion test.25")`);
 main = activate(main, /^local env_ok, env_why = pcall\(setfenv, chunk, getfenv\(1\)\)$/m,
   'local env_ok, env_why = pcall(setfenv, chunk, talkhammer_environment)');
 if (main.includes('mask.install')) {
@@ -77,6 +79,15 @@ main = activate(main, /^voices\.load\(function\(ok\)$/m, `local gift_picker, gro
 if ui then
     local prose=load_module("talkhammer/lib/dialogue_prose.lua")
     if prose then prose.install(ui) end
+    local scrolling=load_module("talkhammer/lib/conversation_scroll.lua")
+    if scrolling then scrolling.install({ui=ui,ruler=ruler,core=core,log=log,
+        clean=function(text) return u8.clean(u8.fold_typography(prose and prose.clean(text) or text)) end,
+        create=function(id,path,parent)
+            local address=parent:CreateComponent(id,path)
+            return address and UIComponent(address)
+        end,
+        blocked=function() return (gift_picker and gift_picker.is_active())
+            or (ruler.mask_preview_active and ruler.mask_preview_active()) end}) end
     local module = load_module("talkhammer/lib/gift_panel.lua")
     if module then
         local ok, result = pcall(module.install, { ui = ui, ruler = ruler, core = core,
@@ -320,9 +331,10 @@ end
 return ruler
 `);
 
-const layout = addGiftPanel(readEntry(mainBase, layoutPath).toString('utf8'));
+const layout = addConversationScroll(addGiftPanel(readEntry(mainBase, layoutPath).toString('utf8')));
 verifyMaskLayout(layout);
 const giftList = giftListLayouts(readEntry(nativeUi, 'ui\\templates\\listview.twui.xml').toString('utf8'));
+const historyList = conversationLayouts(readEntry(nativeUi, 'ui\\templates\\listview.twui.xml').toString('utf8'));
 let chronicle = readEntry(stock, chroniclePath).toString('utf8');
 chronicle = activate(chronicle, /^chronicle\.pretty_region = function\(key\) return pretty_region\(key\) end$/m, `$&
 
@@ -389,12 +401,15 @@ const entries = new Map([
   [layoutPath, Buffer.from(layout, 'utf8')], [pickerPath, picker], [jsonPath, Buffer.from(json, 'utf8')],
   ['ui\\talkhammer\\th_gift_list.twui.xml', Buffer.from(giftList.list)],
   ['ui\\talkhammer\\th_gift_row.twui.xml', Buffer.from(giftList.row)],
+  ['ui\\talkhammer\\th_history_list.twui.xml', Buffer.from(historyList.list)],
+  ['ui\\talkhammer\\th_history_entry.twui.xml', Buffer.from(historyList.row)],
   [groupChatPath, groupChat], [groupPanelPath, groupPanel],
   ['script\\talkhammer\\lib\\agreement.lua', agreementModule],
   ['script\\talkhammer\\lib\\dialogue_prose.lua', proseModule],
   ['script\\talkhammer\\lib\\internal_disputes.lua', internalDisputes],
   ['script\\talkhammer\\lib\\bloc_mediation.lua', blocMediation],
   ['script\\talkhammer\\lib\\mediation_ui.lua', mediationUi],
+  ['script\\talkhammer\\lib\\conversation_scroll.lua', conversationScroll],
   ['script\\talkhammer\\lib\\group_colours.lua', palette.lua],
   ['db\\ui_colours_tables\\talkhammer_group_speakers', palette.table],
   [chroniclePath, Buffer.from(chronicle, 'utf8')], [russianPath, Buffer.from(russian, 'utf8')],

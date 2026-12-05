@@ -27,6 +27,12 @@ def rect(identifier):
     state=next(e for e in element.iter() if e.get('width') and e.get('height'))
     return x,y,float(state.get('width')),float(state.get('height'))
 send=rect('th_speak')
+assert rect('th_history_host') == (20,70,730,302)
+assert rect('th_drag_left') == (0,0,14,500)
+assert rect('th_drag_right') == (1086,0,14,500)
+history_layout=ET.fromstring(entries['ui\\talkhammer\\th_history_list.twui.xml'])
+callbacks={e.get('callback_id') for e in history_layout.iter() if e.get('callback_id')}
+assert {'Listview','List','VSlider','VSliderHandle','SliderIncrementButton','SliderDecrementButton'} <= callbacks
 for identifier in ['members','order','approve','confirm','adopt','cancel']:
     button=rect('th_group_'+identifier)
     assert button[0]+button[2]<=send[0] or button[0]>=send[0]+send[2] or button[1]+button[3]<=send[1] or button[1]>=send[1]+send[3], identifier+' overlaps Send'
