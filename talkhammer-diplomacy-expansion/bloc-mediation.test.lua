@@ -39,7 +39,7 @@ assert(rooms[1].prompt:find('known borders',1,true),'Known nominated stakes must
 assert(#news==1 and #state_log==2)
 local agreements=dofile('agreement.lua').new({player=function() return 'me' end,relation=function(k) return vassal[k] and 'vassal' or 'ally' end,
  turn=function() return turn end,save=function() end,balance=function() return 0 end})
-local real_room={members={'a','b'}}
+local real_room={members={'a','b'},internal_dispute_id=rooms[1].internal_dispute_id}
 assert(agreements.propose(real_room,rooms[1].agreement.terms))
 assert(agreements.prepare(real_room,true),'Suzerain must be able to arbitrate immediately during the grace period')
 parley.run(pair,turn);assert(#rooms==1 and #news==1 and after==2,'Repeated nominations must not reset grace or duplicate groups')

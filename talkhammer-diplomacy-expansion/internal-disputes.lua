@@ -189,7 +189,7 @@ function disputes.new(deps)
                     if not eligible then
                         d.status=why=='already_war' and 'already_war' or 'cancelled'
                         d.outcome=why; d.finished_at=deps.turn(); save()
-                    elseif deps.turn()>=d.due and (not deps.present or d.presented_at) then
+                    elseif deps.turn()>=d.due and (not deps.present or d.presented_at) and not (deps.hold and deps.hold(d)) then
                         d.status='executing'; d.execution_started_at=deps.turn(); save()
                         in_flight[d]=true
                         local called,result=pcall(deps.execute,d)

@@ -1,4 +1,17 @@
 local module=dofile('agreement.lua')
+-- Journal text is shipped as UTF-8; mixed source encodings corrupt Russian history.
+local source_file=assert(io.open('agreement.lua','rb'))
+local source=source_file:read('*a'); source_file:close()
+local i=1
+while i<=#source do
+ local b=source:byte(i)
+ local n=b<128 and 1 or b>=194 and b<=223 and 2 or b>=224 and b<=239 and 3 or b>=240 and b<=244 and 4
+ assert(n and i+n-1<=#source,'agreement source must be strict UTF-8')
+ for j=1,n-1 do local c=source:byte(i+j); assert(c>=128 and c<=191,'agreement source must be strict UTF-8') end
+ local second=source:byte(i+1)
+ assert(not (b==224 and second<160 or b==237 and second>159 or b==240 and second<144 or b==244 and second>143),'agreement source must be strict UTF-8')
+ i=i+n
+end
 local city,callbacks,notes,events,tracked='a',{},{},{},nil
 local cash={me=10000,a=10000,b=10000}
 local state={data={},save=function() end,remember=function(k,_,text) notes[k]=text end}
@@ -73,3 +86,44 @@ assert(grouped.execute(free,1,true) and #gift_reactions==0)
 callbacks[#callbacks]()
 assert(#gift_reactions==1 and gift_reactions[1].forced and gift_reactions[1].from=='a','Confirmed free group gift must trigger a reaction with the ordered context')
 grouped.recover(free); assert(#gift_reactions==1)
+-- Installed game script APIs use faction interfaces for bilateral readers and faction keys for force calls.
+local trade,nap=false,false
+local trade_calls,nap_calls=0,0
+local native_faction=cm.get_faction
+cm.get_faction=function(self,k)
+ local f=native_faction(self,k)
+ f.trade_agreement_with=function(_,other) assert(other.name()=='b'); return trade end
+ f.non_aggression_pact_with=function(_,other) assert(other.name()=='b'); return nap end
+ return f
+end
+cm.force_make_trade_agreement=function(_,from,to) assert(from=='a' and to=='b'); trade_calls=trade_calls+1; trade=true end
+cm.force_non_aggression_pact=function(_,from,to) assert(from=='a' and to=='b'); nap_calls=nap_calls+1; nap=true end
+war=false
+local treaty_terms={payments={},diplomacy={{kind='trade',from='a',to='b'},{kind='non_aggression',from='a',to='b'}},commitments={{from='a',to='b',text='Exchange magical lore'}}}
+assert(api.propose(room,treaty_terms)); assert(api.execute(room,room.agreement.revision,true))
+assert(room.agreement.status=='complete' and trade and nap and trade_calls==1 and nap_calls==1)
+assert(notes.a:find('Exchange magical lore',1,true),'completed roleplay commitments must enter memory without synthetic bonuses')
+api.recover(room); assert(trade_calls==1 and nap_calls==1)
+-- Unavailable native capability must fail before compensation; reader failure must not imply absence.
+cm.force_make_trade_agreement=nil
+local payable={payments={{from='a',to='b',amount=10}},diplomacy={{kind='trade',from='a',to='b'}}}
+cash_before=cash.a
+assert(api.propose(room,payable)); assert(not api.execute(room,room.agreement.revision,true) and cash.a==cash_before)
+cm.force_make_trade_agreement=function() trade_calls=trade_calls+1 end
+cm.get_faction=function(self,k) local f=native_faction(self,k); f.trade_agreement_with=function() error('reader unavailable') end; return f end
+assert(api.propose(room,payable)); assert(not api.execute(room,room.agreement.revision,true) and trade_calls==1 and cash.a==cash_before)
+-- Native completion can arrive on the next campaign tick; neither callback nor reload repeats the force call.
+cm.get_faction=function(self,k) local f=native_faction(self,k); f.trade_agreement_with=function() return trade end; return f end
+trade=false
+assert(api.propose(room,payable)); assert(api.execute(room,room.agreement.revision,true))
+assert(room.agreement.status=='executing' and trade_calls==2)
+trade=true; callbacks[#callbacks](); assert(room.agreement.status=='complete')
+api.recover(room); assert(trade_calls==2 and cash.a==cash_before-10)
+print('Native trade/NAP adapter: bilateral state, capabilities, promises, deferred verification passed')
+local russian=module.install({cm=cm,state=state,language=function() return 'ru' end,
+ ruler={label_for=function(k) return k end},world={name_of=function(k) return k end}},
+ function() return {a={relation='vassal'},b={relation='vassal'}} end)
+room.internal_dispute_id=1
+assert(russian.propose(room,{payments={},commitments={{from='a',to='b',text='Lore exchange'}},dispute='Border',resolves_dispute=true}))
+assert(russian.execute(room,room.agreement.revision,true))
+assert(notes.a:find('Обещание: ',1,true) and notes.a:find('Урегулирование спора: ',1,true),'Russian journal labels must remain readable UTF-8')

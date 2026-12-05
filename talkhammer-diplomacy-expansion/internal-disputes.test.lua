@@ -205,3 +205,9 @@ d=api.raise('a','b','war','complaint');w.turn=23;api.tick();finish();w.turn=24;a
 assert(d.status=='manual' and d.outcome=='native_result_unconfirmed' and w.calls==1)
 w.war=true;api.observe();assert(d.status=='executed' and w.calls==1)
 print('Visible mediation grace and asynchronous/reloaded/native result correction passed')
+
+api,w,state,deps=fixture();local signing=true
+deps.hold=function() return signing end
+d=api.raise('a','b','war','complaint');w.turn=23;api.tick()
+assert(d.status=='pending' and w.calls==0,'Do not escalate while a player-confirmed settlement is being verified')
+signing=false;api.tick();assert(w.calls==1,'A hold is not a permanent approval requirement')

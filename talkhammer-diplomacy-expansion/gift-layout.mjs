@@ -99,6 +99,7 @@ export function addGiftPanel(layout) {
     clone('th_accept', 'th_group_approve', 398, actionRow.y, 222, actionRow.height),
     clone('th_accept', 'th_group_confirm', 398, actionRow.y, 222, actionRow.height),
     clone('th_accept', 'th_group_adopt', 626, actionRow.y, 160, actionRow.height),
+    clone('th_accept', 'th_group_formalize', 626, actionRow.y, 160, actionRow.height),
     clone('th_accept', 'th_group_cancel', 792, actionRow.y, 120, actionRow.height),
   ];
   const groupPicker = clone('th_frame', 'th_group_picker', 20, 66, 1060, 314, true);

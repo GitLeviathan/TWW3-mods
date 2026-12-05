@@ -4,6 +4,14 @@ local function trim(text)
     return type(text) == "string" and text:match("^%s*(.-)%s*$") or ""
 end
 
+local function concrete(terms)
+    return type(terms)=='table' and (
+        type(terms.settlement)=='table' and trim(terms.settlement.region)~=''
+        or type(terms.payments)=='table' and #terms.payments>0
+        or type(terms.diplomacy)=='table' and #terms.diplomacy>0
+        or type(terms.commitments)=='table' and #terms.commitments>0)
+end
+
 function groups.new(deps)
     local api, waiting, recovered = {}, {}, {}
     local state = deps.state
@@ -52,6 +60,16 @@ function groups.new(deps)
         return api.send(id, deps.language and deps.language()=='ru'
             and 'Обсудите всю текущую редакцию соглашения. Каждый затронутый правитель: согласие, отказ или поправка.'
             or 'Discuss the entire current agreement revision. Each affected ruler: accept, refuse or propose an amendment.')
+    end
+
+    function api.formalize(id)
+        local room=api.get(id)
+        if not room then return nil,'campaign' end
+        local status=room.agreement and room.agreement.status
+        if status=='manual' or status=='executing' or status=='waiting_condition' then return nil,'busy' end
+        return api.send(id, deps.language and deps.language()=='ru'
+            and 'Оформите полные условия из последнего обсуждения в этой группе: конкретные договоры и явно названные обещания правителей. Не добавляйте старые посторонние сделки, суммы или сроки. Отдельно укажите, урегулируют ли условия связанный спор, если он есть. Обмен знаниями и послами — только обещания без автоматических игровых бонусов. Это запрос проекта для проверки, а не согласие или исполнение.'
+            or 'Draft the complete terms from the latest discussion in this group, including concrete treaties and explicitly stated ruler promises. Do not add unrelated old deals, amounts or durations. State separately whether these terms resolve the linked dispute, if any. Knowledge exchange and envoys are promises only, without automatic gameplay bonuses. This is a draft for review, not consent or execution.')
     end
 
     function api.contacts()
@@ -135,24 +153,30 @@ function groups.new(deps)
                 local seen={}
                 for _,reply in ipairs(type(replies)=='table' and replies or {}) do
                     if type(reply)=='table' and trim(reply.line)~='' and available[reply.key] and not seen[reply.key] then
+                        seen[reply.key]=true
                         for _,key in ipairs(roster) do
-                            if key==reply.key then decisions[#decisions+1]=reply; seen[key]=true; break end
+                            if key==reply.key and (reply.decision_revision==nil or reply.decision_revision==revision) then
+                                decisions[#decisions+1]=reply; break
+                            end
                         end
                     end
                 end
-                api.agreements.respond(room,revision,decisions)
-                if type(proposal)=='table' and (type(proposal.settlement)=='table' and proposal.settlement.region~=''
-                    or type(proposal.payments)=='table' and #proposal.payments>0
-                    or type(proposal.diplomacy)=='table' and #proposal.diplomacy>0
-                    or type(proposal.dispute)=='string' and proposal.dispute:match('%S')) then
-                    if agreement and agreement.status=='discussion' then
+                local placeholder=agreement and agreement.status=='discussion' and room.internal_dispute_id
+                    and not room.internal_dispute_terminal and room.internal_dispute_revision==revision
+                    and trim(agreement.terms.dispute)~='' and not concrete(agreement.terms)
+                    and not agreement.terms.condition
+                local promote=placeholder and concrete(proposal)
+                -- Drafting the first concrete package is not consent to either revision.
+                if not promote then api.agreements.respond(room,revision,decisions) end
+                if type(proposal)=='table' and (concrete(proposal) or trim(proposal.dispute)~='') then
+                    if agreement and agreement.status=='discussion' and not promote then
                         local normalized,why=api.agreements.validate(room,proposal)
                         if normalized then room.amendment=normalized; room.agreement_error=nil
                         else room.agreement_error=why end
                     else
                         local ok,why=api.agreements.propose(room,proposal)
                         new_proposal=not not ok
-                        if ok then room.agreement_error=nil end
+                        if ok then room.agreement_error=nil; room.amendment=nil end
                         if not ok then room.agreement_error=why end
                     end
                 end
@@ -248,7 +272,7 @@ function groups.install(deps)
         local settlement_schema={type='object',properties={region={type='string'},from={type='string'},to={type='string'}},
             required={'region','from','to'},additionalProperties=false}
         local diplomacy_schema={type='object',properties={
-            kind={type='string',enum={'peace','protection','coalition'}},from={type='string'},to={type='string'},
+            kind={type='string',enum={'peace','trade','non_aggression','protection','coalition'}},from={type='string'},to={type='string'},
             target={type='string'},members={type='array',items={type='string'}},minimum={type='integer'},turns={type='integer'}},
             required={'kind','from','to','target','members','minimum','turns'},additionalProperties=false}
         local proposal_schema={type='object',properties={settlement=settlement_schema,payments={type='array',items={type='object',
@@ -259,7 +283,10 @@ function groups.install(deps)
         proposal_schema.properties.condition={type='object',properties={region={type='string'},owner={type='string'},by_turn={type='integer'}},
             required={'region','owner','by_turn'},additionalProperties=false}
         proposal_schema.properties.diplomacy={type='array',items=diplomacy_schema}
-        for _,name in ipairs({'dispute','negotiation_until','condition','diplomacy'}) do
+        proposal_schema.properties.commitments={type='array',items={type='object',properties={
+            from={type='string'},to={type='string'},text={type='string'}},required={'from','to','text'},additionalProperties=false}}
+        proposal_schema.properties.resolves_dispute={type='boolean'}
+        for _,name in ipairs({'dispute','negotiation_until','condition','diplomacy','commitments','resolves_dispute'}) do
             proposal_schema.required[#proposal_schema.required+1]=name
         end
         local request = {
@@ -277,19 +304,25 @@ function groups.install(deps)
                     .. " A ruler may refuse, counteroffer or accept reluctantly after explaining objections; a ruler content with the terms need not invent a grievance."
                     .. " Use their character and supplied campaign facts. Do not invent treasury shortages, past insults or rivalries as facts."
                     .. " The player may later impose a suzerain order through a separate confirmation; do not pre-empt that by silently converting refusal into acceptance."
-                    .. " If the player explicitly proposes a settlement transfer, gold payments, peace/reparations, a protection guarantee, a coalition or a vassal dispute, extract the complete package into proposal."
-                    .. " Only the CURRENT player message may introduce a new proposal or request a change; never recreate a deal from an old post."
+                    .. " If the player explicitly proposes a settlement transfer, gold payments, peace/reparations, trade, non-aggression, a protection guarantee, a coalition or a vassal dispute, extract the complete package into proposal."
+                    .. " During active mediation rulers may propose concrete remedies in the CURRENT round; extract that complete package too."
+                    .. " When the CURRENT player message explicitly asks to draft/formalize the latest discussion, use its latest relevant ruler proposals from posts, including saved discussion."
+                    .. " Otherwise only the CURRENT player message or concrete ruler suggestions in this CURRENT round may introduce a proposal; never recreate unrelated old deals."
                     .. " Use exact faction and region keys provided. Never guess ambiguous names, amounts or parties; ask for clarification instead."
-                    .. " Empty proposal means settlement/condition with empty strings, payments/diplomacy [], dispute empty, negotiation_until/by_turn zero."
+                    .. " Empty proposal means settlement/condition with empty strings, payments/diplomacy/commitments [], dispute empty, resolves_dispute false, negotiation_until/by_turn zero."
                     .. " dispute describes the concrete dispute; negotiation_until is the campaign turn through which negotiations must run before imposed arbitration. Use zero if no deadline was requested."
+                    .. " resolves_dispute is true only when the proposed complete package explicitly settles the linked internal_dispute and dispute contains that concrete grievance. Otherwise false."
                     .. " condition means the named region must be owned by owner on or before by_turn (zero means no deadline). Use only observable settlement ownership."
                     .. " A conditional agreement first waits; fulfillment opens a SECOND player confirmation, never an automatic payment or transfer."
                     .. " diplomacy peace uses from/to and turns (zero means no stated duration); any duration is a promise, not an engine-enforced ban on future war. Reparations use payments."
+                    .. " trade and non_aggression use from/to and turns=0: these are actual bilateral engine treaties."
+                    .. " commitments are explicit from/to/text promises, such as exchanging knowledge, envoys or respecting borders. They grant no automatic research, economic or army gameplay bonuses; say this explicitly when discussing those promises."
                     .. " protection uses from (guarantor), to (protected faction), turns (positive duration); a NEW attack opens a player-confirmed response, never automatic war or army control."
                     .. " coalition uses target, explicit members and minimum number of consenting participants; never include the enemy as a member."
                     .. " Use empty strings/arrays and zero for unused diplomacy item fields. Never invent a deadline, duration, amount or coalition member."
                     .. " A proposal alone changes no campaign facts. Rulers may propose compensation or changes, but must not claim any promise already executed."
-                    .. " For each ruler decision use accept/refuse/amend only for the ENTIRE active revision; otherwise none."
+                    .. " For each ruler decision use accept/refuse/amend only for an explicit judgment on the ENTIRE active revision; decision_revision must equal that exact agreement.revision. Otherwise decision=none and decision_revision=0."
+                    .. " General positive prose, cooperation, support for an idea and proposing new terms are not signed consent to the active package."
                     .. " On an unrelated current question use decision=none and an empty proposal, even when an agreement remains open."
                     .. " A new proposal has no consents yet. For amendments return the whole replacement package; the player must adopt it."
                     .. " Reply in order, letting later rulers respond to earlier replies. Never treat a vassal's objection as voluntary consent."
@@ -297,13 +330,17 @@ function groups.install(deps)
                 {role="user", content=json.encode({ group=room.title, player=deps.world.name_of(local_player),
                     player_key=local_player, current_turn=cm:turn_number(), participants=participants, posts=history, regions=regions,
                     available_factions=available_factions,
+                    internal_dispute=room.internal_dispute_id and {id=room.internal_dispute_id,
+                        from=room.internal_dispute_from or room.members[1],to=room.internal_dispute_to or room.members[2],
+                        due=room.internal_dispute_due,original_revision=room.internal_dispute_revision,
+                        status=room.internal_dispute_terminal or 'mediation'} or nil,
                     current_message={key=local_player,text=deps.cut(current and current.line or '',4000),turn=current and current.turn},
                     agreement=room.agreement and {revision=room.agreement.revision,terms=room.agreement.terms,status=room.agreement.status} or nil })},
                 {role='user',content=deps.cut(current and current.line or '',4000)},
             },
             response_format=p2.strict_format("group_chat_reply", {type="object", properties={replies={type="array", items={
-                type="object", properties={key={type="string", enum=roster}, line={type="string"},decision={type='string',enum={'accept','refuse','amend','none'}}},
-                required={"key", "line",'decision'}, additionalProperties=false}},proposal=proposal_schema}, required={"replies",'proposal'}, additionalProperties=false}),
+                type="object", properties={key={type="string", enum=roster}, line={type="string"},decision={type='string',enum={'accept','refuse','amend','none'}},decision_revision={type='integer'}},
+                required={"key", "line",'decision','decision_revision'}, additionalProperties=false}},proposal=proposal_schema}, required={"replies",'proposal'}, additionalProperties=false}),
         }
         return p2.post("/chat/completions", request, function(err, response)
             local choice = response and response.choices and response.choices[1]

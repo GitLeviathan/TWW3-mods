@@ -127,3 +127,24 @@ assert(panel.present(room.id) and ui.text:find('90',1,true))
 room.internal_dispute_due=95
 assert(panel.present(room.id) and ui.text:find('95',1,true),'First presentation of an already open room must refresh the visible deadline')
 print('Automatic mediation presentation and draft preservation passed')
+
+-- Spoken cooperation needs a discoverable draft action and a review of actual
+-- effects before any execution, including the linked dispute settlement.
+room.agreement={revision=4,status='discussion',affected={m=true,h=true},decisions={},terms={payments={},
+ dispute='Border grievance',resolves_dispute=true,
+ diplomacy={{kind='trade',from='m',to='h',turns=0},{kind='non_aggression',from='m',to='h',turns=0}},
+ commitments={{from='m',to='h',text='Обмен посланниками и знаниями'}}}}
+panel.changed(room.id)
+assert(ui.text:find('Торговое',1,true) and ui.text:find('ненападении',1,true),'Native treaty effects must be stated before confirmation')
+assert(ui.text:find('Обмен посланниками',1,true) and ui.text:find('бонус',1,true),'Roleplay promises must not imply automatic bonuses')
+assert(ui.text:find('урегулирован',1,true),'Show which grievance the signed package resolves')
+assert(controls.th_group_formalize.visible and not controls.th_group_adopt.visible)
+local drafted
+chat.formalize=function(id) drafted=id;return true end
+click('formalize');assert(drafted==room.id and executed==1,'Drafting is not execution')
+room.amendment=room.agreement.terms;panel.changed(room.id)
+assert(controls.th_group_adopt.visible and not controls.th_group_formalize.visible,'Draft and adopt must not overlap')
+room.amendment=nil
+chat.agreements.prepare=function() return true end
+click('order');assert(controls.th_group_confirm.visible and not controls.th_group_formalize.visible,'Confirmation gets its own step')
+print('Group settlement UI: treaty effects, visible promises, formalize/adopt and separate confirmation passed')

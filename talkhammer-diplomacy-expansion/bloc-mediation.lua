@@ -92,6 +92,16 @@ function mediation.install(deps,module)
         bypass=nil
         return ok and result~=false
     end
+    local function close_resolving_card(room,d)
+        local a=room.agreement
+        local changed=room.internal_dispute_terminal~=d.status
+        room.internal_dispute_terminal=d.status
+        if a and a.status=='discussion' then
+            if room.internal_dispute_revision==a.revision then a.status='cancelled';changed=true
+            elseif a.terms and a.terms.resolves_dispute then a.status='expired';changed=true end
+        end
+        return changed
+    end
     local function publish_outcomes()
         if not service then return end
         for _,d in ipairs(service.list()) do
@@ -114,9 +124,7 @@ function mediation.install(deps,module)
                 local room=d.room_id and deps.chat and deps.chat.get and deps.chat.get(d.room_id)
                 if room then
                     room.messages=room.messages or {};room.messages[#room.messages+1]={key=player(),line=line,turn=now()}
-                    local a=room.agreement
-                    if a and a.status=='discussion' and room.internal_dispute_revision==a.revision then a.status='cancelled' end
-                    room.internal_dispute_terminal=d.status;save()
+                    close_resolving_card(room,d);save()
                     if deps.changed then pcall(deps.changed,room.id) end
                 end
             end
@@ -125,6 +133,11 @@ function mediation.install(deps,module)
     service=module.new({state=state,player=player,turn=now,protected=protected,relation=relation,
         alive=function(key) return live(key)~=nil end,at_war=at_war,
         eligible=function() return not actions.blocked,'actions_blocked' end,execute=execute,await_result=true,
+        hold=function(d)
+            local room=d.room_id and deps.chat and deps.chat.get(d.room_id)
+            local a=room and room.agreement
+            return room and room.internal_dispute_id==d.id and a and a.status=='executing' and a.terms and a.terms.resolves_dispute==true
+        end,
         verify=function(d)
             if d.kind=='war' then return at_war(d.from,d.to)==true end
             if d.kind=='rebellion' then return live(d.from)~=nil and not bool(live(d.from),'is_vassal_of',live(d.to)) end
@@ -148,7 +161,8 @@ function mediation.install(deps,module)
                 local room=chat.create(tr('Dispute: ','Спор: ')..label(d.from)..' / '..label(d.to),{d.from,d.to})
                 if not room then return false end
                 room.internal_dispute_id=d.id;room.internal_dispute_due=d.due
-                local proposed=chat.agreements.propose(room,{dispute=intent(d)..'. '..d.reason..' '..tr('Escalation deadline: turn ','Срок до обострения: ход ')..d.due,negotiation_until=0,payments={},diplomacy={}})
+                room.internal_dispute_from=d.from;room.internal_dispute_to=d.to
+                local proposed=chat.agreements.propose(room,{dispute=intent(d)..'. '..d.reason..' '..tr('Escalation deadline: turn ','Срок до обострения: ход ')..d.due,negotiation_until=0,payments={},diplomacy={},resolves_dispute=true})
                 if not proposed then return false end
                 room.internal_dispute_revision=room.agreement and room.agreement.revision
                 save()
@@ -295,18 +309,39 @@ function mediation.install(deps,module)
             return fn(a,b,...)
         end
     end
-    local function tick()
+    local function settled_cards()
         for _,d in ipairs(service.pending()) do
             if d.room_id and deps.chat and deps.chat.get then
                 local room=deps.chat.get(d.room_id)
-                if room and room.agreement and room.agreement.status=='complete' then service.settle(d.id,'completed_mediation_agreement') end
+                local a=room and room.agreement
+                if room and room.internal_dispute_id==d.id and a and a.status=='complete' then
+                    local t=a.terms or {}
+                    local legacy=t.resolves_dispute==nil and a.revision==room.internal_dispute_revision
+                        and type(t.dispute)=='string' and t.dispute~='' and not t.settlement
+                        and #(t.payments or {})==0 and #(t.diplomacy or {})==0 and #(t.commitments or {})==0
+                    if t.resolves_dispute==true or legacy then service.settle(d.id,'completed_mediation_agreement') end
+                end
             end
         end
+        -- Reconcile old/interrupted publication markers as well: a card cannot
+        -- outlive its actual complaint just because the prior news was saved first.
+        for _,d in ipairs(service.list()) do
+            if d.status~='pending' and d.status~='executing' and d.room_id and deps.chat and deps.chat.get then
+                local room=deps.chat.get(d.room_id)
+                if room and room.internal_dispute_id==d.id and close_resolving_card(room,d) then
+                    save();if deps.changed then pcall(deps.changed,room.id) end
+                end
+            end
+        end
+    end
+    local function tick()
+        settled_cards()
         service.tick();publish_outcomes()
     end
     local original_tick=ruler.tick
     if original_tick then ruler.tick=function(...)
         local result=original_tick(...)
+        settled_cards()
         service.observe();publish_outcomes()
         service.present()
         return result

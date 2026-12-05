@@ -50,6 +50,7 @@ assert(chat.get(d.room_id).messages[#chat.get(d.room_id).messages].line:find('ve
 wars={};turn=120
 assert(not actions.handlers.declare_war.run('morathi','hellebron'))
 local settled=ctl.pending()[1];ruler.tick();chat.get(settled.room_id).agreement.status='complete'
+ruler.tick();assert(settled.status=='resolved' and calls==1,'A confirmed resolving card must close its grievance immediately')
 turn=123;ctl.tick();assert(settled.status=='resolved' and calls==1)
 -- A ruler with two grievances must not ask about the older AI-AI dispute when
 -- the adapter explicitly summons their new personal rebellion petition.
@@ -59,4 +60,19 @@ ruler.request_audience=function(t,k) local subject,meta=ruler.subject_for(k);req
 assert(not vassals.rebel('morathi','me',turn))
 local pending=ctl.pending();assert(#pending==2 and requested==nil,'Raising a personal complaint must not invoke native UI/model effects')
 ruler.tick();ruler.tick();assert(requested==pending[2].id,'Forced audience must concern the petition that requested it')
+local unrelated=pending[1];local other_card=chat.get(unrelated.room_id).agreement
+other_card.status='complete';other_card.revision=other_card.revision+1
+other_card.terms={payments={},dispute='Unrelated cooperation',diplomacy={{kind='trade',from='morathi',to='hellebron'}},resolves_dispute=false}
+ctl.tick();assert(unrelated.status=='pending','Completing an unrelated replacement card must not erase the grievance')
+other_card.terms.resolves_dispute=true;ruler.tick();assert(unrelated.status=='resolved')
+-- A newer resolving proposal cannot remain actionable after actual escalation.
+assert(not actions.handlers.declare_war.run('morathi','hellebron'))
+local expired
+for _,p in ipairs(ctl.pending()) do if p.kind=='war' then expired=p;break end end
+assert(expired)
+local expired_room=chat.get(expired.room_id)
+expired_room.agreement={revision=expired_room.internal_dispute_revision+1,status='discussion',
+ terms={payments={},diplomacy={{kind='trade',from='morathi',to='hellebron'}},dispute='Settle',resolves_dispute=true}}
+ruler.tick();turn=expired.due;ctl.tick();callbacks[#callbacks]();turn=turn+1;ctl.tick()
+assert(expired.status~='pending' and expired_room.agreement.status~='discussion','Escalated resolving revision must not remain executable')
 print('Mediation audience integration: own-turn/modal presentation, visible grace, native event confirmation and settlement passed')

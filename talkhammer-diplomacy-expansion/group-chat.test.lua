@@ -116,4 +116,30 @@ assert(built.send(named.id,'Now tell me which settlement you want'))
 assert(request.current_message.text=='Now tell me which settlement you want' and request.posts[1].text=='Arrange a meeting')
 assert(outgoing.messages[#outgoing.messages].content=='Now tell me which settlement you want')
 for _,post in ipairs(request.posts) do assert(post.text~='Now tell me which settlement you want') end
+response(nil,{choices={{message={content='json'}}}})
+named.internal_dispute_id=7;named.internal_dispute_due=116;named.internal_dispute_revision=1
+named.messages[#named.messages+1]={key='ally',line='Trade, magical knowledge and border respect',turn=84}
+assert(type(built.formalize)=='function','Formalize must work for an existing saved room')
+assert(built.formalize(named.id))
+assert(request.current_message.text==outgoing.messages[#outgoing.messages].content)
+assert(request.posts[#request.posts].text=='Trade, magical knowledge and border respect','Formalize sends latest ruler discussion as history')
+assert(request.internal_dispute and request.internal_dispute.id==7 and request.internal_dispute.due==116)
+assert(request.internal_dispute.from=='ally' and request.internal_dispute.to=='enemy','Legacy rooms fall back to their actual participants')
+local schema=outgoing.response_format
+local proposal=schema.properties.proposal
+assert(proposal.properties.commitments and proposal.properties.resolves_dispute,'Strict proposal schema must expose promises and dispute intent')
+local kinds={};for _,kind in ipairs(proposal.properties.diplomacy.items.properties.kind.enum) do kinds[kind]=true end
+assert(kinds.trade and kinds.non_aggression,'Both native treaty kinds must be expressible')
+assert(schema.properties.replies.items.properties.decision_revision,'Decisions must identify the active revision')
+local function strict(node)
+    if node.type=='object' then
+        local required={};for _,name in ipairs(node.required) do required[name]=true end
+        assert(node.additionalProperties==false)
+        for name,property in pairs(node.properties) do assert(required[name],name..' must be required');strict(property) end
+    elseif node.type=='array' then strict(node.items) end
+end
+strict(schema)
+local system=outgoing.messages[1].content
+assert(system:find('CURRENT round',1,true) and system:find('gameplay bonuses',1,true),
+    'The model must be allowed to extract this round and must distinguish promises from gameplay effects')
 print("Group chat: durable rooms, membership, attribution and callback isolation passed")
