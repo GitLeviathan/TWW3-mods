@@ -63,7 +63,7 @@ end)()(getfenv(1), function(why, message)
     file:close()
 end)
 local function log(msg) safe_out(TAG .. tostring(msg)) end
-log("DIPLOMACY|Expansion test.31")`);
+log("DIPLOMACY|Expansion test.32")`);
 main = activate(main, /^or ui\.pending_moved\) then$/m,
   'or ui.pending_moved or (ui.needs_scroll_tick and ui.needs_scroll_tick())) then');
 main = activate(main, /^local env_ok, env_why = pcall\(setfenv, chunk, getfenv\(1\)\)$/m,

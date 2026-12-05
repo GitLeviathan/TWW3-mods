@@ -4,9 +4,16 @@ function labels.new(deps)
     local world,ruler=deps.world or {},deps.ruler or {}
     local function ru() return deps.language and deps.language()=='ru' end
     local function usable(value,key)
-        if type(value)~='string' or value=='' or value==key or value:find('_',1,true) then return end
+        if type(value)~='string' or value=='' or value==key then return end
+        local cyrillic=false
+        for i=1,#value do
+            local b=string.byte(value,i)
+            if b==95 then return end
+            local next_byte=string.byte(value,i+1)
+            if (b==208 or b==209) and next_byte and next_byte>=128 and next_byte<=191 then cyrillic=true end
+        end
         -- Cached TalkHammer profiles can retain English names in a Russian campaign.
-        if ru() and not value:find('[\208\209][\128-\191]') then return end
+        if ru() and not cyrillic then return end
         return value
     end
     local function read(fn,key)

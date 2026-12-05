@@ -8,6 +8,7 @@ function panel.install(deps)
     local stage, room_id, page, title, chosen, filter, notice
     local displayed = {}
     local armed
+    local original_sub,original_find,original_match=string.sub,string.find,string.match
     local deal_controls={'order','approve','confirm','adopt','formalize','discuss','cancel'}
 
     local function tr(en, ru) return deps.language() == "ru" and ru or en end
@@ -17,6 +18,23 @@ function panel.install(deps)
     local function plain(text)
         text=state.untag and state.untag(text) or text
         return text and text:gsub(' → ','; '):gsub(' ↔ ',' / ') or ''
+    end
+    local function deadline_suffix(text)
+        local last=#text
+        while last>0 do
+            local b=string.byte(text,last)
+            if b<48 or b>57 then break end
+            last=last-1
+        end
+        if last==#text then return false end
+        for _,marker in ipairs({' Escalation deadline: turn ',' Срок до обострения: ход '}) do
+            local matches=last>=#marker
+            for i=1,#marker do
+                if string.byte(text,last-#marker+i)~=string.byte(marker,i) then matches=false;break end
+            end
+            if matches then return true end
+        end
+        return false
     end
     local function visible() return root and ui.frame and ui.frame:Visible() end
     local function available()
@@ -28,6 +46,19 @@ function panel.install(deps)
         if not component then return end
         if type(text) == "string" then component:SetStateText(text) end
         component:SetVisible(not not text)
+    end
+    local function probe(stage)
+        if not deps.log or not deps.core or not deps.core.get_ui_root then return end
+        local ok,detail=pcall(function()
+            local root_name=tostring(deps.core:get_ui_root())
+            return 'prefix='..tostring(string.sub(root_name,1,12))
+                ..'|sub_same='..tostring(string.sub==original_sub)
+                ..'|find_same='..tostring(string.find==original_find)
+                ..'|match_same='..tostring(string.match==original_match)
+                ..'|heading='..tostring(controls and controls.heading~=nil)
+                ..'|choice='..tostring(controls and controls.choice_1~=nil)
+        end)
+        deps.log('GROUPS|'..stage..'|'..(ok and detail or 'probe failed'))
     end
     local function compose(enabled, caption)
         ui.field:SetVisible(enabled)
@@ -124,7 +155,7 @@ function panel.install(deps)
                 lines[#lines+1] = tr("Replies missing: %d", "Без ответа: %d"):format(post.count)
             elseif post.key and post.line then
                 local seed=room.internal_dispute_id and post.key==deps.player() and (post.system_kind=='mediation_seed'
-                    or i==1 and (post.line:find('Оба правителя:',1,true)==1 or post.line:find('Both rulers:',1,true)==1))
+                    or i==1 and (deps.index_of(post.line,'Оба правителя:')==1 or deps.index_of(post.line,'Both rulers:')==1))
                 lines[#lines+1] = speaker_name(post.key, known) .. " — " .. plain(seed and dispute_summary(room,known) or post.line)
             end
         end
@@ -164,14 +195,13 @@ function panel.install(deps)
                     -- Amendments and later edits remain reviewable even on this revision.
                     local legacy=false
                     if t==a.terms and room.internal_dispute_id and a.revision==room.internal_dispute_revision then
-                        local deadline=t.dispute:match(' Escalation deadline: turn %d+$')
-                            or t.dispute:match(' Срок до обострения: ход %d+$')
+                        local deadline=deadline_suffix(t.dispute)
                         if deadline then
                             for _,verb in ipairs({' seeks war with ',' petitions to leave the rule of ',
                                 ' seeks to worsen relations with ',' seeks to terminate a treaty with ',
                                 ' намерен начать войну с ',' просит освободить его от власти ',
                                 ' намерен ухудшить отношения с ',' намерен разорвать договор с '}) do
-                                if t.dispute:find(verb,1,true) then legacy=true;break end
+                                if deps.index_of(t.dispute,verb) then legacy=true;break end
                             end
                         end
                     end
@@ -323,10 +353,13 @@ function panel.install(deps)
         for _,id in ipairs(deal_controls) do set(id,nil) end
         local rows, heading = {}, ""
         if stage == "list" then
+            probe('before_names')
             heading = tr("Group chats", "Групповые чаты")
+            local known=chat.contacts()
             for _, room in ipairs(chat.list()) do
-                rows[#rows+1] = {key=room.id, label=room_title(room,chat.contacts()) .. " · " .. #room.members}
+                rows[#rows+1] = {key=room.id, label=room_title(room,known) .. " · " .. #room.members}
             end
+            probe('after_names')
             if #rows == 0 then heading = heading .. "\n" .. tr("Create your first group.", "Создай первую группу.") end
         elseif stage == "name" then
             heading = tr("Enter a name for the new group below.", "Введи название новой группы в поле внизу.")
@@ -375,6 +408,7 @@ function panel.install(deps)
         set("members", nil)
         set("picker", true)
         compose(stage == "name" or stage == "select", stage == "name" and tr("Continue", "Далее") or nil)
+        if stage=='list' then probe('after_render') end
     end
 
     local function enter(next_stage)
