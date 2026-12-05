@@ -4,8 +4,8 @@ local building_image_index = 1 -- The tile's first image is the parchment behind
 local saved_key = "changeling_cult_management_preset"
 local inbox_key = "changeling_cult_management_new_cults"
 local per_page = 6
-local tabs = {"gold", "books", "spread", "remove"}
-local tab_names = {gold="Доход", books="Гримуары", spread="Распространение", remove="Снос"}
+local tabs = {"gold", "books", "spread", "other", "remove"}
+local tab_names = {gold="Доход", books="Гримуары", spread="Распространение", other="Прочие улучшения", remove="Снос"}
 local change_type = false
 local lane_groups = {gold={"gold","gold_parasitic"}, books={"books","supplies"}, spread={"spread","spread_parasitic"}}
 local criteria = {
@@ -13,19 +13,21 @@ local criteria = {
     books = "Слева симбиоз · справа паразитизм · прирост обоих ресурсов за ход",
     spread = "Сначала без постройки, затем по числу доступных регионов",
     remove = "Постройки распространения в культах без доступных соседних поселений",
+    other = "Дипломатические и военные улучшения · сначала дешевле",
     conversion = "Выгодные замены симбиоза паразитизмом · сначала быстрее окупится",
 }
 local tiers = {{1,"I"}, {2,"II"}, {3,"III"}}
 local current_tier = {"current_tier", "Текущий уровень", tiers}
-local building_fields = {{"present", "Наличие постройки", {{false,"Нет"}, {true,"Есть"}}},
-    current_tier}
+local building_fields = {current_tier}
 local remove_fields = {current_tier}
+local other_fields = {{"current_tier","Текущий уровень",{{1,"I"},{2,"II"},{3,"III"},{4,"IV"}}}}
 local effect_fields = {
     gold = {{"gain", "Золото за ход", {{100,"от 100"}, {250,"от 250"}, {500,"от 500"}}},
         {"payback", "Окупаемость", {{1,"до 1 х."}, {3,"до 3 х."}, {5,"до 5 х."}}}},
     books = {{"books_gain", "Гримуары за ход", {{4,"от 4"}, {8,"от 8"}, {12,"от 12"}}},
         {"supplies_gain", "Ресурсы за ход", {{1,"от 1"}, {2,"от 2"}, {3,"от 3"}, {4,"от 4"}}}},
     spread = {{"targets", "Доступные регионы", {{1,"от 1"}, {2,"от 2"}, {3,"от 3"}, {5,"от 5"}}}},
+    other = {{"category","Тип постройки",{{"diplomacy","Дипломатия"},{"military","Военные"}}}},
 }
 effect_fields.conversion = effect_fields.gold
 local cost_fields = {
@@ -46,8 +48,8 @@ local missing_sites, missing_page = {}, 1
 local preset_jobs, inventory_ready = {}, false
 local missing_actions={}
 for i=1,per_page do missing_actions["preset_missing_pick"..i]=i end
-local rows, tab, page = {gold={}, books={}, spread={}, remove={}, conversion={}}, "gold", 1
-local filters = {gold={}, books={}, spread={}, remove={}, conversion={}}
+local rows, tab, page = {gold={}, books={}, spread={}, remove={}, other={}, conversion={}}, "gold", 1
+local filters = {gold={}, books={}, spread={}, remove={}, other={}, conversion={}}
 local reverse_sort = {}
 local book_pages = {books=1, supplies=1}
 local book_page_jobs = {books={}, supplies={}}
@@ -105,7 +107,7 @@ local function building_name(key)
     local generic = level.label or tab_names[level.group] .. (level.branch == "symbiotic" and " · симбиоз" or " · паразитизм")
     local name = localise("building_culture_variants_name_" .. key .. catalog.faction,
         localise("building_levels_onscreen_name_" .. key, generic))
-    return name .. " " .. ({"I", "II", "III"})[level.tier]
+    return name .. " " .. (({"I", "II", "III", "IV", "V"})[level.tier] or tostring(level.tier))
 end
 
 local function player()
@@ -288,7 +290,12 @@ local function conversion_name(job)
 end
 
 local function effect(job)
-    if job.group == "conversion" then
+    if job.group=="other" then
+        local current,level=catalog.builds[job.current],catalog.builds[job.level]
+        local numerals={"I","II","III","IV","V"}
+        local branch=level.branch=="symbiotic" and "Симбионт" or level.branch=="parasitic" and "Паразит" or "Военная постройка"
+        return job.changing_type and conversion_name(job) or (branch.."\n"..numerals[current.tier].." > "..numerals[level.tier])
+    elseif job.group == "conversion" then
         local function amount(value)
             return (string.format("%.2f", value):gsub("0+$", ""):gsub("%.$", ""))
         end
@@ -321,13 +328,13 @@ local function allowance(gold, supplies)
 end
 
 local function fields_for(column)
-    if column == "heading_place" then return (tab == "remove" or tab == "conversion") and remove_fields or building_fields end
+    if column == "heading_place" then return tab=="other" and other_fields or (tab == "remove" or tab == "conversion") and remove_fields or building_fields end
     if column == "heading_effect" then return effect_fields[tab] end
     if column == "heading_cost" and tab ~= "remove" then return cost_fields end
 end
 
 local function apply_filters(changed_lane)
-    local orders = {remove=reverse_sort.remove}
+    local orders = {remove=reverse_sort.remove,other=reverse_sort.other}
     if lane_groups[tab] then
         for i,lane in ipairs({"books","supplies"}) do orders[lane_groups[tab][i]]=reverse_sort[tab..lane] end
     end
@@ -386,6 +393,7 @@ local function draw_filters(active, count)
         local title = column == "heading_place" and "Поселение и постройка"
             or column == "heading_cost" and "Цена и срок"
             or (tab == "gold" or tab == "conversion") and "Прибавка и окупаемость" or tab == "books" and "Производство за ход"
+            or tab=="other" and "Тип и уровень"
             or tab == "spread" and "Доступные регионы" or "Доступные цели"
         visible(column, active)
         button(column, title .. (filtered and " ·" or ""), fields ~= nil and not busy, filter_column == column or filtered)
@@ -463,7 +471,10 @@ function render()
         visible(id, active)
     end
     local listing = active and not filter_column
-    for _, id in ipairs({"previous", "next", "all", "page"}) do visible(id, listing and tab == "remove") end
+    local single_table=tab=="remove" or tab=="other"
+    for _, id in ipairs({"previous", "next", "all", "page"}) do visible(id, listing and single_table) end
+    visible("other_sort",listing and tab=="other")
+    button("other_sort",reverse_sort.other and "Сначала дороже" or "Сначала дешевле",not busy and not scanning,reverse_sort.other)
     local current = rows[tab]
     local count = #current + (lane_groups[tab] and #(rows[lane_groups[tab][2]] or {}) or 0)
     draw_filters(active, count)
@@ -472,15 +483,15 @@ function render()
             or tab == "gold" and not change_type and "Нет доступных работ. Строящиеся и сносимые ячейки заняты." or "Подходящих работ нет.")
         or next(filters[tab]) and ((tab == "books" and "Вариантов в списках: " or "Работ по фильтрам: ") .. count)
         or change_type and "Смена типа: выбери перестройки, затем проверь общую очередь"
-        or tab ~= "remove" and "Слева только Симбионт · справа только Паразит · обычные улучшения без смены типа"
+        or lane_groups[tab] and "Слева только Симбионт · справа только Паразит · улучшения своей ветки"
         or reverse_sort[tab] and ({gold="Сначала дольше окупится", conversion="Выгодные замены симбиоза паразитизмом · сначала дольше окупится",
-            spread="Сначала с постройкой, затем по возрастанию числа доступных регионов", remove="Постройки распространения без соседних целей · обратный порядок"})[tab]
+            spread="Сначала с постройкой, затем по возрастанию числа доступных регионов", other="Дипломатические и военные улучшения · сначала дороже", remove="Постройки распространения без соседних целей · обратный порядок"})[tab]
         or criteria[tab]))
     local last_page = math.max(1, math.ceil(#current / per_page))
     page = math.min(page, last_page)
     page_jobs = {}
     for i = 1, per_page do
-        local job = listing and tab == "remove" and current[(page - 1) * per_page + i]
+        local job = listing and single_table and current[(page - 1) * per_page + i]
         local selected = job and is_selected(job)
         for _, id in ipairs({"row_bg", "place", "building", "effect", "price", "pick"}) do visible(id .. i, not not job) end
         visible("row_mark" .. i, not not selected)
@@ -488,10 +499,10 @@ function render()
         if job then
             page_jobs[i] = job
             write("place" .. i, job.site.name)
-            write("building" .. i, (job.group == "conversion" and conversion_name(job)
+            write("building" .. i, (job.changing_type and conversion_name(job)
                 or (job.kind == "remove" and "Снести · " or "") .. building_name(job.level))
                 .. (job.site.province and ("\n" .. job.site.province) or ""))
-            control("building" .. i):SetTooltipText(job.group == "conversion"
+            control("building" .. i):SetTooltipText(job.changing_type
                 and (building_name(job.current) .. " > " .. building_name(job.level)) or building_name(job.level), true)
             write("effect" .. i, effect(job))
             local cost = job.kind == "remove" and "Снос" or string.format("%d зол.\n%d рес.\n%d х.", job.gold, job.supplies, job.turns)
@@ -503,7 +514,7 @@ function render()
     button("previous", "Назад", page > 1 and not busy)
     button("next", "Далее", page < last_page and not busy)
     button("all", page_selected() and "Снять на странице" or "Выбрать страницу", #page_jobs > 0 and not busy and not scanning)
-    draw_books(listing and tab ~= "remove")
+    draw_books(listing and lane_groups[tab]~=nil)
     write("disclosure", active and ((tab == "gold" or tab == "conversion") and "Окупаемость приблизительная. Она рассчитана по приросту дохода от одной работы." or "Цены, срок и наличие ресурсов проверяются при отправке работ.") or "Пресет достраивает отсутствующие категории. Готовые и строящиеся здания пропускаются.")
 
     local choosing = show_preset and picker_slot ~= nil
@@ -918,6 +929,9 @@ local function click(id)
     elseif action == "sort_direction" and not show_preset and not scanning then
         reverse_sort[tab], page = not reverse_sort[tab], 1
         apply_filters()
+    elseif action=="other_sort" and not show_preset and tab=="other" and not scanning then
+        reverse_sort.other,page=not reverse_sort.other,1
+        apply_filters()
     elseif not show_preset and fields_for(action) then
         filter_column = filter_column ~= action and action or nil
     elseif action == "filter_done" then
@@ -1036,5 +1050,5 @@ cm:add_first_tick_callback(function()
             if not busy then refresh() end
         end, 150)
     end, true)
-    log("ready|test.22")
+    log("ready|test.23")
 end)

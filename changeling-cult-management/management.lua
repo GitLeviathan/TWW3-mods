@@ -53,11 +53,12 @@ local function matches(entry, level, current, filter)
         and (not filter.gold or entry.gold <= filter.gold)
         and (not filter.supplies or entry.supplies <= filter.supplies)
         and (not filter.turns or entry.turns <= filter.turns)
+        and (not filter.category or level.category==filter.category)
 end
 
 function management.rank(jobs, sites, buildings, filters, reverse, change_type)
     filters = filters or {}
-    local result = {gold={}, gold_parasitic={}, books={}, supplies={}, spread={}, spread_parasitic={}, remove={}}
+    local result = {gold={}, gold_parasitic={}, books={}, supplies={}, spread={}, spread_parasitic={}, remove={}, other={}}
     local best = {gold={}, gold_parasitic={}, books={}, supplies={}, spread={}, spread_parasitic={}}
     local has_spread = {}
     for key, site in pairs(sites) do has_spread[key] = site.has_spread end
@@ -73,12 +74,21 @@ function management.rank(jobs, sites, buildings, filters, reverse, change_type)
             local current = buildings[job.current] or {}
             entry.group, entry.site = level.group, site
             local cross = current.branch and level.branch and current.branch ~= level.branch
-            if job.kind == "remove" and not change_type then
+            if level.other then
+                if job.kind=="upgrade" and current.other and current.group==level.group
+                    and (change_type and cross and level.tier>=current.tier
+                        or not change_type and not cross and level.tier>current.tier) then
+                    entry.group,entry.changing_type="other",not not change_type
+                    if matches(entry,level,current,filters.other) then result.other[#result.other+1]=entry end
+                end
+            elseif job.kind == "remove" and not change_type then
                 if level.group == "spread" and site.targets == 0 then
                     entry.group = "remove"
                     if matches(entry, level, current, filters.remove) then result.remove[#result.remove + 1] = entry end
                 end
-            elseif job.kind ~= "remove" and not (current.tier and level.tier and level.tier < current.tier)
+            elseif job.kind == "upgrade" and current.group
+                and (not (current.tier and level.tier) or change_type and level.tier>=current.tier
+                    or not change_type and level.tier>current.tier)
                 and (not current.group or current.group == level.group)
                 and ((change_type and cross and job.kind == "upgrade" and current.group == level.group)
                     or (not change_type and not cross)) then

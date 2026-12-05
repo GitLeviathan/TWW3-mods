@@ -142,12 +142,13 @@ label('title', 75, 12, 530, 29, {size:20});
 label('faction', 75, 38, 300, 20, {size:14, color:'#A6E4F4FF'});
 label('balance', 741, 15, 462, 32, {color:'#E9CB7EFF'});
 control('close', 1230, 14, 48, 34);
-control('gold', 18, 67, 134, 31);
-control('books', 159, 67, 146, 31);
-control('spread', 312, 67, 182, 31);
-control('remove', 501, 67, 112, 31);
-control('change_type', 620, 67, 260, 31);
-label('toolbar_divider', 900, 70, 2, 25, {text:false, art:[[palette.line]], layer:1});
+control('gold', 18, 67, 118, 31);
+control('books', 143, 67, 130, 31);
+control('spread', 280, 67, 162, 31);
+control('other', 449, 67, 206, 31);
+control('remove', 662, 67, 92, 31);
+control('change_type', 761, 67, 223, 31);
+label('toolbar_divider', 1060, 70, 2, 25, {text:false, art:[[palette.line]], layer:1});
 control('sort_direction', 900, 67, 150, 31);
 control('preset', 1080, 67, 198, 31);
 label('sort', 19, 104, 842, 24, {size:14, color:'#B8DDE5FF'});
@@ -177,6 +178,7 @@ for (let index = 1; index <= 6; index++) {
 control('previous', 19, 566, 104, 36);
 control('next', 240, 566, 104, 36);
 control('all', 365, 566, 198, 36);
+control('other_sort',642,566,212,36);
 label('page', 132, 566, 105, 36, {color:'#B8CBD2FF'});
 for (const [lane, x] of [['books', 18], ['supplies', 444]]) {
   control(lane + '_lane_heading', x + 6, 164, 404, 28);

@@ -27,7 +27,7 @@ for _, starter in ipairs(starters) do
     preset_families[#preset_families+1]={prefix=key:sub(1,-2),group=starter[2]}
 end
 
-return {
+local catalog = {
     faction = "wh3_dlc24_tze_the_deceivers",
     slot_set = "wh3_dlc24_slot_set_tze_changeling",
     slot_template = "wh3_dlc24_tze_cult_changeling",
@@ -70,3 +70,22 @@ return {
         ["wh3_dlc24_tze_the_changeling_expansion_parasitic_3"] = {group = "spread", tier = 3, branch = "parasitic", spread = 12},
     },
 }
+
+-- Permanent upgrade chains from the installed building_levels/upgrades DB.
+-- Capstone army/plunder activations consume their building and are not ordinary upgrades.
+local other_chains={
+    {"diplomacy_symbiotic",1,2,"diplomacy","Симбиоз · дипломатия","symbiotic"},
+    {"diplomacy_parasitic",1,2,"diplomacy","Паразитизм · дипломатия","parasitic"},
+    {"caster",1,3,"casters","Культ обмана"},
+    {"horror_barracks",1,3,"horrors","Казармы ужасов"},
+    {"flamer",0,3,"flamers","Огнемётчики"},
+    {"monster_barracks",1,4,"monsters","Казармы чудовищ"},
+    {"mounted",1,3,"mounted","Конница"},
+}
+for _,chain in ipairs(other_chains) do
+    for level=chain[2],chain[3] do
+        catalog.builds[prefix..chain[1].."_"..level]={group=chain[4],tier=level-chain[2]+1,other=true,
+            category=chain[4]=="diplomacy" and "diplomacy" or "military",label=chain[5],branch=chain[6]}
+    end
+end
+return catalog

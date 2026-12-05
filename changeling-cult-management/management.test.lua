@@ -1,6 +1,28 @@
 local standard_huge=math.huge
 math.huge=nil
 local logic = dofile("management.lua")
+local upgrade_catalog=dofile("catalog.lua")
+local upgrade_prefix="wh3_dlc24_tze_the_changeling_"
+local other_jobs={
+    {region="a",slot=1,kind="upgrade",current=upgrade_prefix.."diplomacy_symbiotic_1",level=upgrade_prefix.."diplomacy_symbiotic_2",gold=1000,supplies=10,turns=5},
+    {region="a",slot=2,kind="upgrade",current=upgrade_prefix.."caster_1",level=upgrade_prefix.."caster_2",gold=2000,supplies=20,turns=5},
+    {region="b",slot=3,kind="upgrade",current=upgrade_prefix.."diplomacy_parasitic_1",level=upgrade_prefix.."diplomacy_parasitic_2",gold=1500,supplies=10,turns=5},
+    {region="a",slot=1,kind="upgrade",current=upgrade_prefix.."diplomacy_symbiotic_1",level=upgrade_prefix.."diplomacy_parasitic_2",gold=500,supplies=10,turns=5},
+    {region="b",slot=4,kind="build",level=upgrade_prefix.."horror_barracks_1",gold=100,supplies=10,turns=2},
+}
+local other_sites={a={name="A",gdp=0,targets=1},b={name="B",gdp=0,targets=1}}
+local other_rows=logic.rank(other_jobs,other_sites,upgrade_catalog.builds)
+assert(other_rows.other and #other_rows.other==3,"Other upgrades include both diplomacy types and separate military slots in the same cult")
+assert(other_rows.other[1].slot==1 and other_rows.other[3].slot==2)
+local type_rows=logic.rank(other_jobs,other_sites,upgrade_catalog.builds,nil,nil,true).other
+assert(#type_rows==1 and type_rows[1].changing_type and type_rows[1].level==upgrade_prefix.."diplomacy_parasitic_2")
+assert(#logic.rank(other_jobs,other_sites,upgrade_catalog.builds,{other={category="military"}}).other==1)
+local build_only={}
+for _,chain in ipairs({"income","growth","expansion"}) do
+    build_only[#build_only+1]={region="a",slot=10+#build_only,kind="build",level=upgrade_prefix..chain.."_symbiotic_1",gold=100,supplies=10,turns=2}
+end
+local initial=logic.rank(build_only,other_sites,upgrade_catalog.builds)
+assert(#initial.gold==0 and #initial.books==0 and #initial.spread==0,"Initial construction belongs only to presets")
 local missing=logic.missing_economy({full={name="Full",has_income=true,has_books=true},
     gold={name="B",has_income=true,has_books=false},books={name="C",has_income=false,has_books=true},
     empty={name="A",has_income=false,has_books=false}})
@@ -50,9 +72,8 @@ local jobs = {
 local rows = logic.rank(jobs, sites, buildings)
 assert(#rows.gold==3 and rows.gold[1].region=="wei" and rows.gold[2].region=="red")
 assert(rows.gold[1].gain==2818 and rows.gold[1].payback<1 and rows.gold[2].gain==1500)
-assert(#rows.books==3 and rows.books[1].region=="wei" and rows.books[2].region=="red")
-assert(#rows.spread==3 and rows.spread[1].region=="wei" and rows.spread[2].region=="red")
-assert(rows.spread[3].region=="fort" and rows.spread[3].kind=="upgrade")
+assert(#rows.books==1 and rows.books[1].region=="fort")
+assert(#rows.spread==1 and rows.spread[1].region=="fort" and rows.spread[1].kind=="upgrade")
 assert(#rows.remove==1 and rows.remove[1].region=="hai")
 local reversed = logic.rank(jobs, sites, buildings, nil, {gold=true, books=true, spread=true, remove=true})
 for group, entries in pairs(rows) do
@@ -65,8 +86,8 @@ local filtered = logic.rank(jobs, sites, buildings, {spread={targets=3, present=
 assert(#filtered.spread==1 and filtered.spread[1].region=="fort")
 filtered = logic.rank(jobs, sites, buildings, {spread={targets=4, present=false}})
 assert(#filtered.spread==0)
-local alternatives = {job("wei", 1, "income2", "income1", "upgrade", 1000, 20), job("wei", 2, "income1", nil, "build", 2000, 10)}
-filtered = logic.rank(alternatives, sites, buildings, {gold={tier=1, supplies=10, turns=2}})
+local alternatives = {job("wei", 1, "income2", "income1", "upgrade", 1000, 20), job("wei", 2, "income2", "income1", "upgrade", 2000, 10)}
+filtered = logic.rank(alternatives, sites, buildings, {gold={tier=2, supplies=10, turns=2}})
 assert(#filtered.gold==1 and filtered.gold[1].slot==2, "Filter before choosing one job per settlement")
 local preset = logic.preset(jobs, buildings, "wei", {"books1", "spread1"})
 assert(#preset==2 and preset[1].slot~=preset[2].slot)
@@ -93,13 +114,13 @@ local change=logic.rank(branch_work,branch_sites_test,catalog.builds,nil,nil,tru
 assert(#change.gold==1 and #change.gold_parasitic==0 and change.gold[1].level==goldprefix.."parasitic_2"
     and change.gold[1].changing_type, "Type-change mode lists native cross-branch jobs by current type")
 local growth = "wh3_dlc24_tze_the_changeling_growth_"
-local production_jobs = {job("prod",301,growth.."symbiotic_1",nil,"build",900,20),
-    job("prod",301,growth.."parasitic_1",nil,"build",100,1)}
+local production_jobs = {job("prod",301,growth.."symbiotic_2",growth.."symbiotic_1","upgrade",900,20),
+    job("prod",302,growth.."parasitic_2",growth.."parasitic_1","upgrade",100,1)}
 local production_sites = {prod={name="Production",gdp=0,targets=1}}
 local production = logic.rank(production_jobs,production_sites,catalog.builds)
-assert(#production.books==1 and production.books[1].level==growth.."symbiotic_1"
-    and production.books[1].books_gain==8 and production.books[1].supplies_gain==2)
-assert(#production.supplies==1 and production.supplies[1].level==growth.."parasitic_1"
+assert(#production.books==1 and production.books[1].level==growth.."symbiotic_2"
+    and production.books[1].books_gain==4 and production.books[1].supplies_gain==2)
+assert(#production.supplies==1 and production.supplies[1].level==growth.."parasitic_2"
     and production.supplies[1].books_gain==4 and production.supplies[1].supplies_gain==3)
 assert(catalog.builds[growth.."symbiotic_3"].supplies_output==6 and catalog.builds[growth.."parasitic_3"].supplies_output==9)
 local mixed = logic.rank({job("prod",301,growth.."parasitic_2",growth.."symbiotic_2","upgrade",100)},production_sites,catalog.builds)
@@ -112,8 +133,8 @@ assert(#symmetric.books==0 and #symmetric.supplies==1 and symmetric.supplies[1].
     and symmetric.supplies[1].supplies_gain==-3, "Parasitic source remains on the right when converting to symbiosis")
 local resource_only = logic.rank({job("prod",301,growth.."parasitic_3",growth.."symbiotic_2","upgrade",100)},production_sites,catalog.builds,nil,nil,true)
 assert(#resource_only.books==1 and resource_only.books[1].books_gain==0 and resource_only.books[1].supplies_gain==5)
-local filtered_production = logic.rank(production_jobs,production_sites,catalog.builds,{books={books_gain=8}})
-assert(#filtered_production.books==1 and #filtered_production.supplies==0)
+local filtered_production = logic.rank(production_jobs,production_sites,catalog.builds,{books={supplies_gain=3}})
+assert(#filtered_production.books==0 and #filtered_production.supplies==1)
 -- Both branches must contribute improvements to each ordinary category.
 local branch_sites, branch_jobs = {}, {}
 for group, chain in pairs({gold="income",books="growth",spread="expansion"}) do
@@ -142,8 +163,7 @@ for _, group in ipairs({"gold","books","spread"}) do
 end
 local flat_build = job("newflat",200,"wh3_dlc24_tze_the_changeling_income_parasitic_1",nil,"build",300)
 local flat_rows = logic.rank({flat_build},{newflat={name="New",gdp=0,targets=0}},catalog.builds).gold_parasitic
-assert(#flat_rows==1 and flat_rows[1].gain==150 and flat_rows[1].payback==2,
-    "A new parasitic income building is valid even with zero host GDP")
+assert(#flat_rows==0,"Initial parasitic buildings belong to the preset, not ordinary upgrade suggestions")
 local prefix = "wh3_dlc24_tze_the_changeling_income_"
 local lower_tier = logic.rank({job("low",201,prefix.."parasitic_1",prefix.."symbiotic_2","upgrade",100)},
     {low={name="Low",gdp=100,targets=0}},catalog.builds)
@@ -247,8 +267,10 @@ local after_demolition = logic.rank(fresh_jobs,fresh_sites,catalog.builds)
 assert(#after_demolition.spread==0 and #after_demolition.spread_parasitic==0)
 fresh_sites.spent.targets=1
 local new_neighbor = logic.rank(fresh_jobs,fresh_sites,catalog.builds)
-assert(#new_neighbor.spread==1 and #new_neighbor.spread_parasitic==1 and new_neighbor.spread[1].new_spread,
-    "After demolition, a newly eligible neighbor permits either branch to spread again")
+assert(#new_neighbor.spread==0 and #new_neighbor.spread_parasitic==0,
+    "After demolition, initial spread construction remains in the preset rather than ordinary upgrades")
+assert(logic.preset(fresh_jobs,catalog.builds,"spent",{expansion.."symbiotic_1"}),
+    "Native initial spread construction remains available to a preset")
 fresh_sites.spent.spread_pending=true
 local pending_spread = logic.rank(fresh_jobs,fresh_sites,catalog.builds)
 assert(#pending_spread.spread==0 and #pending_spread.spread_parasitic==0,

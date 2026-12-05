@@ -51,8 +51,8 @@ local function add_site(name, slot, level, kind)
             supplies=kind == "remove" and 0 or 10, turns=2},
     }
 end
-add_site("wei", 5)
-add_site("hai", 9)
+add_site("wei",5,"wh3_dlc24_tze_the_changeling_income_symbiotic_2","upgrade");entries[1].job.current=income
+add_site("hai",9,"wh3_dlc24_tze_the_changeling_income_symbiotic_2","upgrade");entries[2].job.current=income
 
 local function button()
     return {
@@ -150,6 +150,11 @@ local function rescan()
     click("open"); click("open"); flush()
 end
 local function job(name,slot,level,current,cost)
+    if not current then
+        local root=level:sub(1,-2)
+        current=root.."1"
+        if level:sub(-1)=="1" then level=root.."2" end
+    end
     add_site(name,slot,level,current and "upgrade" or "build")
     local value = entries[#entries].job
     value.current,value.gold = current,cost or 1000
@@ -186,7 +191,7 @@ assert(panel.x==180 and panel.y==120, "Reopening must retain the user's window p
 assert(ui("books_lane_heading").text:find("Симбионт",1,true))
 assert(ui("supplies_lane_heading").text:find("Паразит",1,true))
 assert(ui("books_lane_place1").text=="wei" and ui("supplies_lane_place1").text=="hai")
-assert(ui("books_lane_gain1").text:find("+1320.0 зол./ход",1,true))
+assert(ui("books_lane_gain1").text:find("+845.0 зол./ход",1,true))
 assert(ui("supplies_lane_gain1").text:find("+150.0 зол./ход",1,true))
 assert(ui("books_lane_price1").text=="1000з · 10р · 2х")
 assert(not ui("pick1").visible and ui("books_lane_pick1").visible)
@@ -249,7 +254,7 @@ job("hai",74,growth.."parasitic_1",growth.."symbiotic_2",100) -- forbidden downg
 rescan(); click("books")
 assert(ui("books_lane_place1").text=="hai" and ui("books_lane_place2").text=="wei")
 assert(not ui("books_lane_pick3").visible and not ui("supplies_lane_pick2").visible)
-assert(ui("books_lane_gain1").text=="+12 грим./ход\n+4 рес./ход")
+assert(ui("books_lane_gain1").text=="+4 грим./ход\n+2 рес./ход")
 click("change_type")
 assert(ui("books_lane_heading").text:find("Симбионт > Паразит",1,true))
 assert(ui("supplies_lane_heading").text:find("Паразит > Симбионт",1,true))
@@ -277,7 +282,7 @@ click("clear")
 entries={}; gold,supplies=20000,200
 for i=1,6 do
     local name="extra"..i
-    locations[name]=region(name,100*i)
+    locations[name]=region(name,160*i)
     job(name,80+i,income,nil,1000)
     job(name,90+i,parasitic,nil,100*i)
     job(name,100+i,growth.."symbiotic_3")
@@ -334,7 +339,7 @@ job("expand",140,spread)
 add_site("wei",141,spread,"remove")
 rescan(); click("spread")
 assert(ui("books_lane_place1").text=="expand" and ui("supplies_lane_place1").text=="expand")
-assert(ui("books_lane_gain1").text=="1 соседей\nНет распространения")
+assert(ui("books_lane_gain1").text=="1 соседей\nЕсть распространение")
 click("remove")
 assert(not ui("change_type").visible and ui("place1").text=="wei")
 click("pick1"); neighbors("wei",1)
@@ -527,7 +532,7 @@ assert(ui("review").text=="Поставить в очередь" and ui("total")
 -- those categories, so deselecting the preset cannot erase unrelated work.
 click("clear");entries={}
 locations.reserve=region("reserve",100)
-add_site("reserve",900,income)
+job("reserve",900,income)
 entries[1].economy={present={diplomacy=true},pending={}}
 local regular_scan=env.native.scan
 env.native.scan=function(faction,buildings,name)
@@ -551,5 +556,38 @@ entries[1].economy={present={gold=true},pending={}}
 rescan();click("gold")
 assert(ui("books_lane_pick1").visible and ui("books_lane_gain1").text=="+0.0 зол./ход\nДоход без изменений",
     "An available zero-income upgrade must be rendered without a payback claim")
+
+click("clear");entries={}
+local other_prefix="wh3_dlc24_tze_the_changeling_"
+job("wei",1001,other_prefix.."diplomacy_symbiotic_2",other_prefix.."diplomacy_symbiotic_1",1500)
+job("wei",1002,other_prefix.."caster_2",other_prefix.."caster_1",3000)
+job("hai",1003,other_prefix.."diplomacy_parasitic_2",other_prefix.."diplomacy_parasitic_1",2000)
+job("wei",1001,other_prefix.."diplomacy_parasitic_2",other_prefix.."diplomacy_symbiotic_1",500)
+job("wei",1004,other_prefix.."flamer_3",other_prefix.."flamer_2",4000)
+add_site("new",1005,other_prefix.."caster_1")
+for _,manager in ipairs(entries) do manager.economy={present={},pending={}} end
+rescan();click("other")
+assert(ui("other").state=="selected" and ui("pick4").visible and not ui("pick5").visible)
+assert(not ui("books_lane_heading").visible and ui("other_sort").visible)
+assert(ui("effect1").text=="Симбионт\nI > II")
+click("other_sort")
+assert(ui("building1").text:find("IV",1,true),"Other chains display their verified fourth level")
+click("other_sort");click("pick1");click("pick3")
+assert(ui("total").text=="Всего   4500 зол. · 20 рес.","Different buildings in one cult remain separately selectable")
+click("all")
+assert(ui("total").text=="Всего   10500 зол. · 40 рес.")
+click("all");assert(not ui("clear").enabled)
+click("heading_effect");click("filter_option_1_3");click("filter_done")
+assert(ui("pick2").visible and not ui("pick3").visible and ui("effect1").text:find("Военная",1,true))
+click("filter_reset");click("change_type")
+assert(ui("pick1").visible and not ui("pick2").visible
+    and ui("effect1").text=="Симбионт I > Паразит II","Cross-branch diplomacy appears only with type-change enabled")
+click("pick1");click("change_type")
+assert(ui("total").text=="Всего   500 зол. · 10 рес.","Explicitly selected conversions survive returning to ordinary improvements")
+click("clear");entries={};add_site("new",1050,income)
+entries[1].economy={present={},pending={}}
+rescan();click("gold")
+assert(not ui("books_lane_pick1").visible and not ui("supplies_lane_pick1").visible,
+    "Ordinary tabs never offer new buildings in empty cult slots")
 print("Cult management campaign: branch columns, change-type alternatives, shared queue, independent sorting/paging/filters, presets and target revalidation passed")
 math.huge=standard_huge
