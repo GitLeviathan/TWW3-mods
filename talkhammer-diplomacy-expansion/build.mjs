@@ -44,6 +44,7 @@ const internalDisputes = await readFile(new URL('./internal-disputes.lua', impor
 const blocMediation = await readFile(new URL('./bloc-mediation.lua', import.meta.url));
 const mediationUi = await readFile(new URL('./mediation-ui.lua', import.meta.url));
 const conversationScroll = await readFile(new URL('./conversation-scroll.lua', import.meta.url));
+const playerLabels = await readFile(new URL('./player-labels.lua', import.meta.url));
 const giftChronicle = (await readFile(new URL('./gift-chronicle.lua', import.meta.url), 'utf8')).trimEnd();
 
 function activate(text, pattern, replacement) {
@@ -62,7 +63,9 @@ end)()(getfenv(1), function(why, message)
     file:close()
 end)
 local function log(msg) safe_out(TAG .. tostring(msg)) end
-log("DIPLOMACY|Expansion test.30")`);
+log("DIPLOMACY|Expansion test.31")`);
+main = activate(main, /^or ui\.pending_moved\) then$/m,
+  'or ui.pending_moved or (ui.needs_scroll_tick and ui.needs_scroll_tick())) then');
 main = activate(main, /^local env_ok, env_why = pcall\(setfenv, chunk, getfenv\(1\)\)$/m,
   'local env_ok, env_why = pcall(setfenv, chunk, talkhammer_environment)');
 if (main.includes('mask.install')) {
@@ -76,11 +79,16 @@ if (main.includes('mask.install')) {
         end`);
 }
 main = activate(main, /^voices\.load\(function\(ok\)$/m, `local gift_picker, group_panel, diplomacy_chat, bloc_mediation_control
+local player_labels=load_module("talkhammer/lib/player_labels.lua")
+local labels=player_labels and player_labels.new({world=world,ruler=ruler,
+    localise=function(key) return common.get_localised_string(key) end,
+    language=function() return lang and lang.code end})
 if ui then
     local prose=load_module("talkhammer/lib/dialogue_prose.lua")
     if prose then prose.install(ui) end
     local scrolling=load_module("talkhammer/lib/conversation_scroll.lua")
     if scrolling then scrolling.install({ui=ui,ruler=ruler,core=core,log=log,
+        notify=function(event) common.call_context_command('UiMsg("'..event..'")') end,
         clean=function(text) return u8.clean(u8.fold_typography(prose and prose.clean(text) or text)) end,
         create=function(id,path,parent)
             local address=parent:CreateComponent(id,path)
@@ -91,6 +99,7 @@ if ui then
     local module = load_module("talkhammer/lib/gift_panel.lua")
     if module then
         local ok, result = pcall(module.install, { ui = ui, ruler = ruler, core = core,
+            labels = labels,
             cm = cm, state = state, fold = u8.fold, index_of = u8.index_of, log = log,
             create = function(id, path, parent)
                 local address = parent:CreateComponent(id, path)
@@ -105,11 +114,11 @@ if ui then
         local ok, result = pcall(function()
             local function language() return lang and lang.code end
             local function player() return cm:get_local_faction_name(true) end
-            local chat = groups.install({cm=cm, core=core, state=state, ruler=ruler, world=world, p2=p2, json=json,
+            local chat = groups.install({cm=cm, core=core, state=state, ruler=ruler, world=world, p2=p2, json=json, labels=labels,
                 chronicle=chronicle, agreement_module=load_module("talkhammer/lib/agreement.lua"),
                 language=language, cut=u8.cut, changed=function(id) if group_panel then group_panel.changed(id) end end})
             diplomacy_chat=chat
-            return group_view.install({ui=ui, core=core, ruler=ruler, state=state, chat=chat, language=language,
+            return group_view.install({ui=ui, core=core, ruler=ruler, state=state, chat=chat, language=language, labels=labels,
                 player=player, fold=u8.fold, index_of=u8.index_of, name_of=ruler.label_for, log=log,
                 region_name=chronicle and chronicle.pretty_region,
                 faction_colours=load_module("talkhammer/lib/group_colours.lua"),
@@ -133,7 +142,7 @@ do
             groups=function() return group_panel end,
             busy=function() return (gift_picker and gift_picker.is_active())
                 or (ruler.mask_preview_active and ruler.mask_preview_active()) end})
-        local ok,why=pcall(mediation.install,{cm=cm,core=core,state=state,world=world,ruler=ruler,
+        local ok,why=pcall(mediation.install,{cm=cm,core=core,state=state,world=world,ruler=ruler,labels=labels,
             actions=actions,parley=parley,vassals=vassals,chat=diplomacy_chat,
             language=function() return lang and lang.code end,cut=u8.cut,log=log,present=present,
             changed=function(id) if group_panel then group_panel.changed(id) end end},disputes)
@@ -410,6 +419,7 @@ const entries = new Map([
   ['script\\talkhammer\\lib\\bloc_mediation.lua', blocMediation],
   ['script\\talkhammer\\lib\\mediation_ui.lua', mediationUi],
   ['script\\talkhammer\\lib\\conversation_scroll.lua', conversationScroll],
+  ['script\\talkhammer\\lib\\player_labels.lua', playerLabels],
   ['script\\talkhammer\\lib\\group_colours.lua', palette.lua],
   ['db\\ui_colours_tables\\talkhammer_group_speakers', palette.table],
   [chroniclePath, Buffer.from(chronicle, 'utf8')], [russianPath, Buffer.from(russian, 'utf8')],

@@ -36,6 +36,7 @@ function mediation.install(deps,module)
         if ok and type(result)=='boolean' then return result end
     end
     local function label(key)
+        if deps.labels then return deps.labels.name(key) end
         local fn=ruler.label_for or (deps.world or {}).name_of
         local ok,name=pcall(fn,key)
         return ok and type(name)=='string' and name or key
@@ -53,12 +54,29 @@ function mediation.install(deps,module)
         return tr('The autonomy system proposed hostility but supplied no concrete grievance. State a claim as your position; do not invent an accomplished betrayal or event as fact.',
             'Автономия предложила враждебное действие без конкретной претензии. Изложи свою позицию, не выдумывай уже совершённое предательство или событие.')
     end
+    -- Persisted nomination text is model context, never a player-facing description.
+    local function summary(d)
+        return intent(d)..'. '..tr('No hostile action has been executed. Mediation until player turn ',
+            'Враждебное действие ещё не исполнено. Срок переговоров: ход игрока ')..d.due..'. '..tr(
+            'The rulers will state their claims during mediation; allegations are not verified events.',
+            'Стороны изложат претензии в переговорах; заявления не считаются подтверждёнными событиями.')
+    end
+    local function seed(d)
+        return summary(d)..' '..tr('I am opening mediation between the parties.', 'Открываю переговоры для урегулирования спора.')
+    end
+    local function listing(key)
+        local lines={}
+        for _,d in ipairs(service.pending()) do
+            if not key or d.from==key or d.to==key then lines[#lines+1]=tr('Dispute #','Спор №')..d.id..': '..summary(d) end
+        end
+        return table.concat(lines,'\n')
+    end
     local function context(key)
         local lines={}
         for _,d in ipairs(service.pending()) do
             if not key or d.from==key or d.to==key then
                 lines[#lines+1]=intent(d)..'. '..tr('No hostile action has been executed. Mediation until player turn ',
-                    'Враждебное действие ещё не исполнено. Срок переговоров: ход игрока ')..d.due..'. '..d.reason..' '..allegations(d)..' '..tr('Dispute #','Спор №')..d.id
+                    'Враждебное действие ещё не исполнено. Срок переговоров: ход игрока ')..d.due..'. '..tr('Original nomination (unverified): ','Исходное заявление (не проверено): ')..d.reason..' '..allegations(d)..' '..tr('Dispute #','Спор №')..d.id
                     ..((d.from==player() or d.to==player()) and ': /dispute resolve '..d.id
                         or tr('. Settle and confirm in the named dispute group.','. Урегулирование и подтверждение — в именной группе спора.'))
             end
@@ -115,7 +133,7 @@ function mediation.install(deps,module)
                 elseif d.status=='already_war' then line=tr('War already exists; no new declaration issued: ','Война уже идёт; новое объявление не исполнено: ')
                 elseif d.status=='cancelled' then line=tr('Dispute closed after circumstances changed; no action executed: ','Спор закрыт из-за изменения обстоятельств; действие не исполнено: ')
                 else line=tr('Hostile action not confirmed; inspect current relations: ','Враждебное действие не подтверждено; проверь текущие отношения: ') end
-                line=line..label(d.from)..' / '..label(d.to)..' (#'..d.id..', '..tostring(d.outcome or d.status)..')'
+                line=line..label(d.from)..' / '..label(d.to)..' (#'..d.id..')'
                 if d.corrected_outcome then line=tr('Correction after checking actual relations. ','Уточнение по фактическим отношениям. ')..line end
                 trace('RESULT #'..d.id..' '..d.status..' '..tostring(d.outcome)..' turn='..now())
                 d.outcome_reported=true;save()
@@ -149,7 +167,7 @@ function mediation.install(deps,module)
             remedy=remedy and tr('To settle this personal vassal petition: ','Для урегулирования личного обращения вассала: ')..'/dispute resolve '..d.id
                 or tr('Open the dispute group and confirm a settlement. A suzerain decision binds current vassals; independent allies must consent.',
                     'Урегулирование — в группе спора с подтверждением соглашения. Решение сюзерена обязательно для текущих вассалов; независимые союзники должны согласиться.')
-            local line=intent(d)..'. '..tr('Hostile action postponed at least until turn ','Враждебное действие отложено как минимум до хода ')..d.due..'. '..d.reason..' '..allegations(d)..' '..remedy
+            local line=summary(d)..' '..remedy
             if not state.remember or not ruler.news_add then return false end
             state.remember(d.from,now(),line,'ruler');state.remember(d.to,now(),line,'ruler')
             ruler.news_add(now(),line,'audience',{d.from,d.to},true)
@@ -161,13 +179,14 @@ function mediation.install(deps,module)
                 local room=chat.create(tr('Dispute: ','Спор: ')..label(d.from)..' / '..label(d.to),{d.from,d.to})
                 if not room then return false end
                 room.internal_dispute_id=d.id;room.internal_dispute_due=d.due
+                room.internal_dispute_reason=d.reason
                 room.internal_dispute_from=d.from;room.internal_dispute_to=d.to
-                local proposed=chat.agreements.propose(room,{dispute=intent(d)..'. '..d.reason..' '..tr('Escalation deadline: turn ','Срок до обострения: ход ')..d.due,negotiation_until=0,payments={},diplomacy={},resolves_dispute=true})
+                local proposed=chat.agreements.propose(room,{dispute=summary(d),negotiation_until=0,payments={},diplomacy={},resolves_dispute=true})
                 if not proposed then return false end
                 room.internal_dispute_revision=room.agreement and room.agreement.revision
                 save()
-                if not chat.send(room.id,tr('Both rulers: address the player first with notice of your grievance, then state your positions and possible remedies to each other. Your common suzerain or ally is mediating. War and secession have not been declared. This is mediation before any hostile action.',
-                    'Оба правителя: сначала обратитесь к игроку с предупреждением о споре, затем изложите друг другу позиции и способы урегулирования. Ваш общий сюзерен или союзник выступает посредником. Война и выход из подчинения ещё не объявлены. Сначала обсудите претензии.')..' '..allegations(d)) then return false end
+                if not chat.send(room.id,seed(d),{kind='mediation_seed',prompt=tr('Both rulers: address the player first with notice of your grievance, then state your positions and possible remedies to each other. Your common suzerain or ally is mediating. War and secession have not been declared. This is mediation before any hostile action.',
+                    'Оба правителя: сначала обратитесь к игроку с предупреждением о споре, затем изложите друг другу позиции и способы урегулирования. Ваш общий сюзерен или союзник выступает посредником. Война и выход из подчинения ещё не объявлены. Сначала обсудите претензии.')..' '..allegations(d)..' '..tr('Original nomination (unverified): ','Исходное заявление (не проверено): ')..d.reason}) then return false end
                 return room.id
             end
             -- Native request_audience clears the field and changes counterpart.
@@ -185,8 +204,9 @@ function mediation.install(deps,module)
             local old_text=a and a.terms and a.terms.dispute
             if room then
                 room.internal_dispute_due=d.due
+                room.internal_dispute_reason=d.reason
                 if a and a.status=='discussion' and room.internal_dispute_revision==a.revision then
-                    a.terms.dispute=intent(d)..'. '..d.reason..' '..tr('Escalation deadline: turn ','Срок до обострения: ход ')..d.due
+                    a.terms.dispute=summary(d)
                 end
             end
             local called,shown=pcall(deps.present,d,function()
@@ -211,7 +231,7 @@ function mediation.install(deps,module)
                 if d.from==key or d.to==key then
                     local remedy=(d.from==player() or d.to==player()) and ' /dispute resolve '..d.id
                         or tr(' Open the named dispute group to mediate and confirm the settlement.',' Открой именную группу спора для обсуждения и подтверждения решения.')
-                    return intent(d)..'. '..d.reason..' '..allegations(d)..remedy..' '..tr('Discuss a remedy before any rebellion or war. No hostile action has happened yet.',
+                    return summary(d)..remedy..' '..tr('Discuss a remedy before any rebellion or war. No hostile action has happened yet.',
                         'Обсуди выход из спора до восстания или войны. Враждебное действие ещё не произошло.'),{kind='internal_dispute',dispute_id=d.id}
                 end
             end
@@ -242,7 +262,7 @@ function mediation.install(deps,module)
                     other=found.from==key and found.to or found.from
                 else line=tr('No pending dispute with this ruler has that id.','У этого правителя нет ожидающего спора с таким номером.') end
             else
-                line=context(key==player() and nil or key)
+                line=listing(key==player() and nil or key)
                 if line=='' then line=tr('No pending internal bloc grievances.','Нет ожидающих споров внутри блока.') end
             end
             if state.remember then

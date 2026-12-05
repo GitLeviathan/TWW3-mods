@@ -91,7 +91,7 @@ function panel.install(deps)
 
     local function member_name(key, known)
         local record = known and known[key]
-        return record and record.name or deps.name_of(key)
+        return deps.labels and deps.labels.name(key) or record and record.name or deps.name_of(key)
     end
     local function speaker_name(key, known)
         local name=plain(key==deps.player() and tr('You','Ты') or member_name(key,known))
@@ -100,15 +100,32 @@ function panel.install(deps)
         if colour then return '[[col:'..colour..']]'..name..'[[/col]]' end
         return state.colour and state.colour(key==deps.player() and 'you' or 'ruler',name) or name
     end
+    local function room_title(room,known)
+        if room.internal_dispute_id then
+            return tr('Dispute: ','Спор: ')..member_name(room.internal_dispute_from or room.members[1],known)
+                ..' / '..member_name(room.internal_dispute_to or room.members[2],known)
+        end
+        return room.title
+    end
+    local function dispute_summary(room,known)
+        return room_title(room,known)..'. '..tr('Mediation before hostile action. The parties will state their claims.',
+            'Переговоры до враждебного действия. Стороны изложат свои претензии.')
+    end
+    local function region_name(key)
+        if deps.labels and deps.labels.region then return deps.labels.region(key) end
+        return deps.region_name and deps.region_name(key) or key
+    end
     local function draw_room()
         local room = chat.get(room_id)
         if not room then return end
         local known, lines = chat.contacts(), {}
-        for _, post in ipairs(room.messages) do
+        for i, post in ipairs(room.messages) do
             if post.notice == "unanswered" then
                 lines[#lines+1] = tr("Replies missing: %d", "Без ответа: %d"):format(post.count)
             elseif post.key and post.line then
-                lines[#lines+1] = speaker_name(post.key, known) .. " — " .. plain(post.line)
+                local seed=room.internal_dispute_id and post.key==deps.player() and (post.system_kind=='mediation_seed'
+                    or i==1 and (post.line:find('Оба правителя:',1,true)==1 or post.line:find('Both rulers:',1,true)==1))
+                lines[#lines+1] = speaker_name(post.key, known) .. " — " .. plain(seed and dispute_summary(room,known) or post.line)
             end
         end
         local pending = chat.pending(room.id)
@@ -132,24 +149,41 @@ function panel.install(deps)
                 complete=tr('Completed','Исполнено'),rolled_back=tr('Reverted','Операции отменены'),
                 manual=tr('Manual resolution required. Do not repeat.','Требуется разбирательство игрока. Повтор запрещён.'),cancelled=tr('Cancelled','Отменено'),
                 waiting_condition=tr('Waiting for the campaign condition','Ожидаем выполнения условия'),expired=tr('Deadline expired','Срок истёк')}
-            lines[#lines+1]=status[a.status] or a.status
+            lines[#lines+1]=status[a.status] or tr('Status unavailable','Статус недоступен')
             local function name(k) return speaker_name(k,known) end
             local function settlement(s)
                 return tr('%s gives %s to %s.','Фракция «%s» передаёт поселение «%s» фракции «%s».'):format(
-                    name(s.from),deps.region_name and deps.region_name(s.region) or s.region,name(s.to))
+                    name(s.from),region_name(s.region),name(s.to))
             end
             local function payment(p)
                 return tr('%s pays %d gold to %s.','Фракция «%s» выплатит %d золота фракции «%s».'):format(name(p.from),p.amount,name(p.to))
             end
             local function terms(t)
-                if t.dispute and t.dispute~='' then lines[#lines+1]=tr('Dispute: ','Спор: ')..plain(t.dispute) end
+                if t.dispute and t.dispute~='' then
+                    -- Only the original generated legacy description is source text.
+                    -- Amendments and later edits remain reviewable even on this revision.
+                    local legacy=false
+                    if t==a.terms and room.internal_dispute_id and a.revision==room.internal_dispute_revision then
+                        local deadline=t.dispute:match(' Escalation deadline: turn %d+$')
+                            or t.dispute:match(' Срок до обострения: ход %d+$')
+                        if deadline then
+                            for _,verb in ipairs({' seeks war with ',' petitions to leave the rule of ',
+                                ' seeks to worsen relations with ',' seeks to terminate a treaty with ',
+                                ' намерен начать войну с ',' просит освободить его от власти ',
+                                ' намерен ухудшить отношения с ',' намерен разорвать договор с '}) do
+                                if t.dispute:find(verb,1,true) then legacy=true;break end
+                            end
+                        end
+                    end
+                    lines[#lines+1]=tr('Dispute: ','Спор: ')..plain(legacy and dispute_summary(room,known) or t.dispute)
+                end
                 if t.negotiation_until and t.negotiation_until>0 then
                     lines[#lines+1]=tr('Negotiations until turn ','Переговоры до хода ')..t.negotiation_until
                 end
                 local c=t.condition
                 if c and c.region~='' then
                     lines[#lines+1]=tr('Condition: %s belongs to %s.','Условие: поселение «%s» принадлежит фракции «%s».'):format(
-                        deps.region_name and deps.region_name(c.region) or c.region,name(c.owner))
+                        region_name(c.region),name(c.owner))
                         ..(c.by_turn and c.by_turn>0 and tr(' Deadline: turn ',' Срок: ход ')..c.by_turn or '')
                 end
                 if t.settlement and t.settlement.region~='' then lines[#lines+1]=settlement(t.settlement) end
@@ -265,8 +299,8 @@ function panel.install(deps)
                 'Обращение перед враждебным действием. Срок для решения: ход игрока ')..tostring(room.internal_dispute_due)..'\n'
                 ..tr('Discuss a remedy or confirm a settlement below. Closing this window does not settle the dispute.',
                     'Обсуди выход или подтверди соглашение ниже. Закрытие окна не урегулирует спор.') or ''
-        if #lines > 0 then ui.show_history(header, lines, plain(room.title),'group:'..room.id)
-        else ui.show(tr("Write to the group.", "Напиши сообщение участникам группы."), plain(room.title)) end
+        if #lines > 0 then ui.show_history(header, lines, plain(room_title(room,known)),'group:'..room.id)
+        else ui.show(tr("Write to the group.", "Напиши сообщение участникам группы."), plain(room_title(room,known))) end
         if ui.set_sub then ui.set_sub(next_step) end
         if ui.set_ledger then
             local names = {tr("Members", "Участники")}
@@ -291,7 +325,7 @@ function panel.install(deps)
         if stage == "list" then
             heading = tr("Group chats", "Групповые чаты")
             for _, room in ipairs(chat.list()) do
-                rows[#rows+1] = {key=room.id, label=room.title .. " · " .. #room.members}
+                rows[#rows+1] = {key=room.id, label=room_title(room,chat.contacts()) .. " · " .. #room.members}
             end
             if #rows == 0 then heading = heading .. "\n" .. tr("Create your first group.", "Создай первую группу.") end
         elseif stage == "name" then
@@ -300,7 +334,9 @@ function panel.install(deps)
             local count = 0
             for key, contact in pairs(chat.contacts()) do
                 if chosen[key] then count = count + 1 end
-                local label = contact.name .. (contact.name ~= contact.faction and " · " .. contact.faction or "")
+                local name=deps.labels and deps.labels.name(key) or contact.name
+                local faction=deps.labels and deps.labels.faction(key) or contact.faction
+                local label = name .. (name ~= faction and " · " .. faction or "")
                 if filter == "" or deps.index_of(deps.fold(label), filter) then
                     rows[#rows+1] = {key=key, label=(chosen[key] and "✓ " or "") .. label, sort=label}
                 end
@@ -311,7 +347,7 @@ function panel.install(deps)
         elseif stage == "roster" then
             local room, known = chat.get(room_id), chat.contacts()
             if not room then return end
-            heading = tr("Members of %s", "Участники группы «%s»"):format(plain(room.title))
+            heading = tr("Members of %s", "Участники группы «%s»"):format(plain(room_title(room,known)))
             for _, key in ipairs(room.members) do
                 local label = member_name(key, known)
                 if not known[key] then label = label .. tr(" (unavailable)", " (недоступен)") end

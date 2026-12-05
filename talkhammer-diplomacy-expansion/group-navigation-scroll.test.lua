@@ -18,18 +18,19 @@ local function component(id)
  function c:GetProperty(k) return self.props[k] end
  function c:SetProperty(k,v) self.props[k]=v end
  function c:Layout() end
+ function c:Position() return 0,0 end
+ function c:Dimensions() return self.w,self.h end
  return c
 end
 local function part(id) if not parts[id] then parts[id]=component(id) end;return parts[id] end
 local slider=part('vslider')
-for _,id in ipairs({'top','bottom'}) do
- local button=part(id)
- function button:SimulateLClick()
-  if not part('th_history_host').visible then return end
-  local value=tonumber(slider.props.Value)+(id=='bottom' and 1 or -1)*tonumber(self.props.stepSize)
-  value=math.max(0,math.min(value,tonumber(slider.props.maxValue)))
-  slider.props.Value=tostring(value);slider.visual=value
- end
+part('list_clip').h=302
+local function notify(event)
+ if not part('th_history_host').visible then return end
+ local value=event=='TalkHammerHistoryLatest' and tonumber(slider.props.maxValue)
+  or tonumber(slider.props.Value)+(event=='TalkHammerHistoryUp' and -40 or 40)
+ value=math.max(0,math.min(value,tonumber(slider.props.maxValue)))
+ slider.props.Value=tostring(value);slider.visual=value
 end
 local ui={panel=part('root'),frame=part('frame'),label=part('body'),field=part('field'),speak_btn=part('speak'),mode='talk',compose=''}
 ui.frame.visible=false
@@ -51,9 +52,15 @@ local chat=dofile('group-chat.lua').new({state=current,player=function() return 
  contacts=function() return {a={name='Elspeth'},b={name='Khalida'}} end,ask=function() return false end})
 local room=chat.create('Dispute: Elspeth / Khalida',{'a','b'})
 for i=1,20 do room.messages[#room.messages+1]={key=i%2==0 and 'a' or 'b',line=string.rep('Message '..i..' ',20)} end
-dofile('conversation-scroll.lua').install({ui=ui,ruler=ruler,create=function(id,path,parent)
+dofile('conversation-scroll.lua').install({ui=ui,ruler=ruler,notify=notify,create=function(id,path,parent)
  local c=component(id)
- if path:find('entry',1,true) then rows[#rows+1]=c else
+ if path:find('entry',1,true) then
+  rows[#rows+1]=c
+  function c:Position()
+   local y=-(slider.visual or 0)
+   for _,r in ipairs(rows) do if r==self then return 0,y end;if r.visible then y=y+r.h end end
+  end
+ else
   function c:Layout() local h=0;for _,r in ipairs(rows) do if r.visible then h=h+r.h end end;slider.props.maxValue=tostring(math.max(0,h-302)) end
  end
  return c

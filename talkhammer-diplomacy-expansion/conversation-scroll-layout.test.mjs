@@ -28,6 +28,10 @@ for(const [index,id] of actionButtons.entries()) {
 }
 assert(rect('th_group_order')[2]>=190,'The full suzerain decision label needs enough width');
 const {list,row}=conversationLayouts(native);
+const stockLog=readEntry('D:/Steam/steamapps/common/Total War WARHAMMER III/data/ui3.pack','ui\\dev_ui\\custom_dev_ui\\twitch_test.twui.xml').toString();
+assert(stockLog.includes('context_function_id="self.ScrollToValue(999999,true)"'),'The engine log view provides the native scroll command reference');
+assert(list.includes('context_function_id="self.ScrollToValue(999999,true)"') && list.includes('value="TalkHammerHistoryLatest"'),'History must use the stock native Listview command');
+assert(list.includes('self.ScrollByValue(-40,true)') && list.includes('self.ScrollByValue(40,true)'));
 for(const id of ['Listview','List','VSlider','VSliderHandle','SliderIncrementButton','SliderDecrementButton']) assert(list.includes('callback_id="'+id+'"'));
 assert(list.includes('clipchildren="true"') && list.includes('height="302"') && list.includes('dimensions="20.00,250.00"'));
 assert(row.includes('id="th_history_entry"') && row.includes('width="695"') && !row.includes('Never split'));

@@ -19,7 +19,10 @@ export function conversationLayouts(native) {
   const list=giftListLayouts(native).list
     .replace('width="722"','width="730"').replaceAll('height="217"','height="302"')
     .replace('width="689"','width="698"').replace('<column width="686"','<column width="695"')
-    .replace('dimensions="20.00,165.00"','dimensions="20.00,250.00"');
+    .replace('dimensions="20.00,165.00"','dimensions="20.00,250.00"')
+    .replace('<callback_with_context callback_id="Listview"/>', `$&
+      ${[['Latest','self.ScrollToValue(999999,true)'],['Up','self.ScrollByValue(-40,true)'],['Down','self.ScrollByValue(40,true)']].map(([event,command])=>
+        `<callback_with_context callback_id="ContextCommandEvent" context_function_id="${command}"><child_m_user_properties><property name="event0" value="TalkHammerHistory${event}"/></child_m_user_properties></callback_with_context>`).join('\n      ')}`);
   const id='th_history_entry',g=guid(id),s=guid(id+':state'),r=guid(id+':root'),rs=guid(id+':rootstate');
   const row=`<?xml version="1.0"?><layout version="142"><hierarchy><root this="${r}"><${id} this="${g}"/></root></hierarchy><components>
   <root this="${r}" id="root" uniqueguid="${r}" currentstate="${rs}" defaultstate="${rs}"><states><default this="${rs}" uniqueguid="${rs}" name="default" width="695" height="24"/></states></root>

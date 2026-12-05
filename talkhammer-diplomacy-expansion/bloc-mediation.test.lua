@@ -13,7 +13,7 @@ local vassals={rebel=function(k,me,t) calls[#calls+1]={'rebel',k,me,t};vassal[k]
 local ruler={handle_command=function() return 'normal command' end,talk_to=function(k,text) generated=generated+1;return 'normal talk' end,label_for=function(k) return k end,news_add=function(t,s,k,who) news[#news+1]=s end,subject_for=function() return nil end,request_audience=function(t,k) local subject=ruler.subject_for(k);if subject then audiences[#audiences+1]=subject;return k end end,identity=function(k) return k end}
 -- Lua local initializer closures must resolve fixture tables after declaration.
 ruler.request_audience=function(t,k) local subject=ruler.subject_for(k);if subject then audiences[#audiences+1]=subject;return k end end
-local chat={create=function(title,keys) local r={id=#rooms+1,title=title,members=keys,messages={}};rooms[#rooms+1]=r;return r end,get=function(id) return rooms[id] end,send=function(id,text) rooms[id].prompt=text;return true end,agreements={propose=function(room,terms) room.agreement={status='discussion',terms=terms};return true end}}
+local chat={create=function(title,keys) local r={id=#rooms+1,title=title,members=keys,messages={}};rooms[#rooms+1]=r;return r end,get=function(id) return rooms[id] end,send=function(id,text,internal) rooms[id].prompt=internal and internal.prompt or text;return true end,agreements={propose=function(room,terms) room.agreement={status='discussion',terms=terms};return true end}}
 local native={war=actions.handlers.declare_war.run,run=parley.run,apply=parley.apply,rebel=vassals.rebel,subject=ruler.subject_for}
 local coredeps
 local engine={new=function(d)

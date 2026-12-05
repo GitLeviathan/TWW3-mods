@@ -37,7 +37,7 @@ local ruler = { counterpart = "sisters", tick = function() end,
 local masked = false
 local native_find = string.find
 ruler.expansion_mask_active = function() return masked end
-local picker = panel.install({ ui = ui, ruler = ruler, cm = { turn_number = function() return turn end },
+local gift_deps={ ui = ui, ruler = ruler, cm = { turn_number = function() return turn end },
     create = function(id) return component(id) end,
     state = { data = {} }, language = function() return "ru" end, fold = string.lower,
     index_of = function(text, query) return native_find(text, query, 1, true) end,
@@ -46,7 +46,8 @@ local picker = panel.install({ ui = ui, ruler = ruler, cm = { turn_number = func
             local context = { string = id }
             if predicate(context) then callback(context) end
         end
-    end } })
+    end } }
+local picker = panel.install(gift_deps)
 assert(ui.init())
 local prefix = "th_gift_"
 local function click(id) listener(prefix .. id); ruler.tick() end
@@ -102,3 +103,12 @@ masked = true
 ruler.tick()
 assert(not part("open").visible)
 print("Gift picker: single scroll list, cross-filter selection, review, submit and safe input routing passed")
+
+-- Presentation uses localized structured keys rather than cached English/raw labels.
+masked=false;gift_deps.labels={region=function() return 'Локализованное поселение' end,faction=function() return 'Локализованная фракция' end}
+ruler.tick();click('open')
+assert(part('choice_1').text=='Локализованное поселение · Локализованная фракция','Gift city labels use game localization')
+click('choice_1');click('next')
+assert(part('choice_1').text=='Локализованная фракция','Recipient labels use game localization')
+click('choice_1');click('send')
+assert(submitted[2][1]=='fort' and submitted[3]=='kislev','Localization must not change native selection keys')

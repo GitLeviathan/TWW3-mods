@@ -2,7 +2,7 @@
 local scrolling={}
 function scrolling.install(deps)
     local ui=deps.ui
-    local root,host,list,box,slider,context,history_context
+    local root,host,list,box,clip,slider,context,history_context
     local rows,texts={},{}
     local failed_root
     local follow_pending
@@ -15,7 +15,10 @@ function scrolling.install(deps)
         for _,c in ipairs({ui.up or false,ui.down or false,ui.track or false}) do if c then c:SetVisible(visible==true) end end
         if ui.handle then ui.handle:SetVisible(false) end
     end
-    local function message_visible() return message_view and not next(overlay_holds) and not blocked() end
+    local function message_visible()
+        return message_view and not next(overlay_holds) and not blocked()
+            and (not ui.frame or ui.frame:Visible())
+    end
     local function visibility()
         local visible=message_visible()
         local native=root==ui.panel and list and failed_root~=ui.panel
@@ -59,28 +62,35 @@ function scrolling.install(deps)
         candidate:SetVisible(false) -- A partial native tree must never cover the fallback body.
         local created=assert(deps.create('th_history_list','ui/talkhammer/th_history_list.twui.xml',candidate))
         local content=assert(ui.deep_find(created,'list_box'))
+        local clipped=assert(ui.deep_find(created,'list_clip'))
         local bar=assert(ui.deep_find(created,'vslider'))
-        root,host,list,box,slider=ui.panel,candidate,created,content,bar
+        root,host,list,box,clip,slider=ui.panel,candidate,created,content,clipped,bar
         rows,texts={},{};context=nil;follow_pending=nil;legacy_controls()
         return true
     end
-    local function property(name)
-        return tonumber(slider:GetProperty(name)) or 0
+    local function position(event)
+        -- Same ContextCommandEvent/ScrollToValue route as the game's log view.
+        -- User properties and simulated arrow input are not a scrolling API.
+        assert(deps.notify,'Native UI message transport unavailable')('TalkHammerHistory'..event)
     end
-    local function position(value)
-        local minimum,maximum,current=property('minValue'),property('maxValue'),property('Value')
-        value=math.max(minimum,math.min(value,maximum))
-        -- Setting Value/Layout alone can move the thumb without dispatching the
-        -- Listview scroll callback. The template's arrow owns that dispatch.
-        local bottom=value>=maximum and value>minimum
-        local button=assert(ui.deep_find(slider,(bottom or value>current) and 'bottom' or 'top'))
-        local step=button:GetProperty('stepSize') or '10'
-        -- Never reset Value to zero: a hidden/disabled click would leave the
-        -- viewport at the beginning. An endpoint step clamps from any offset.
-        button:SetProperty('stepSize',tostring((bottom or value<=minimum) and math.max(1,maximum-minimum+1) or math.max(1,math.abs(value-current))))
-        local ok,err=pcall(function() button:SimulateLClick() end)
-        button:SetProperty('stepSize',step)
-        if not ok then error(err) end
+    ui.needs_scroll_tick=function() return follow_pending~=nil end
+    local function tail_visible(count)
+        if count==0 then return true end
+        local _,top=rows[1]:Position()
+        local _,y=rows[count]:Position()
+        local _,height=rows[count]:Dimensions()
+        local _,clip_y=clip:Position()
+        local _,clip_height=clip:Dimensions()
+        local bottom,limit=y+height,clip_y+clip_height
+        return bottom<=limit+2 and (top>=clip_y-2 or bottom>=limit-2),
+            'tail='..tostring(bottom)..' clip='..tostring(limit)
+    end
+    local function fallback(why)
+        failed_root=ui.panel;follow_pending=nil
+        if deps.log then deps.log('SCROLL|native latest unavailable: '..tostring(why)) end
+        if type(ui.lines)=='table' then ui.view_end=#ui.lines;render()
+        else show(ui.last_text or '',ui.speaker) end
+        visibility()
     end
     local function paint(entries,key)
         if not bind() then return false end
@@ -112,8 +122,8 @@ function scrolling.install(deps)
             -- Native callbacks ignore input while their parent is hidden.
             visibility()
             list:Layout()
-            if message_visible() then position(property('maxValue')) end
-            follow_pending=message_visible() and {root=root,context=key,remaining=3} or nil
+            if message_visible() then position('Latest') end
+            follow_pending=message_visible() and {root=root,context=key,remaining=3,count=#entries} or nil
         end
         context=key;latest_requested=false
         visibility()
@@ -177,7 +187,7 @@ function scrolling.install(deps)
     ui.scroll=function(direction)
         follow_pending=nil
         if not message_visible() then return false end
-        if root==ui.panel and list and failed_root~=ui.panel then position(property('Value')+(direction<0 and -40 or 40));return true end
+        if root==ui.panel and list and failed_root~=ui.panel then position(direction<0 and 'Up' or 'Down');return true end
         if scroll then return scroll(direction) end
         return false
     end
@@ -186,14 +196,15 @@ function scrolling.install(deps)
         local pending=follow_pending;follow_pending=nil
         local handle=root==ui.panel and slider and ui.deep_find(slider,'handle')
         if pending and message_visible() and not (handle and handle:IsDragged()) and root==ui.panel and failed_root~=ui.panel and pending.root==root and pending.context==context then
-            local ok,err=pcall(position,property('maxValue'))
-            if ok then
-                pending.remaining=pending.remaining-1
-                if pending.remaining>0 then follow_pending=pending end
+            local measured,at_end,geometry=pcall(tail_visible,pending.count)
+            if measured and at_end then
+                if deps.log then deps.log('SCROLL|latest verified '..tostring(geometry)) end
+            elseif pending.remaining>0 then
+                local ok,err=pcall(position,'Latest')
+                if ok then pending.remaining=pending.remaining-1;follow_pending=pending
+                else fallback(err) end
             else
-                failed_root=ui.panel
-                if deps.log then deps.log('SCROLL|native callback unavailable: '..tostring(err)) end
-                render()
+                fallback(measured and geometry or at_end)
             end
         end
         visibility()

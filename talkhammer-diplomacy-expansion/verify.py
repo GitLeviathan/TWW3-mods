@@ -49,5 +49,7 @@ for test in tests:
         args = (entries['script\\talkhammer\\lib\\chronicle.lua'], entries['script\\talkhammer\\lib\\lang_ru.lua'])
     if test.name == 'packed-dialogue.test.lua':
         args = (entries['script\\talkhammer\\lib\\ruler.lua'],)
+    if test.name == 'packed-scroll-ticker.test.lua':
+        args = (entries['script\\talkhammer\\main.lua'],)
     lua.execute(test.read_text(encoding='utf-8'), *args)
 print(f'PASS: {len(tests)} suites, {lua_count} packaged Lua chunks, XML parsed')

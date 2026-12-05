@@ -17,30 +17,43 @@ local function component(id)
  function c:GetProperty(k) return self.props[k] end
  function c:SetProperty(k,v) self.props[k]=v end
  function c:Layout() end
+ function c:Position() return 0,0 end
+ function c:Dimensions() return self.w,self.h end
  return c
 end
-local parts={};for _,id in ipairs({'th_history_host','th_drag_left','th_drag_right','list_box','vslider','bottom','top','handle'}) do parts[id]=component(id) end
+local parts={};for _,id in ipairs({'th_history_host','list_clip','list_box','vslider','bottom','top','handle'}) do parts[id]=component(id) end
+parts.list_clip.h=302
 local viewport,clicks=0,0
+local fail_notify,ignore_scroll=false,false
 local function native_buttons()
  for _,id in ipairs({'bottom','top'}) do
   parts[id].props.stepSize='10'
-  parts[id].SimulateLClick=function(self)
-   if not parts.th_history_host.visible then return end
-   clicks=clicks+1
-   local bar=parts.vslider
-   local delta=tonumber(self.props.stepSize)*(self.id=='top' and -1 or 1)
-   local value=math.max(tonumber(bar.props.minValue),math.min(tonumber(bar.props.maxValue),tonumber(bar.props.Value)+delta))
-   bar.props.Value=tostring(value);viewport=value
-  end
+  -- The old simulated-click transport silently did nothing in the game.
+  parts[id].SimulateLClick=function() end
  end
 end
 native_buttons()
+local function notify(event)
+ if fail_notify then error('UI command unavailable') end
+ if not parts.th_history_host.visible then return end
+ clicks=clicks+1
+ local bar=parts.vslider
+ local value=event=='TalkHammerHistoryLatest' and tonumber(bar.props.maxValue)
+  or tonumber(bar.props.Value)+(event=='TalkHammerHistoryUp' and -40 or 40)
+ value=math.max(tonumber(bar.props.minValue),math.min(tonumber(bar.props.maxValue),value))
+ bar.props.Value=tostring(value);if not ignore_scroll then viewport=value end
+end
 local root,frame,label=component('root'),component('th_frame'),component('th_body')
 local created,rows,fail_create,late_layout,pending_max=0,{},false,false,nil
 local function create(id,path,parent)
  if fail_create then error('native list unavailable') end
  if path:find('entry',1,true) then
-  created=created+1;local c=component(id);rows[#rows+1]=c;return c
+  created=created+1;local c=component(id);rows[#rows+1]=c
+  function c:Position()
+   local y=-viewport
+   for _,r in ipairs(rows) do if r==self then return 0,y end;if r.visible then y=y+r.h end end
+  end
+  return c
  end
  local c=component(id)
  function c:Layout()
@@ -68,7 +81,7 @@ function ruler.show_conversation(key,fallback)
  return ui.show_history('',personal_lines,key)
 end
 module.install({ui=ui,ruler=ruler,core={add_listener=function(_,n,e,condition,fn) listeners[e]={condition,fn} end},
- create=create,blocked=function() return blocked end,clean=function(s) return s end})
+ create=create,notify=notify,blocked=function() return blocked end,clean=function(s) return s end})
 ui.init()
 assert(ui.apply_drag==original_drag,'The expansion must leave the stock TalkHammer drag handler untouched')
 ui.apply_drag()
@@ -76,7 +89,10 @@ local lines={string.rep('Long message ',400),'Second message'}
 assert(ui.show_history('Deadline: turn 116',lines,'Morathi'))
 assert(ui.lines==lines and rows[2].text==lines[1] and #rows[2].text>2200,'Full single messages and original history must survive')
 assert(viewport==tonumber(parts.vslider.props.maxValue) and viewport>0,'Opening must move the native viewport, not only its slider properties')
-assert(parts.bottom.props.stepSize=='10','Native button step must be restored after dispatch')
+assert(parts.bottom.props.stepSize=='10','Native arrow properties must remain untouched')
+local latest=viewport
+ui.scroll(-1);assert(viewport==latest-40 and not ui.needs_scroll_tick(),'Stock scroll input dispatches Up without keeping latest pinned')
+ui.scroll(1);assert(viewport==latest,'Stock scroll input dispatches Down')
 assert(rows[2].h>302 and not label.visible,'Tall message must be a scrollable native row, not a cropped page')
 assert(not ui.up.visible and not ui.handle.visible and not ui.track.visible,'Do not leave a second decorative scrollbar')
 assert(frame.moveable,'Stock TalkHammer dragging remains enabled')
@@ -98,7 +114,7 @@ assert(not rows[2].visible and rows[1].text=='A different conversation','Do not 
 enabled=false;ui.apply_drag();assert(not frame.moveable,'Respect the existing stock drag-off setting')
 enabled=true;ui.apply_drag();assert(frame.moveable)
 blocked=true;ui.tick();assert(not parts.th_history_host.visible and frame.moveable,'A picker hides history without overriding stock drag behavior')
-blocked=false;parts.th_drag_right.hover=false;ui.tick();assert(parts.th_history_host.visible)
+blocked=false;ui.tick();assert(parts.th_history_host.visible)
 ui.show(string.rep('Plain text ',400),'Notice');assert(rows[1].text==string.rep('Plain text ',400),'Plain long notices must scroll too')
 -- Reopening the same room requests latest explicitly; live redraws do not.
 parts.vslider.props.Value='40';viewport=40
@@ -140,7 +156,12 @@ ui.tick();assert(viewport==40,'A dragged thumb must cancel automatic follow')
 parts.handle.dragged=false
 -- More than one deferred engine layout frame is allowed, but work is bounded.
 ui.scroll_to_latest();ui.show_history('',lines,'Notice')
-ui.tick();parts.vslider.props.maxValue=tostring(tonumber(parts.vslider.props.maxValue)+200)
+local last_row
+for _,row in ipairs(rows) do if row.visible then last_row=row end end
+last_row.h=last_row.h+200
+parts.vslider.props.maxValue=tostring(tonumber(pending_max)+200)
+ui.tick();assert(viewport==tonumber(parts.vslider.props.maxValue),'Follow the first deferred content-height change')
+last_row.h=last_row.h+200;parts.vslider.props.maxValue=tostring(tonumber(parts.vslider.props.maxValue)+200)
 ui.tick();assert(viewport==tonumber(parts.vslider.props.maxValue),'Follow must survive a second deferred layout frame')
 for i=1,8 do ui.tick() end
 local settled_clicks=clicks
@@ -165,12 +186,11 @@ assert(viewport>40 and viewport==tonumber(parts.vslider.props.maxValue),'A hidde
 parts.vslider.props.Value='40';viewport=40
 ruler.show_conversation('hellebron',nil)
 assert(viewport>40 and viewport==tonumber(parts.vslider.props.maxValue),'A different personal context must open at latest')
--- A failing native callback restores temporary properties before fallback.
-local native_click=parts.bottom.SimulateLClick
-parts.bottom.SimulateLClick=function() error('callback failed') end
+-- A failing native UI command leaves a usable original renderer.
+fail_notify=true
 assert(ui.show_history('',{string.rep('Callback failure ',400)},'Failed callback'))
-assert(parts.bottom.props.stepSize=='10' and label.visible,'Callback failure must restore stepSize and show fallback')
-parts.bottom.SimulateLClick=native_click
+assert(label.visible,'Command failure must show fallback')
+fail_notify=false
 local old_host_visibility=parts.th_history_host.SetVisible
 parts.th_history_host.SetVisible=function() error('destroyed frame') end
 ui.panel=component('between_frames');ui.tick()
@@ -199,4 +219,15 @@ rows={};ui.panel=component('working_root');parts.th_history_host=component('work
 assert(ui.show_history('',{'Working'},'Working'))
 fail_measure=true;assert(ui.show_history('',{'Changed content'},'Working'));ui.tick()
 assert(label.visible and ui.up.visible and not parts.th_history_host.visible,'Late row failure must restore a usable original renderer')
+-- A successful transport/slider property change must not masquerade as an
+-- actual scroll. Detect a stationary tail and show the final legacy page.
+fail_measure=false;ignore_scroll=true;viewport=0;rows={}
+ui.panel=component('silent_root');parts.th_history_host=component('silent_host')
+local silent_lines={string.rep('Silent native command ',400),'Actual last message'}
+assert(ui.show_history('',silent_lines,'Silent command'))
+assert(not label.visible,'Allow the native command to settle before fallback')
+for i=1,7 do ui.tick() end
+assert(label.visible and not parts.th_history_host.visible and ui.view_end==#silent_lines,
+ 'A silent native no-op must be detected from row geometry and retain the latest message')
+assert(not ui.needs_scroll_tick(),'Native verification must stop after failure')
 print('Conversation scroll: complete messages, native row sizing, latest on updates, context isolation and stock drag passed')

@@ -59,6 +59,11 @@ function panel.install(deps)
         end
     end
 
+    local function choice_label(choice)
+        if not deps.labels then return choice.label end
+        if choice.owner then return deps.labels.region(choice.key)..' · '..deps.labels.faction(choice.owner) end
+        return deps.labels.faction(choice.key)
+    end
     local function draw(rebuild)
         local step = selection.step
         local review = step == "review"
@@ -71,10 +76,10 @@ function panel.install(deps)
             local query = review and "" or deps.fold(selection.filter)
             selection.rows = {}
             for _, choice in ipairs(selection.choices) do
-                if query == "" or deps.index_of(deps.fold(choice.label), query) then
+                if query == "" or deps.index_of(deps.fold(choice_label(choice)), query) then
                     local id = "choice_" .. (#selection.rows + 1)
                     local row = assert(deps.create(prefix .. id, ui_path .. "th_gift_row.twui.xml", box))
-                    row:SetStateText(choice.label)
+                    row:SetStateText(choice_label(choice))
                     selection.rows[#selection.rows + 1] = {choice=choice, control=row, mark=ui.deep_find(row, "th_gift_mark")}
                 end
             end
@@ -94,7 +99,7 @@ function panel.install(deps)
         local heading = step == "city" and tr("Select settlements from one donor (%d)", "Выбери поселения одного владельца (%d)"):format(#selection.cities)
             or tr("Choose the recipient", "Выбери получателя")
         if review then
-            heading = tr("Gift (%d) · Recipient: ", "Дар (%d) · Получатель: "):format(#selection.cities) .. selection.recipient.label
+            heading = tr("Gift (%d) · Recipient: ", "Дар (%d) · Получатель: "):format(#selection.cities) .. choice_label(selection.recipient)
         elseif #selection.rows == 0 then
             heading = heading .. " · " .. tr("No matches", "Ничего не найдено")
         end

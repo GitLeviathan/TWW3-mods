@@ -36,12 +36,13 @@ local chat = groups.new({state=current, player=function() return "me" end, now=f
         h={name="Hellebron", faction="Har Ganeth"}, m={name="Morathi", faction="Cult of Pleasure", allied=true}} end,
     ask=function(_, _, done) replies[#replies+1] = done; return true end, timeout=function() end,
     changed=function(id) panel.changed(id) end})
-panel = panel_module.install({ui=ui, ruler=ruler, state=current, chat=chat,
+local panel_deps={ui=ui, ruler=ruler, state=current, chat=chat,
     core={add_listener=function(_,_,_,filter,callback) listeners[1], listeners[2]=filter,callback end},
     player=function() return "me" end, language=function() return "ru" end, fold=string.lower,
     faction_colours={h='test_har_ganeth',m='test_cult_of_pleasure',me='test_player'},
     index_of=function(text, filter) return text:find(filter, 1, true) end,
-    name_of=function(key) return key end, log=function(message) error(message) end})
+    name_of=function(key) return key end, log=function(message) error(message) end}
+panel = panel_module.install(panel_deps)
 local function click(id)
     local event = {string="th_group_" .. id}
     assert(listeners[1](event))
@@ -175,3 +176,39 @@ room.agreement={revision=5,status='discussion',affected={a=true,m=true,h=true},
  decisions={a='accept',h='accept',m='refuse'},terms={payments={},diplomacy={{kind='coalition',target='enemy',members={'a','h','m'},minimum=2}}}}
 panel.changed(room.id)
 assert(controls.th_group_approve.visible and ui.subtitle:find('3',1,true),'A threshold coalition can proceed with its consenting minimum')
+
+-- Persisted system seed/title/placeholder can predate localization fixes.
+local raw_seed='Оба правителя: сначала обратитесь к игроку. has come to declare war on; What each of them is pursuing (this is real - it is what they are doing now): Morathi: your old enmity with Crone Hellebron'
+room.title='Спор: Morathi / Crone Hellebron'
+room.internal_dispute_from='m';room.internal_dispute_to='h';room.internal_dispute_revision=6
+room.messages={{key='me',line=raw_seed},{key='h',line='User/model English is preserved'}}
+room.agreement={revision=6,status='discussion',affected={},decisions={},terms={dispute='Morathi seeks war with Crone Hellebron. '..raw_seed..' Escalation deadline: turn 95',payments={},diplomacy={}}}
+panel.changed(room.id)
+assert(not ui.text:find('What each',1,true) and not ui.text:find('Оба правителя:',1,true),'Legacy system seed and placeholder are presentation-safe')
+assert(ui.text:find('User/model English is preserved',1,true),'Never rewrite arbitrary character dialogue')
+assert(ui.title~='Спор: Morathi / Crone Hellebron','Legacy dispute title is rebuilt from current labels')
+assert(room.messages[1].line==raw_seed,'Legacy source context remains intact in storage')
+print('Legacy mediation display localization passed')
+
+panel_deps.labels=dofile('player-labels.lua').new({language=function() return 'ru' end,
+ world={leader_name=function(k) return ({m='Морати',h='Хеллеброн'})[k] end},
+ localise=function(k) return k end})
+room.agreement.terms.diplomacy={{kind='coalition',target='wh2_main_def_unknown',members={'m','h'},minimum=2}}
+room.agreement.terms.condition={region='wh3_main_combi_region_unknown',owner='wh2_main_def_unknown',by_turn=0}
+panel.changed(room.id)
+assert(ui.title=='Спор: Морати / Хеллеброн','Stored English room title resolves to localized game identities')
+assert(not ui.text:find('wh2_main',1,true) and not ui.text:find('wh3_main',1,true),'Targets and region labels never expose keys')
+assert(ui.text:find('Неизвестный правитель',1,true) and ui.text:find('Неизвестное поселение',1,true),'Missing localization has a Russian fallback')
+
+-- A linked original revision must not hide an amendment's actual grievance.
+local legacy_description=room.agreement.terms.dispute
+room.amendment={dispute='Верните пограничную крепость и возместите ущерб.',payments={},diplomacy={}}
+panel.changed(room.id)
+assert(ui.text:find('Верните пограничную крепость и возместите ущерб.',1,true),'Player must review the amendment grievance verbatim')
+room.amendment.dispute=legacy_description
+panel.changed(room.id)
+assert(ui.text:find(legacy_description,1,true),'Even a copied legacy description must remain visible in an amendment')
+room.amendment=nil
+room.agreement.terms.dispute='Новая претензия: нарушение границ требует объяснений.'
+panel.changed(room.id)
+assert(ui.text:find('Новая претензия: нарушение границ требует объяснений.',1,true),'Arbitrary replacement prose is not a generated placeholder')
