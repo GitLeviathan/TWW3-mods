@@ -67,7 +67,7 @@ function guid(key) {
 const links = [];
 const components = [];
 function component(id, x, y, width, height, options = {}) {
-  const { color = '#F8E9CFFF', size = 14, text = true, action = false, art = [], position = '', layer = 5,
+  const { color = '#F8E9CFFF', size = 14, text = true, action = false, interactive = action, art = [], position = '', layer = 5,
     align = action ? 'Center' : 'Left', valign = 'Center' } = options;
   const idGuid = guid(id);
   const defaultState = guid(id + 'active');
@@ -93,7 +93,7 @@ function component(id, x, y, width, height, options = {}) {
       font_m_font_name="${size >= 16 ? 'brand_header' : 'body'}" font_m_size="${size}"
       font_m_colour="${ink}" font_m_leading="2" fontcat_name="${size >= 16 ? 'header_16' : 'body_12'}"/>` : '';
     return `<${state} this="${stateGuid}" uniqueguid="${stateGuid}" name="${state}" width="${width}"
-      height="${height}" interactive="${action && state !== 'inactive'}">
+      height="${height}" interactive="${interactive && state !== 'inactive'}">
       ${metrics ? `<imagemetrics>${metrics}</imagemetrics>` : ''}${content}</${state}>`;
   }).join('');
   components.push(`<${id} this="${idGuid}" id="${id}" uniqueguid="${idGuid}" currentstate="${defaultState}"
@@ -228,7 +228,7 @@ label('preset_offer', 24, 572, 391, 36, {color:'#A6E4F4FF'});
 control('preset_next', 420, 572, 145, 36);
 control('preset_apply', 571, 572, 280, 36);
 label('disclosure', 19, 629, 1260, 26, {size:14, color:'#B8CBD2FF'});
-component(panel, 0, 0, 1296, 674, {text:false, layer:250,
+component(panel, 0, 0, 1296, 674, {text:false, interactive:true, layer:250,
   position:'docking="Center" component_anchor_point="0.50,0.50" clipchildren="true"',
   art:[[palette.window], border]});
 assets.set(entryPath(prefix + '/panel.twui.xml'), Buffer.from(layout(panel)));

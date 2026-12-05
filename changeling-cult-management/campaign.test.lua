@@ -63,6 +63,11 @@ local function button()
 end
 local buttons = setmetatable({}, {__index=function(self,id) local v=button(); rawset(self,id,v); return v end})
 local open, panel = button(), button()
+panel.x, panel.y, panel.docking = 312, 203, 5
+function panel:Position() return self.x, self.y end
+function panel:SetDockingPoint(value) self.docking=value; self.x,self.y=0,0 end
+function panel:SetMoveable(value) self.moveable=value end
+function panel:MoveTo(x,y) self.x,self.y=x,y end
 local root = {Dimensions=function() return 1920,1080 end}
 local provinces_open = true
 local provinces = {Visible=function() return true end,
@@ -168,6 +173,12 @@ assert(open.path:sub(-9)==".twui.xml")
 job("wei",5,parasitic); job("hai",9,parasitic)
 click("open"); flush()
 assert(panel:Visible() and panel.path:sub(-9)==".twui.xml")
+assert(panel.moveable and panel.enabled and panel.docking==0,
+    "The panel must accept native dragging without being anchored to the screen center")
+assert(panel.x==312 and panel.y==203, "Undocking must preserve the initial centered position")
+panel:MoveTo(180,120)
+click("close"); click("open"); flush()
+assert(panel.x==180 and panel.y==120, "Reopening must retain the user's window position")
 assert(ui("books_lane_heading").text:find("Симбионт",1,true))
 assert(ui("supplies_lane_heading").text:find("Паразит",1,true))
 assert(ui("books_lane_place1").text=="wei" and ui("supplies_lane_place1").text=="hai")

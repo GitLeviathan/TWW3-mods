@@ -409,7 +409,9 @@ function render()
     local current = rows[tab]
     local count = #current + (lane_groups[tab] and #(rows[lane_groups[tab][2]] or {}) or 0)
     draw_filters(active, count)
-    write("sort", scanning and "Обновляю список работ…" or (count == 0 and "Подходящих работ нет."
+    write("sort", scanning and "Обновляю список работ…" or (count == 0 and
+        (next(filters[tab]) and "Нет работ по выбранным фильтрам."
+            or tab == "gold" and not change_type and "Нет работ с прибавкой золота. Симбиоз зависит от дохода поселения." or "Подходящих работ нет.")
         or next(filters[tab]) and ((tab == "books" and "Вариантов в списках: " or "Работ по фильтрам: ") .. count)
         or change_type and "Смена типа: выбери перестройки, затем проверь общую очередь"
         or tab ~= "remove" and "Слева только Симбионт · справа только Паразит · обычные улучшения без смены типа"
@@ -715,6 +717,11 @@ local function open_management()
     if not panel then
         panel = core:get_or_create_component("changeling_cult_management", layout_root .. "panel.twui.xml")
         if not panel then log("could not create panel"); return end
+        local x, y = panel:Position()
+        panel:SetDockingPoint(0)
+        panel:SetMoveable(true)
+        panel:SetInteractive(true)
+        panel:MoveTo(x, y)
     end
     panel:SetVisible(true)
     refresh()
@@ -902,5 +909,5 @@ cm:add_first_tick_callback(function()
             if not busy then refresh() end
         end, 150)
     end, true)
-    log("ready|test.17")
+    log("ready|test.18")
 end)
