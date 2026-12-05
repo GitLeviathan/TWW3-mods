@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readEntry} from '../mod-tools/pack.mjs';
 import {conversationLayouts, addConversationScroll} from './conversation-scroll-layout.mjs';
 const native=readEntry('D:/Steam/steamapps/common/Total War WARHAMMER III/data/ui3.pack','ui\\templates\\listview.twui.xml').toString();
-const base=readEntry('D:/Steam/steamapps/common/Total War WARHAMMER III/data/00_talkhammer_diplomacy_expansion [Codex].pack','ui\\talkhammer\\th_panel.twui.xml').toString();
+const base=readEntry('D:/Steam/steamapps/common/Total War WARHAMMER III/data/00_talkhammer_true_changeling_roleplay [Codex].pack','ui\\talkhammer\\th_panel.twui.xml').toString();
 const full=addConversationScroll(base);
 function rect(id) {
  const section=full.match(new RegExp('<'+id+'\\s[^>]*id="'+id+'"[\\s\\S]*?</'+id+'>'))[0];

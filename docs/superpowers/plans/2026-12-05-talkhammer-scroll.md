@@ -12,7 +12,7 @@
 
 1. [x] Add failing Lua regressions for full long-message rendering, native row sizing, unchanged history, conversation switching, bottom-follow versus reading position, repeated updates and side-drag gating. Add Node geometry/layout regressions for native clipping/slider callbacks and nonoverlapping border strips.
 2. [x] Implement focused runtime/layout modules and package hooks. Verify against shipped native Listview/VSlider/List and text component contracts. Run targeted tests.
-3. [ ] Full package build/checks, independent review, test.25 local source commit and annotated tag with SHA-256. Install using canonical [Codex] filename after closed-process check and backup, consistent with authorized session workflow.
+3. [x] Full package build/checks, independent review, test.25 local source commit and annotated tag with SHA-256. Install using canonical [Codex] filename after closed-process check and backup, consistent with authorized session workflow.
 
 **Constraints:** Preserve unrelated bridge README/old plans and cult code. No save mutation, game launch, remote publication or profile changes. A real game check is needed for native wheel/thumb and pointer timing.
 
@@ -25,3 +25,5 @@
 - Deferred layout follows on the next UI tick only if the reader has not moved. Fallback uses captured original render directly, restores its arrows/track, hides incomplete overlays and skips stale-root pointers. Border gating remains independent of list initialization.
 - Independent review/fix pass: no outstanding actionable findings; reviewer reran updated Lua regression suite. Final package checks pass26 Lua suites,15 packaged Lua chunks, XML/button geometry and739 palette rows, plus Node native-list/border-layout test. JS syntax and scoped git diff --check pass.
 - SHA-256 test.25:7a97135c2c4c1518a155aba16e158424ccb2207b4c1fe626b59a0419a1814eb5. Real wheel/thumb and pointer timing remain to be checked in game.
+- Source commit3be4b64 and annotated local tag talkhammer-diplomacy-expansion-v0.1.0-test.25. Installed5 December20:15 UTC after elevated closed-process checks; source/installed hashes match. Verified backup test.24 and receipt: D:/ChatGPT/TWW3/backups/talkhammer-diplomacy-expansion-before-test25-install-20261205-201534-UTC/. No duplicate/profile/save changes, game launch or remote publication.
+- Post-install Node fixture initially depended on the previous installed expansion layout; reproduced its already-installed assertion, changed fixture to the stable True Changeling base input and reran successfully. Package/runtime unchanged.
