@@ -23,7 +23,7 @@ export function conversationLayouts(native) {
   const id='th_history_entry',g=guid(id),s=guid(id+':state'),r=guid(id+':root'),rs=guid(id+':rootstate');
   const row=`<?xml version="1.0"?><layout version="142"><hierarchy><root this="${r}"><${id} this="${g}"/></root></hierarchy><components>
   <root this="${r}" id="root" uniqueguid="${r}" currentstate="${rs}" defaultstate="${rs}"><states><default this="${rs}" uniqueguid="${rs}" name="default" width="695" height="24"/></states></root>
-  <${id} this="${g}" id="${id}" uniqueguid="${g}" currentstate="${s}" defaultstate="${s}"><states><default this="${s}" uniqueguid="${s}" name="default" width="695" height="24" interactive="false"><component_text textvalign="Top" texthalign="Left" textxoffset="12.00,12.00" textyoffset="6.00,6.00" font_m_font_name="body" font_m_size="12" font_m_leading="3" font_m_colour="#F5F5DCFF" fontcat_name="body_12"/></default></states></${id}>
+  <${id} this="${g}" id="${id}" uniqueguid="${g}" currentstate="${s}" defaultstate="${s}"><states><default this="${s}" uniqueguid="${s}" name="default" width="695" height="24" interactive="false"><component_text textvalign="Top" texthalign="Left" textxoffset="12.00,12.00" textyoffset="6.00,6.00" font_m_font_name="body" font_m_size="16" font_m_leading="3" font_m_colour="#F5F5DCFF" fontcat_name="body_16"/></default></states></${id}>
   </components></layout>`;
   return {list,row};
 }
