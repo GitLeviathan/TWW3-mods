@@ -29,7 +29,12 @@ end
 local function level_expression(slot, job)
     local matches = "Key == " .. string.format("%q", job.level)
     if job.kind == "upgrade" then
-        return candidates(slot, true) .. ".FirstContext(" .. matches .. ")"
+        local direct = candidates(slot, true) .. ".FirstContext(" .. matches .. ")"
+        -- The construction popup uses PossibleUpgradeChainList / LevelsList.
+        -- Some native tree levels are absent from the short upgrade lists.
+        local tree = slot .. ".PossibleUpgradeChainList.FirstContext(LevelsList.Any(" .. matches
+            .. ")).LevelsList.FirstContext(" .. matches .. ")"
+        return "GetIfElse(IsContextValid(" .. direct .. "), " .. direct .. ", " .. tree .. ")"
     end
     return candidates(slot, false) .. ".FirstContext(LevelsList.FirstContext." .. matches .. ").LevelsList.FirstContext"
 end
@@ -118,10 +123,28 @@ local function scan_slot(jobs, region, slot_set, model_slot, index, catalog)
 
     local possible = candidates(slot, job.current ~= nil)
     local count = query(job.region_cqi, possible .. ".Size") or 0
+    local seen = {}
+    local function add_candidate(level)
+        if type(level) ~= "string" or seen[level] then return end
+        seen[level] = true
+        add_construction(jobs, job, slot, level, catalog)
+    end
     for candidate = 0, count - 1 do
         local entry = possible .. ".At(" .. candidate .. ")"
         if not job.current then entry = entry .. ".LevelsList.FirstContext" end
-        add_construction(jobs, job, slot, query(job.region_cqi, entry .. ".Key"), catalog)
+        add_candidate(query(job.region_cqi, entry .. ".Key"))
+    end
+
+    if job.current then
+        local chains = slot .. ".PossibleUpgradeChainList"
+        local chain_count = query(job.region_cqi, chains .. ".Size") or 0
+        for chain = 0, chain_count - 1 do
+            local levels = chains .. ".At(" .. chain .. ").LevelsList"
+            local level_count = query(job.region_cqi, levels .. ".Size") or 0
+            for level = 0, level_count - 1 do
+                add_candidate(query(job.region_cqi, levels .. ".At(" .. level .. ").Key"))
+            end
+        end
     end
 
     if job.current and catalog[job.current] then
