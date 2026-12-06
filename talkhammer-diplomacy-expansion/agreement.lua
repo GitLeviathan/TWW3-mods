@@ -1,4 +1,12 @@
 local agreements = {}
+local function nonblank(text)
+    if type(text)~='string' then return false end
+    for i=1,#text do
+        local b=string.byte(text,i)
+        if b~=32 and (b<9 or b>13) then return true end
+    end
+    return false
+end
 
 function agreements.new(deps)
     local api = {}
@@ -74,13 +82,13 @@ function agreements.new(deps)
         if #(terms.commitments or {})>32 then return nil,'commitments' end
         for _,c in ipairs(terms.commitments or {}) do
             if type(c)~='table' or not party(c.from) or not party(c.to) or c.from==c.to
-                or type(c.text)~='string' or not c.text:find('%S') or #c.text>2000 then return nil,'commitments' end
+                or not nonblank(c.text) or #c.text>2000 then return nil,'commitments' end
             commitments[#commitments+1]={from=c.from,to=c.to,text=c.text}
             affected[c.from],affected[c.to]=true,true
         end
         if terms.resolves_dispute~=nil and type(terms.resolves_dispute)~='boolean' then return nil,'resolves_dispute' end
         if terms.resolves_dispute then
-            if not room.internal_dispute_id or type(terms.dispute)~='string' or not terms.dispute:find('%S') then return nil,'resolves_dispute' end
+            if not room.internal_dispute_id or not nonblank(terms.dispute) then return nil,'resolves_dispute' end
             for _,k in ipairs(room.members) do
                 if not party(k) then return nil,'relation' end
                 affected[k]=true

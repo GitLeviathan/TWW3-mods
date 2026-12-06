@@ -15,7 +15,12 @@ const first=rect('th_group_formalize'),second=rect('th_group_discuss'),third=rec
 assert(first[0]+first[2]<=second[0] && second[0]+second[2]<=third[0],'Agreement steps must run left to right without overlap');
 assert.deepEqual(rect('th_group_adopt'),first);
 assert.deepEqual(rect('th_group_confirm'),third);
-const actionButtons=['th_group_members','th_group_formalize','th_group_discuss','th_group_order','th_group_approve','th_group_cancel','th_speak'];
+const members=rect('th_group_members'),groups=rect('th_group_open');
+assert.deepEqual(members,[770,38,145,31],'Members belongs beside Groups in the header');
+assert.equal(members[1],groups[1]);
+assert(members[0]+members[2]+6<=groups[0],'Header navigation must not overlap');
+assert.deepEqual(first,[20,442,256,48],'Draft action uses the bottom-left space freed by Members');
+const actionButtons=['th_group_formalize','th_group_discuss','th_group_order','th_group_approve','th_group_cancel','th_speak'];
 for(const [index,id] of actionButtons.entries()) {
  const [x,y,width,height]=rect(id);
  assert.equal(y,442,id+' must stay in the bottom action row');

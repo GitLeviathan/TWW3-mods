@@ -114,3 +114,29 @@ do
     assert(ok,err)
 end
 print('Group drafts: linked complaint normalization and bounded rejected-draft evidence passed')
+do
+    local _,room,send=fixture()
+    local raw=proposal('Actual saved grievance',true)
+    raw.commitments={{from='Translated name',to='b',text='x'..string.rep('Ж',200)}}
+    send(raw)
+    assert(room.agreement_rejection.commitments[1].text=='x'..string.rep('Ж',127),
+        'Bounded feedback must never cut a Russian UTF-8 character in half')
+end
+do
+    local chat,room=fixture()
+    local native_find=string.find
+    string.find=function(value,pattern,...)
+        if pattern=='%S' then return nil end
+        return native_find(value,pattern,...)
+    end
+    local ok,why=pcall(function()
+        local terms={payments={},dispute='Стороны обязуются уважать границы',resolves_dispute=true,
+            commitments={{from='a',to='b',text='Уважать границы и обмениваться знаниями'}}}
+        assert(chat.agreements.validate(room,terms),'Nonempty Russian promises and grievance must not depend on native pattern matching')
+        terms.commitments[1].text=' \t\r\n'
+        local value,err=chat.agreements.validate(room,terms)
+        assert(not value and err=='commitments','Whitespace promises must still be rejected')
+    end)
+    string.find=native_find
+    assert(ok,why)
+end

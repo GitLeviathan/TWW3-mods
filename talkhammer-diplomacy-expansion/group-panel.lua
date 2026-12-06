@@ -15,6 +15,13 @@ function panel.install(deps)
     local function message_view(on)
         if ui.set_message_view then ui.set_message_view(on) end
     end
+    local function hide_group_badges()
+        if not draft then return end
+        for _, name in ipairs({'att','reg','mood'}) do
+            local badge=ui.badges and ui.badges[name]
+            if badge then badge:SetVisible(false) end
+        end
+    end
     local function plain(text)
         text=state.untag and state.untag(text) or text
         return text and text:gsub(' → ','; '):gsub(' ↔ ',' / ') or ''
@@ -71,11 +78,19 @@ function panel.install(deps)
 
     local function leave()
         if not draft then return end
-        message_view(true)
         local old = draft
         stage, room_id, draft, queued = nil, nil, nil, nil
         if ui.mode == "group" then ui.mode = old.mode end
-        if ui.field == old.field and ui.speak_btn == old.button then
+        message_view(true)
+        local same_root=ui.panel==old.root
+        if same_root then
+            for _, saved in ipairs(old.badges or {}) do
+                if ui.badges and ui.badges[saved.name]==saved.component then
+                    pcall(function() saved.component:SetVisible(saved.visible) end)
+                end
+            end
+        end
+        if same_root and ui.field == old.field and ui.speak_btn == old.button then
             local same = old.campaign == state.data and old.counterpart == ruler.counterpart
             ui.compose = same and old.compose or ""
             ui.field:SetStateText(same and old.text or "")
@@ -83,11 +98,13 @@ function panel.install(deps)
             ui.speak_btn:SetStateText(old.caption)
             ui.speak_btn:SetVisible(old.button_visible)
         end
-        set("picker", nil)
-        set("members", nil)
         armed=nil
-        for _,id in ipairs(deal_controls) do set(id,nil) end
-        refresh_opener()
+        if same_root then
+            set("picker", nil)
+            set("members", nil)
+            for _,id in ipairs(deal_controls) do set(id,nil) end
+            refresh_opener()
+        end
     end
 
     local function error_text(code)
@@ -107,8 +124,8 @@ function panel.install(deps)
             threshold={"Too few eligible participants agreed to the coalition.","Для коалиции недостаточно согласных участников."},
             diplomacy={"Clarify the diplomatic obligations and participants.","Уточни дипломатические обязательства и участников."},
             unavailable={"The game cannot verify or perform these diplomatic terms.","Игра не позволяет проверить или исполнить эти дипломатические условия."},
-            commitments={"Clarify who makes each promise and to whom.","Уточни, кто и кому даёт каждое обещание."},
-            resolves_dispute={"The draft does not correctly identify the linked grievance. Draft its settlement again.","В проекте неверно обозначено урегулирование этого спора. Нажми «1. Оформить» для нового проекта."},
+            commitments={"A promise in the draft is invalid. Click Draft terms to prepare a corrected draft.","В проекте некорректно указано обещание. Нажми «Оформить», чтобы подготовить исправленный проект."},
+            resolves_dispute={"The draft does not correctly identify the linked grievance. Draft its settlement again.","В проекте неверно обозначено урегулирование этого спора. Нажми «Оформить» для нового проекта."},
             dispute_closed={"The linked grievance has already ended. Review new terms without claiming to cancel an action that has happened.",
                 "Этот спор уже завершён. Оформи новые условия без отмены уже совершённого действия."}}
         if errors[code] then return tr(unpack(errors[code])) end
@@ -205,7 +222,7 @@ function panel.install(deps)
                             end
                         end
                     end
-                    lines[#lines+1]=tr('Dispute: ','Спор: ')..plain(legacy and dispute_summary(room,known) or t.dispute)
+                    lines[#lines+1]=legacy and plain(dispute_summary(room,known)) or tr('Dispute: ','Спор: ')..plain(t.dispute)
                 end
                 if t.negotiation_until and t.negotiation_until>0 then
                     lines[#lines+1]=tr('Negotiations until turn ','Переговоры до хода ')..t.negotiation_until
@@ -279,7 +296,7 @@ function panel.install(deps)
                 set('discuss',not placeholder and not room.amendment and chat.discuss and tr('2. Discuss','2. Согласовать'))
                 set('order',tr('Suzerain decision','Решение сюзерена'))
                 set('adopt',room.amendment and tr('1. Amendment','1. Поправка'))
-                set('formalize',not room.amendment and chat.formalize and tr('1. Draft terms','1. Оформить'))
+                set('formalize',not room.amendment and chat.formalize and tr('Draft terms','Оформить'))
             end
             if a.status=='discussion' or a.status=='waiting_condition' then set('cancel',tr('Cancel','Отменить')) end
             if room.amendment then
@@ -292,7 +309,7 @@ function panel.install(deps)
         end
         if not armed and not pending and not room.amendment and chat.formalize
             and (not a or a.status=='complete' or a.status=='cancelled' or a.status=='expired' or a.status=='rolled_back') then
-            set('formalize',tr('1. Draft terms','1. Оформить'))
+            set('formalize',tr('Draft terms','Оформить'))
         end
         for _,p in ipairs(room.protections or {}) do
             if p.status=='active' then
@@ -317,7 +334,7 @@ function panel.install(deps)
         elseif room.agreement_error then next_step=tr('Step 1: draft the corrected terms.','Шаг 1: оформи исправленные условия.')
         elseif room.amendment then next_step=tr('Step 1: review and adopt the amendment.','Шаг 1: проверь и прими поправку.')
         elseif not a or placeholder or a.status=='cancelled' or a.status=='expired' or a.status=='rolled_back' then
-            next_step=tr('Step 1: draft the discussed terms.','Шаг 1: нажми «1. Оформить» для проекта договора.')
+            next_step=tr('Step 1: draft the discussed terms.','Шаг 1: нажми «Оформить» для проекта договора.')
         elseif a.status=='discussion' and consent_ready then next_step=tr('Step 3: accept the agreed package.','Шаг 3: нажми «3. Принять», затем подтверди исполнение.')
         elseif a.status=='discussion' then next_step=tr('Step 2: request consent to these exact terms.','Шаг 2: нажми «2. Согласовать» и дождись согласий.')
         elseif a.status=='executing' then next_step=tr('The game is verifying execution.','Игра проверяет исполнение договора.')
@@ -338,6 +355,7 @@ function panel.install(deps)
             if #room.members > 5 then names[#names+1] = tr("And %d more", "И ещё %d"):format(#room.members-5) end
             ui.set_ledger(table.concat(names, "\n"))
         end
+        hide_group_badges()
         set("picker", nil)
         set("members", tr("Members", "Участники"))
         compose(true, tr("Send", "Отправить"))
@@ -408,6 +426,7 @@ function panel.install(deps)
         set("members", nil)
         set("picker", true)
         compose(stage == "name" or stage == "select", stage == "name" and tr("Continue", "Далее") or nil)
+        hide_group_badges()
         if stage=='list' then probe('after_render') end
     end
 
@@ -424,9 +443,14 @@ function panel.install(deps)
         if id == "open" then
             if stage then enter("list"); return end
             if not available() then return end
-            draft = {mode=ui.mode, campaign=state.data, counterpart=ruler.counterpart, field=ui.field, button=ui.speak_btn,
+            draft = {root=ui.panel, mode=ui.mode, campaign=state.data, counterpart=ruler.counterpart, field=ui.field, button=ui.speak_btn,
                 text=ui.field:GetStateText(), compose=ui.compose, caption=ui.speak_btn:GetStateText(),
                 field_visible=ui.field:Visible(), button_visible=ui.speak_btn:Visible()}
+            draft.badges={}
+            for _, name in ipairs({'att','reg','mood'}) do
+                local badge=ui.badges and ui.badges[name]
+                if badge then draft.badges[#draft.badges+1]={name=name,component=badge,visible=badge:Visible()} end
+            end
             ui.mode = "group"
             ui.show("", tr("Groups", "Группы"))
             enter("list")
@@ -526,6 +550,7 @@ function panel.install(deps)
                 if text ~= filter then filter, page = text, 1; draw() end
             end
             refresh_opener()
+            hide_group_badges()
         end)
         return result
     end

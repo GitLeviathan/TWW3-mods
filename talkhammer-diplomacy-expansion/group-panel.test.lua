@@ -9,6 +9,13 @@ local function component()
         GetStateText=function(self) return self.text end}
 end
 local ui = {panel=component(), frame=component(), field=component(), speak_btn=component(), mode="talk", compose="Draft: "}
+ui.badges={att=component(),reg=component(),mood=component(),other=component()}
+ui.badges.reg.visible=false
+local function group_badges_hidden()
+    assert(not ui.badges.att.visible and not ui.badges.reg.visible and not ui.badges.mood.visible,
+        'Personal diplomacy badges must be hidden in group views')
+    assert(ui.badges.other.visible,'Unrelated header components keep their visibility')
+end
 ui.field.text = "personal text"
 ui.speak_btn.text = "Сказать"
 function ui.init() return true end
@@ -53,6 +60,7 @@ ui.init()
 ruler.tick()
 assert(controls.th_group_open.visible)
 click("open")
+group_badges_hidden()
 click("action")
 ui.field.text = "Border talks"
 assert(panel.consume_speak())
@@ -63,6 +71,11 @@ click("choice_1")
 click("quick")
 click("action")
 assert(chat.list()[1].title=="Border talks" and #chat.list()[1].members==3)
+group_badges_hidden()
+click('members');group_badges_hidden()
+click('back');group_badges_hidden()
+ui.badges.att.visible=true
+ruler.tick();group_badges_hidden()
 ui.field.text = "Plan"
 assert(panel.consume_speak())
 click("open")
@@ -76,6 +89,8 @@ assert(not ui.text:find('[[col:',1,true), 'The existing plain-text setting must 
 current.colours_on=nil
 ui.hide()
 assert(ui.mode=="talk" and ui.field.text=="personal text" and ui.compose=="Draft: ")
+assert(ui.badges.att.visible and not ui.badges.reg.visible and ui.badges.mood.visible,
+    'Leaving groups restores each personal badge visibility')
 assert(not panel.consume_speak(), "Normal diplomacy receives input after closing groups")
 print("Group panel: list, creation, filter, send, reopen and draft restoration passed")
 -- Confirmation is a separate click and a changed revision invalidates the armed action.
@@ -144,6 +159,7 @@ assert(ui.text:find('Торговое',1,true) and ui.text:find('ненапад�
 assert(ui.text:find('Обмен посланниками',1,true) and ui.text:find('бонус',1,true),'Roleplay promises must not imply automatic bonuses')
 assert(ui.text:find('урегулирован',1,true),'Show which grievance the signed package resolves')
 assert(controls.th_group_formalize.visible and not controls.th_group_adopt.visible)
+assert(controls.th_group_formalize.text=='Оформить','Draft caption is unnumbered')
 local drafted
 chat.formalize=function(id) drafted=id;return true end
 click('formalize');assert(drafted==room.id and executed==1,'Drafting is not execution')
@@ -188,6 +204,9 @@ assert(not ui.text:find('What each',1,true) and not ui.text:find('Оба пра�
 assert(ui.text:find('User/model English is preserved',1,true),'Never rewrite arbitrary character dialogue')
 assert(ui.title~='Спор: Morathi / Crone Hellebron','Legacy dispute title is rebuilt from current labels')
 assert(room.messages[1].line==raw_seed,'Legacy source context remains intact in storage')
+assert(not ui.text:find('Спор: Спор:',1,true),'Generated dispute card has only one prefix')
+assert(ui.subtitle:find('«Оформить»',1,true) and not ui.subtitle:find('«1. Оформить»',1,true),
+    'Draft hint uses the actual unnumbered caption')
 print('Legacy mediation display localization passed')
 
 panel_deps.labels=dofile('player-labels.lua').new({language=function() return 'ru' end,
@@ -212,3 +231,42 @@ room.amendment=nil
 room.agreement.terms.dispute='Новая претензия: нарушение границ требует объяснений.'
 panel.changed(room.id)
 assert(ui.text:find('Новая претензия: нарушение границ требует объяснений.',1,true),'Arbitrary replacement prose is not a generated placeholder')
+room.agreement_error='commitments';panel.changed(room.id)
+assert(ui.text:find('«Оформить»',1,true) and ui.text:find('исправленный проект',1,true),
+    'Rejected promises direct the player to retry drafting with the visible button')
+ui.hide()
+for _,name in ipairs({'att','reg','mood'}) do ui.badges[name].visible=false end
+ui.frame.visible=true;click('open');group_badges_hidden();click('back')
+assert(not ui.badges.att.visible and not ui.badges.reg.visible and not ui.badges.mood.visible,
+    'Returning from groups preserves badges hidden by the personal mask view')
+
+-- Native init can rebuild every component before the group wrapper leaves.
+click('open')
+local stale_badge_touches=0
+local old_badges=ui.badges
+for _,name in ipairs({'att','reg','mood'}) do
+    old_badges[name].SetVisible=function()
+        stale_badge_touches=stale_badge_touches+1
+        error('destroyed badge')
+    end
+end
+ui.panel,ui.frame,ui.field,ui.speak_btn=component(),component(),component(),component()
+ui.badges={att=component(),reg=component(),mood=component(),other=component()}
+ui.badges.reg.visible=false
+controls={}
+local rebuilt,reason=pcall(ui.init)
+assert(rebuilt and ui.mode=='talk','Rebuilding the native panel must leave group mode safely: '..tostring(reason))
+assert(stale_badge_touches==0,'Never restore a badge from a replaced native panel')
+assert(ui.badges.att.visible and not ui.badges.reg.visible and ui.badges.mood.visible,
+    'Old group visibility must not overwrite newly built personal badges')
+ruler.tick();assert(controls.th_group_open.visible,'Groups opener returns on the new native panel')
+click('open');group_badges_hidden()
+local failed_restore=0
+ui.badges.att.SetVisible=function()
+    assert(ui.mode=='talk','Restore mode before touching optional components')
+    failed_restore=failed_restore+1;error('destroyed current badge')
+end
+local closed,close_reason=pcall(ui.hide)
+assert(closed and ui.mode=='talk','An expired badge must not prevent leaving groups: '..tostring(close_reason))
+assert(failed_restore==1 and not ui.badges.reg.visible and ui.badges.mood.visible,
+    'A failed badge restoration must not block other badge restorations')

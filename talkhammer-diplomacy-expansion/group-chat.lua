@@ -16,7 +16,17 @@ end
 -- This is evidence, never a draft that may be adopted or executed.
 local function rejection(room,proposal,why,turn,revision)
     local function scalar(v)
-        if type(v)=='string' then return v:sub(1,256) end
+        if type(v)=='string' then
+            local limit=math.min(#v,256)
+            while limit>0 and limit<#v do
+                local b=string.byte(v,limit+1)
+                if b<128 or b>191 then break end
+                limit=limit-1
+            end
+            local bytes={}
+            for i=1,limit do bytes[i]=string.char(string.byte(v,i)) end
+            return table.concat(bytes)
+        end
         -- Campaign math omits huge; finite subtraction also rejects NaN/infinity.
         if type(v)=='boolean' or (type(v)=='number' and v-v==0) then return v end
     end
@@ -34,6 +44,16 @@ local function rejection(room,proposal,why,turn,revision)
             for _,field in ipairs({'kind','from','to','turns','target','minimum'}) do row[field]=scalar(item[field]) end
         end
         d.diplomacy[#d.diplomacy+1]=row
+    end
+    d.commitments={}
+    for i=1,math.min(d.commitments_count,8) do
+        local item=proposal.commitments[i]
+        local row={value_type=type(item)}
+        if type(item)=='table' then
+            row.from,row.to,row.text=scalar(item.from),scalar(item.to),scalar(item.text)
+            row.text_type=type(item.text)
+        end
+        d.commitments[#d.commitments+1]=row
     end
     room.agreement_error=why
     room.agreement_rejection=d
@@ -320,8 +340,10 @@ function groups.install(deps)
         proposal_schema.properties.condition={type='object',properties={region={type='string'},owner={type='string'},by_turn={type='integer'}},
             required={'region','owner','by_turn'},additionalProperties=false}
         proposal_schema.properties.diplomacy={type='array',items=diplomacy_schema}
+        local commitment_parties={local_player}
+        for _,key in ipairs(room.members) do if key~=local_player then commitment_parties[#commitment_parties+1]=key end end
         proposal_schema.properties.commitments={type='array',items={type='object',properties={
-            from={type='string'},to={type='string'},text={type='string'}},required={'from','to','text'},additionalProperties=false}}
+            from={type='string',enum=commitment_parties},to={type='string',enum=commitment_parties},text={type='string'}},required={'from','to','text'},additionalProperties=false}}
         proposal_schema.properties.resolves_dispute={type='boolean'}
         for _,name in ipairs({'dispute','negotiation_until','condition','diplomacy','commitments','resolves_dispute'}) do
             proposal_schema.required[#proposal_schema.required+1]=name
@@ -354,6 +376,7 @@ function groups.install(deps)
                     .. " diplomacy peace uses from/to and turns (zero means no stated duration); any duration is a promise, not an engine-enforced ban on future war. Reparations use payments."
                     .. " trade and non_aggression use from/to and turns=0: these are actual bilateral engine treaties."
                     .. " commitments are explicit from/to/text promises, such as exchanging knowledge, envoys or respecting borders. They grant no automatic research, economic or army gameplay bonuses; say this explicitly when discussing those promises."
+                    .. " Each commitment must use two DIFFERENT exact participant faction keys for from/to, never translated names. Do not emit empty placeholder commitments. If previous_draft_rejection is present, correct that invalid draft in the new proposal; do not ask the player to supply keys already in participants."
                     .. " protection uses from (guarantor), to (protected faction), turns (positive duration); a NEW attack opens a player-confirmed response, never automatic war or army control."
                     .. " coalition uses target, explicit members and minimum number of consenting participants; never include the enemy as a member."
                     .. " Use empty strings/arrays and zero for unused diplomacy item fields. Never invent a deadline, duration, amount or coalition member."
@@ -369,6 +392,9 @@ function groups.install(deps)
                 {role="user", content=json.encode({ group=room.title, player=deps.world.name_of(local_player),
                     player_key=local_player, current_turn=cm:turn_number(), participants=participants, posts=history, regions=regions,
                     available_factions=available_factions,
+                    -- Older saved diagnostics may predate UTF-8-safe truncation.
+                    -- The validator's ASCII reason is sufficient corrective context.
+                    previous_draft_rejection=room.agreement_error and {reason=room.agreement_error},
                     internal_dispute=room.internal_dispute_id and {id=room.internal_dispute_id,
                         from=room.internal_dispute_from or room.members[1],to=room.internal_dispute_to or room.members[2],
                         due=room.internal_dispute_due,original_revision=room.internal_dispute_revision,

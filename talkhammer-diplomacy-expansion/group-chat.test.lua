@@ -120,7 +120,11 @@ response(nil,{choices={{message={content='json'}}}})
 named.internal_dispute_id=7;named.internal_dispute_due=116;named.internal_dispute_revision=1
 named.messages[#named.messages+1]={key='ally',line='Trade, magical knowledge and border respect',turn=84}
 assert(type(built.formalize)=='function','Formalize must work for an existing saved room')
+named.agreement_error='commitments'
+named.agreement_rejection={reason='commitments',commitments={{from='Translated name',to='ally'}}}
 assert(built.formalize(named.id))
+assert(request.previous_draft_rejection.reason=='commitments' and not request.previous_draft_rejection.commitments,
+    'A new draft receives the reason, without resending possibly malformed legacy diagnostics')
 assert(request.current_message.text==outgoing.messages[#outgoing.messages].content)
 assert(request.posts[#request.posts].text=='Trade, magical knowledge and border respect','Formalize sends latest ruler discussion as history')
 assert(request.internal_dispute and request.internal_dispute.id==7 and request.internal_dispute.due==116)
@@ -128,6 +132,8 @@ assert(request.internal_dispute.from=='ally' and request.internal_dispute.to=='e
 local schema=outgoing.response_format
 local proposal=schema.properties.proposal
 assert(proposal.properties.commitments and proposal.properties.resolves_dispute,'Strict proposal schema must expose promises and dispute intent')
+local allowed={};for _,key in ipairs(proposal.properties.commitments.items.properties.from.enum) do allowed[key]=true end
+assert(allowed.me and allowed.ally and allowed.enemy and not allowed['Ruler ally'],'Promise parties must be exact current participant keys')
 local kinds={};for _,kind in ipairs(proposal.properties.diplomacy.items.properties.kind.enum) do kinds[kind]=true end
 assert(kinds.trade and kinds.non_aggression,'Both native treaty kinds must be expressible')
 assert(schema.properties.replies.items.properties.decision_revision,'Decisions must identify the active revision')
