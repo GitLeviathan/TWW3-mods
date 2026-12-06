@@ -76,10 +76,13 @@ function panel.install(deps)
         end)
         deps.log('GROUPS|'..stage..'|'..(ok and detail or 'probe failed'))
     end
-    local function compose(enabled, caption)
+    local function compose(enabled, caption, interactive)
         ui.field:SetVisible(enabled)
         ui.speak_btn:SetVisible(caption ~= nil)
-        if caption then ui.speak_btn:SetStateText(caption) end
+        if caption then
+            ui.speak_btn:SetStateText(caption)
+            ui.speak_btn:SetInteractive(interactive~=false)
+        end
     end
     local function refresh_opener()
         set("open", (stage and visible() or available()) and tr("Groups", "Группы") or nil)
@@ -107,6 +110,7 @@ function panel.install(deps)
             ui.field:SetVisible(old.field_visible)
             ui.speak_btn:SetStateText(old.caption)
             ui.speak_btn:SetVisible(old.button_visible)
+            ui.speak_btn:SetInteractive(old.button_interactive~=false)
         end
         armed=nil
         if same_root then
@@ -342,7 +346,11 @@ function panel.install(deps)
         end
         local pending = chat.pending(room.id)
         if not pending then drafting=false end
-        for _,id in ipairs(deal_controls) do set(id,nil) end
+        for _,id in ipairs(deal_controls) do
+            set(id,nil)
+            controls[id]:SetInteractive(true)
+            tooltip(id,nil)
+        end
         local a=room.agreement
         local placeholder=needs_draft(room)
         local consent_ready=a and not placeholder and not room.amendment
@@ -457,12 +465,12 @@ function panel.install(deps)
                     end
                 end
                 set('confirm',tr('Execute','Исполнить'))
-            elseif chat.agreements and a.status=='discussion' and not pending then
+            elseif chat.agreements and a.status=='discussion' then
                 set('approve',consent_ready and tr('Accept','Принять'))
                 set('discuss',not placeholder and not room.amendment and chat.discuss and tr('Discuss','Согласовать'))
                 set('order',tr('Suzerain decision','Решение сюзерена'))
-                set('adopt',room.amendment and tr('Amendment','Поправка'))
-                set('formalize',not room.amendment and chat.formalize and tr('Draft terms','Оформить'))
+                set('adopt',room.amendment and not drafting and not room.agreement_error and tr('Amendment','Поправка'))
+                set('formalize',(not room.amendment or drafting or room.agreement_error) and chat.formalize and tr('Draft terms','Оформить'))
             end
             if a.status=='discussion' or a.status=='waiting_condition' then
                 set('cancel',armed and tr('Back','Назад') or tr('Cancel','Отменить'))
@@ -479,7 +487,7 @@ function panel.install(deps)
                 end
             end
         end
-        if not armed and not pending and not room.amendment and chat.formalize
+        if not armed and not room.amendment and chat.formalize
             and (not a or a.status=='complete' or a.status=='cancelled' or a.status=='expired' or a.status=='rolled_back') then
             set('formalize',tr('Draft terms','Оформить'))
         end
@@ -558,12 +566,19 @@ function panel.install(deps)
         set('terms',room_view=='chat' and tr('Terms','Условия') or tr('Dialogue','Диалог'))
         if room_view=='chat' then
             for _,id in ipairs(deal_controls) do set(id,nil) end
-            local can_draft=not pending and (not a or a.status=='discussion' or a.status=='complete'
-                or a.status=='cancelled' or a.status=='expired' or a.status=='rolled_back')
+            local can_draft=not a or a.status=='discussion' or a.status=='complete'
+                or a.status=='cancelled' or a.status=='expired' or a.status=='rolled_back'
             set('formalize',can_draft and chat.formalize and tr('Draft terms','Оформить'))
         end
+        if pending then
+            for _,id in ipairs(deal_controls) do
+                controls[id]:SetInteractive(false)
+                tooltip(id,tr('Waiting for the current response. The draft is preserved.',
+                    'Дожидаемся текущего ответа. Проект сохранён.'))
+            end
+        end
         if archived then for _,id in ipairs(deal_controls) do set(id,nil) end end
-        compose(not archived and room_view=='chat', not archived and room_view=='chat' and tr("Send", "Отправить") or nil)
+        compose(not archived,not archived and tr("Send", "Отправить") or nil,not pending)
     end
 
     local function draw()
@@ -688,6 +703,8 @@ function panel.install(deps)
             draft = {root=ui.panel, mode=ui.mode, campaign=state.data, counterpart=ruler.counterpart, field=ui.field, button=ui.speak_btn,
                 text=ui.field:GetStateText(), compose=ui.compose, caption=ui.speak_btn:GetStateText(),
                 field_visible=ui.field:Visible(), button_visible=ui.speak_btn:Visible()}
+            local readable,interactive=pcall(function() return ui.speak_btn:Interactive() end)
+            if readable and type(interactive)=='boolean' then draft.button_interactive=interactive end
             draft.badges={}
             for _, name in ipairs({'att','reg','mood'}) do
                 local badge=ui.badges and ui.badges[name]
@@ -706,6 +723,7 @@ function panel.install(deps)
             local room=chat.get(room_id)
             if not room or room.deleted or room.archived or not chat.agreements then return end
             if room_view~='terms' and id~='formalize' then return end
+            if chat.pending(room_id) then notice=error_text('waiting');draw_room();return end
             local ok,why
             if id=='order' or id=='approve' then
                 armed=nil
@@ -920,8 +938,10 @@ function panel.install(deps)
                     if ok then enter('room') else notice=error_text(why);ui.field:SetStateText(text);draw() end
                 elseif stage == "room" then
                     local room=chat.get(room_id)
-                    if not room or room.deleted or room.archived or room_view~='chat' then return end
+                    if not room or room.deleted or room.archived then return end
+                    if chat.pending(room_id) then notice=error_text('waiting');draw_room();return end
                     armed=nil
+                    room_view='chat'
                     local text = ui.compose_take()
                     local sent, why = chat.send(room_id, text)
                     notice = not sent and error_text(why) or nil

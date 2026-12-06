@@ -7,6 +7,7 @@ local function component()
         SetStateText=function(self, value) self.text=value end,
         SetTooltipText=function(self, value) self.tooltip=value end,
         SetInteractive=function(self, value) self.interactive=value end,
+        Interactive=function(self) return self.interactive~=false end,
         GetStateText=function(self) return self.text end}
 end
 local ui = {panel=component(), frame=component(), field=component(), speak_btn=component(), mode="talk", compose="Draft: "}
@@ -118,7 +119,7 @@ assert(ui.text:find('Живая реплика о границе',1,true) and no
 ui.field.text='saved chat draft'
 click('terms')
 assert(ui.scope~=chat_scope and controls.th_group_terms.text=='Диалог','The terms view uses its own scroll scope')
-assert(not ui.text:find('Живая реплика',1,true) and not ui.field.visible and not ui.speak_btn.visible,'Terms show the reviewed card without dialogue or Send')
+assert(not ui.text:find('Живая реплика',1,true) and ui.field.visible and ui.speak_btn.visible,'Terms show the reviewed card while retaining the compose controls')
 click('terms')
 assert(ui.scope==chat_scope and ui.field.text=='saved chat draft' and ui.speak_btn.visible,'Returning to dialogue preserves its draft and scroll scope')
 click('terms')
@@ -287,15 +288,36 @@ chat.formalize=real_formalize
 click('formalize')
 assert(controls.th_group_terms.text=='Диалог' and chat.pending(room.id) and ui.subtitle:find('Оформляем',1,true),
     'Explicit drafting opens the terms view and shows pending feedback')
+assert(ui.field.visible and ui.speak_btn.visible and ui.speak_btn.interactive==false,
+    'Drafting keeps the compose area visible and disables submission while pending')
+for _,id in ipairs({'formalize','discuss','order','cancel'}) do
+    assert(controls['th_group_'..id].visible and controls['th_group_'..id].interactive==false,
+        'Pending drafting retains the visible disabled '..id..' button')
+end
+local pending_calls=#replies
+ui.field.text='Черновик следующего сообщения'
+click('order');click('formalize');assert(panel.consume_speak())
+assert(#replies==pending_calls and chat.pending(room.id) and ui.field.text=='Черновик следующего сообщения'
+    and not controls.th_group_confirm.visible,'Pending controls and stale events cannot execute or consume typed drafts')
 replies[#replies]({{key='h',line='Пояснение к новому проекту.'}},
     {dispute='Новый согласуемый пакет',payments={{from='m',to='h',amount=500}}})
 assert(room.agreement~=unchanged and room.agreement.terms.payments[1].amount==500 and not chat.pending(room.id),
     'Explicit drafting replaces the reviewed card without starting a consent request')
+assert(ui.field.visible and ui.speak_btn.visible and ui.speak_btn.interactive==true
+    and controls.th_group_order.interactive==true,'Response restores button interaction without hiding controls')
+assert(not controls.th_group_formalize.tooltip:find('Дожидаемся',1,true),'Completed requests clear stale waiting tooltips')
 click('terms')
 assert(not ui.text:find('Пояснение к новому проекту.',1,true) and not ui.text:find('Оформите полные условия',1,true),
     'Draft extraction text and generated commands stay outside dialogue')
 click('terms')
 assert(ui.text:find('Пояснение к новому проекту.',1,true),'Draft clarifications are inspectable with the card')
+local card_before_message=room.agreement
+ui.field.text='Сообщение из карточки'
+assert(panel.consume_speak() and controls.th_group_terms.text=='Условия','Sending from terms returns to the dialogue')
+replies[#replies]({{key='h',line='Отвечаю в беседе.'}},{payments={{from='h',to='m',amount=777}}})
+assert(ui.text:find('Отвечаю в беседе.',1,true) and room.agreement==card_before_message,
+    'A message typed under the card stays ordinary dialogue and does not change terms')
+click('terms')
 
 -- Historical engine output is storage evidence, not a second technical card.
 -- Only clarifications belonging to the most recent explicit draft are shown.
