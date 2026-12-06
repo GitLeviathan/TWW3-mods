@@ -861,6 +861,14 @@ local function open_management()
     refresh()
 end
 
+local position_probe = 0
+local function log_panel_position(stage)
+    if not panel or not panel:Visible() then return end
+    local x,y=panel:Position()
+    local dx,dy=panel:GetDockOffset()
+    log("panel_position|"..stage.."|"..x..","..y.."|dock="..panel:DockingPoint().."|offset="..dx..","..dy)
+end
+
 local function review_selection()
     local jobs, skipped = {}, {}
     for _, job in ipairs(selections) do
@@ -1028,6 +1036,16 @@ cm:add_first_tick_callback(function()
         local ok, error = pcall(click, ctx.string)
         if not ok then log(error) end
     end, true)
+    core:add_listener("changeling_cult_management_moved", "ComponentMoved", function(ctx)
+        return ctx.string == "changeling_cult_management"
+    end, function()
+        position_probe = position_probe + 1
+        local probe = position_probe
+        log_panel_position("moved")
+        cm:real_callback(function()
+            if position_probe == probe then log_panel_position("after_150ms") end
+        end, 150)
+    end, true)
     core:add_listener("changeling_cult_management_found", "ForeignSlotManagerCreatedEvent", function(ctx)
         return ctx:requesting_faction():name() == catalog.faction and not ctx:is_allied()
     end, function(ctx)
@@ -1057,5 +1075,5 @@ cm:add_first_tick_callback(function()
             if not busy then refresh() end
         end, 150)
     end, true)
-    log("ready|test.24")
+    log("ready|test.25")
 end)
