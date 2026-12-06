@@ -58,11 +58,21 @@ function agreements.new(deps)
         if terms.dispute~=nil and type(terms.dispute)~='string' then return nil,'dispute' end
         if not integer(terms.negotiation_until or 0,0,1000000) then return nil,'deadline' end
         if terms.diplomacy~=nil and type(terms.diplomacy)~='table' then return nil,'diplomacy' end
-        local diplomacy={}
+        local diplomacy,confederation={},nil
         if #(terms.diplomacy or {})>32 then return nil,'diplomacy' end
         for _,d in ipairs(terms.diplomacy or {}) do
             if type(d)~='table' then return nil,'diplomacy' end
-            if d.kind=='peace' or d.kind=='protection' or d.kind=='trade' or d.kind=='non_aggression' then
+            if d.kind=='confederation' then
+                if confederation then return nil,'confederation_mixed' end
+                if not party(d.from) or not party(d.to) or not exists(d.from) or not exists(d.to)
+                    or d.from==d.to or d.from==deps.player() or (d.turns or 0)~=0 then return nil,'confederation' end
+                if not deps.confederation_eligible then return nil,'unavailable' end
+                local called,ok,why=pcall(deps.confederation_eligible,d.from,d.to)
+                if not called or not ok then return nil,called and (why or 'confederation') or 'unavailable' end
+                confederation={kind='confederation',from=d.from,to=d.to,turns=0}
+                diplomacy[#diplomacy+1]=confederation
+                affected[d.from],affected[d.to]=true,true
+            elseif d.kind=='peace' or d.kind=='protection' or d.kind=='trade' or d.kind=='non_aggression' then
                 if not party(d.from) or not party(d.to) or d.from==d.to or not integer(d.turns or 0,d.kind=='protection' and 1 or 0,1000000) then return nil,'diplomacy' end
                 if (d.kind=='trade' or d.kind=='non_aggression') and (d.turns or 0)~=0 then return nil,'diplomacy' end
                 diplomacy[#diplomacy+1]={kind=d.kind,from=d.from,to=d.to,turns=d.turns or 0}
@@ -87,6 +97,15 @@ function agreements.new(deps)
             affected[c.from],affected[c.to]=true,true
         end
         if terms.resolves_dispute~=nil and type(terms.resolves_dispute)~='boolean' then return nil,'resolves_dispute' end
+        if confederation then
+            -- Merge changes ownership, treasury and faction existence together.
+            -- Separate asset/treaty operations cannot be compensated safely.
+            if settlement or #payments>0 or condition or #diplomacy~=1 then return nil,'confederation_mixed' end
+            for _,c in ipairs(commitments) do
+                if (c.from~=confederation.from and c.from~=confederation.to)
+                    or (c.to~=confederation.from and c.to~=confederation.to) then return nil,'confederation_mixed' end
+            end
+        end
         if terms.resolves_dispute then
             if not room.internal_dispute_id or not nonblank(terms.dispute) then return nil,'resolves_dispute' end
             for _,k in ipairs(room.members) do
@@ -175,7 +194,7 @@ function agreements.new(deps)
                     end
                 end
                 if n<d.minimum then return nil,'threshold' end
-            elseif d.kind=='peace' or d.kind=='trade' or d.kind=='non_aggression' then operations[#operations+1]={kind=d.kind,from=d.from,to=d.to} end
+            elseif d.kind=='peace' or d.kind=='trade' or d.kind=='non_aggression' or d.kind=='confederation' then operations[#operations+1]={kind=d.kind,from=d.from,to=d.to} end
         end
         -- Peace is always executed before new peacetime treaties, regardless of presentation order.
         local ordered={}
@@ -207,7 +226,12 @@ function agreements.new(deps)
         if not selected then return nil,ops end
         for _,op in ipairs(ops) do
             if deps.supports and not deps.supports(op.kind) then return nil,'unavailable' end
-            if op.kind=='trade' or op.kind=='non_aggression' then
+            if op.kind=='confederation' then
+                if not deps.confederation or not deps.confederation_eligible or not deps.confederation_snapshot or not deps.confederation_verified then return nil,'unavailable' end
+                -- Revalidate saved/edited packages as well as current campaign facts.
+                local normalized,why=api.validate(room,a.terms)
+                if not normalized then return nil,why end
+            elseif op.kind=='trade' or op.kind=='non_aggression' then
                 if not deps[op.kind] or not deps.treaty or deps.treaty(op.kind,op.from,op.to)==nil or not deps.at_war then return nil,'unavailable' end
                 local war=deps.at_war(op.from,op.to)
                 if war==nil then return nil,'unavailable' end
@@ -280,6 +304,15 @@ function agreements.new(deps)
         end
         return true
     end
+    local function confederation_verified(j)
+        local proof=j and j.confederation_proof
+        local op=j and j.operations and j.operations[1]
+        if not proof or type(proof.regions)~='table' or #proof.regions==0
+            or not op or op.kind~='confederation' or proof.from~=op.from or proof.to~=op.to
+            or not deps.confederation_verified then return false end
+        local ok,result=pcall(deps.confederation_verified,proof)
+        return ok and result==true
+    end
     function api.recover(room)
         local a=room.agreement
         if not a or a.status~='executing' then return end
@@ -288,6 +321,14 @@ function agreements.new(deps)
             a.status='manual'; save(); return
         end
         if dispute_closed(room,a.terms) then j.reason='dispute_closed'; finish(room,'manual'); return end
+        if j.phase=='confederation' then
+            -- No native call is replayed after reload. Only the persisted region
+            -- snapshot and actual disappearance/recipient ownership prove success.
+            local verified=confederation_verified(j)
+            if j.operations and j.operations[1] then j.operations[1].status=verified and 'verified' or 'unverified' end
+            if not verified then j.reason='confederation_unverified' end
+            finish(room,verified and 'complete' or 'manual');return
+        end
         if j.phase=='diplomacy' then
             -- Never replay an operation whose native call may already have run.
             -- A loaded interrupted native phase may have succeeded, but cannot resume remaining calls.
@@ -333,6 +374,32 @@ function agreements.new(deps)
             a.status='waiting_condition'; save(); return true
         end
         local selected,operations=selection(a,force)
+        if operations[1] and operations[1].kind=='confederation' then
+            local op=operations[1]
+            local called,proof=pcall(deps.confederation_snapshot,op.from,op.to)
+            if not called or type(proof)~='table' or proof.from~=op.from or proof.to~=op.to
+                or type(proof.regions)~='table' or #proof.regions==0 then return nil,'unavailable' end
+            local decisions={}
+            for k in pairs(selected) do
+                decisions[k]=k==deps.player() and 'player' or a.decisions[k]=='accept' and 'voluntary' or 'ordered'
+            end
+            local entry={kind=op.kind,from=op.from,to=op.to,status='attempting'}
+            a.status='executing';a.journal={phase='confederation',before={},expected={},decisions=decisions,
+                confederation_proof=proof,operations={entry},planned_operations=operations}
+            save()
+            local ok,result=pcall(deps.confederation,op.from,op.to)
+            entry.native_result=ok and (result==false and 'rejected' or 'returned') or 'error'
+            entry.status='pending';save()
+            local function verify()
+                if room.agreement~=a or a.status~='executing' then return end
+                local success=confederation_verified(a.journal)
+                if not success then a.journal.reason='confederation_unverified' end
+                entry.status=success and 'verified' or 'unverified';save()
+                finish(room,success and 'complete' or 'manual')
+            end
+            if deps.defer then deps.defer(verify) else verify() end
+            return true
+        end
         local before,expected,decisions={},{},{}
         for k in pairs(selected) do
             before[k]=deps.balance(k); expected[k]=before[k]
@@ -473,9 +540,54 @@ function agreements.install(deps, contacts)
     local transfers={}
     local function player() return cm:get_local_faction_name(true) end
     local function current() return state.data~=nil end
+    local function raw_faction(k)
+        local ok,f=pcall(cm.get_faction,cm,k)
+        if ok then return f,true end
+    end
     local function faction(k)
-        local f=cm:get_faction(k)
-        if f and not f:is_null_interface() and not f:is_dead() then return f end
+        local f=raw_faction(k)
+        if not f then return end
+        local ok,live=pcall(function() return not f:is_null_interface() and not f:is_dead() end)
+        if ok and live then return f end
+    end
+    local function region_owner(k)
+        if not current() then return end
+        local ok,key=pcall(function()
+            local r=cm:get_region(k)
+            if r and not r:is_null_interface() and not r:is_abandoned() then return r:owning_faction():name() end
+        end)
+        if ok then return key end
+    end
+    local function regions(f)
+        local ok,result=pcall(function()
+            local list,out,seen=f:region_list(),{},{}
+            local count=list:num_items()
+            if type(count)~='number' or count<1 or count>10000 or count~=math.floor(count) then return end
+            for i=0,count-1 do
+                local key=list:item_at(i):name()
+                if not nonblank(key) or seen[key] then return end
+                seen[key]=true;out[#out+1]=key
+            end
+            return out
+        end)
+        return ok and result or nil
+    end
+    local function confederation_eligible(from,to)
+        if not current() or type(cm.force_confederation)~='function' or deps.actions and deps.actions.blocked then return nil,'unavailable' end
+        local first,second=faction(from),faction(to)
+        if not first or not second or from==to or from==player() then return nil,'confederation' end
+        local ok,why=pcall(function()
+            if first:is_human() or second:is_human() and to~=player() then return 'confederation' end
+            local a,b=first:subculture(),second:subculture()
+            if not nonblank(a) or not nonblank(b) then return 'unavailable' end
+            if a~=b then return 'culture' end
+            local war=first:at_war_with(second)
+            if war==true then return 'war' end
+            if war~=false or not regions(first) or not regions(second) then return 'unavailable' end
+        end)
+        if not ok then return nil,'unavailable' end
+        if why then return nil,why end
+        return true
     end
     return agreements.new({
         player=player,
@@ -485,6 +597,7 @@ function agreements.install(deps, contacts)
             if kind=='war' then return type(cm.force_declare_war)=='function' end
             if kind=='trade' then return type(cm.force_make_trade_agreement)=='function' end
             if kind=='non_aggression' then return type(cm.force_non_aggression_pact)=='function' end
+            if kind=='confederation' then return type(cm.force_confederation)=='function' end
             return type(cm.force_make_peace)=='function'
         end,
         at_war=function(a,b)
@@ -507,6 +620,28 @@ function agreements.install(deps, contacts)
         non_aggression=function(a,b) if current() then cm:force_non_aggression_pact(a,b) end end,
         peace=function(a,b) if current() then cm:force_make_peace(a,b) end end,
         war=function(a,b) if current() then cm:force_declare_war(a,b,false,false) end end,
+        confederation_eligible=confederation_eligible,
+        confederation_snapshot=function(from,to)
+            if not confederation_eligible(from,to) then return end
+            return {from=from,to=to,regions=regions(faction(from)),recipient_regions=regions(faction(to))}
+        end,
+        confederation=function(from,to)
+            if current() then return cm:force_confederation(to,from) end
+        end,
+        confederation_verified=function(proof)
+            if not current() or not faction(proof.to) then return false end
+            local first,read=raw_faction(proof.from)
+            if not read then return false end
+            if first then
+                local ok,gone=pcall(function() return first:is_null_interface() or first:is_dead() end)
+                if not ok or not gone then return false end
+            end
+            if type(proof.regions)~='table' or #proof.regions==0
+                or type(proof.recipient_regions)~='table' or #proof.recipient_regions==0 then return false end
+            for _,key in ipairs(proof.regions) do if region_owner(key)~=proof.to then return false end end
+            for _,key in ipairs(proof.recipient_regions) do if region_owner(key)~=proof.to then return false end end
+            return true
+        end,
         enemies=function(k)
             local out={}
             local f=current() and faction(k)
@@ -529,11 +664,7 @@ function agreements.install(deps, contacts)
             local c=contacts()[k]; return c and c.relation
         end,
         balance=function(k) local f=current() and faction(k); return f and f:treasury() end,
-        owner=function(k)
-            if not current() then return end
-            local r=cm:get_region(k)
-            if r and not r:is_null_interface() and not r:is_abandoned() then return r:owning_faction():name() end
-        end,
+        owner=region_owner,
         adjust=function(k,n) if current() then cm:treasury_mod(k,n) end end,
         transfer=function(k,to) if current() then return cm:transfer_region_to_faction(k,to) end end,
         defer=function(fn)
@@ -551,7 +682,12 @@ function agreements.install(deps, contacts)
             if not current() then return end
             local ru=deps.language()=='ru'
             local text=(ru and 'Соглашение группы «' or 'Group agreement: ')..room.title..(ru and '»: ' or ': ')..a.status
-            local function name(k) return deps.ruler.label_for(k) or deps.world.name_of(k) end
+            local function name(k)
+                local ok,label=pcall(deps.ruler.label_for,k)
+                if ok and label then return label end
+                local worked,fallback=pcall(deps.world.name_of,k)
+                return worked and fallback or k
+            end
             local s=a.terms.settlement
             if s then
                 if a.status~='complete' and transfers[s.region] and deps.chronicle and deps.chronicle.finish_settlement_gift then
@@ -581,10 +717,10 @@ function agreements.install(deps, contacts)
                 text=text..' | '..name(k)..': '..(mode=='ordered' and (ru and 'приказ сюзерена' or 'ordered') or mode)
             end
             for k,n in pairs(a.journal.actual) do text=text..' | '..name(k)..': '..(ru and 'было ' or 'was ')..a.journal.before[k]..(ru and ', стало ' or ', now ')..n end
-            room.messages[#room.messages+1]={key=player(),line=text,turn=cm:turn_number()}
+            room.messages[#room.messages+1]={key=player(),line=text,turn=cm:turn_number(),system_kind='agreement_result'}
             if state.remember then
                 for k in pairs(a.affected) do
-                    if k~=player() then state.remember(k,cm:turn_number(),text,'note',{short=text}) end
+                    if k~=player() then pcall(state.remember,k,cm:turn_number(),text,'note',{short=text}) end
                 end
             end
             state.save()

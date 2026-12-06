@@ -11,6 +11,8 @@ function panel.install(deps)
     local archived_view=false
     local room_drafts={}
     local drawn_archived
+    local room_view='chat'
+    local drafting=false
     local original_sub,original_find,original_match=string.sub,string.find,string.match
     local deal_controls={'order','approve','confirm','adopt','formalize','discuss','cancel'}
 
@@ -111,12 +113,21 @@ function panel.install(deps)
             set("picker", nil)
             set("members", nil)
             set("manage", nil)
+            set("terms", nil)
             for _,id in ipairs(deal_controls) do set(id,nil) end
             refresh_opener()
         end
     end
 
     local function error_text(code)
+        if code=='culture' then code='confederation_culture' elseif code=='war' then code='confederation_war' end
+        local confederation={confederation={"Review the confederation parties and direction.","Проверь стороны и направление конфедерации."},
+            confederation_mixed={"Confederation must be drafted separately from other campaign operations.","Оформи конфедерацию отдельно от других игровых операций."},
+            confederation_culture={"These factions cannot confederate across cultures.","Эти фракции не могут объединиться в конфедерацию из-за разных культур."},
+            confederation_war={"End the war between these factions before confederation.","Сначала прекрати войну между сторонами конфедерации."},
+            confederation_unavailable={"The game cannot perform or verify this confederation.","Игра не позволяет исполнить или проверить эту конфедерацию."},
+            confederation_empty={"The absorbed faction has no holdings to merge.","У поглощаемой фракции нет владений для объединения."}}
+        if confederation[code] then return tr(unpack(confederation[code])) end
         local management={archived={"Restore this archived group before writing.","Восстанови группу из архива, чтобы продолжить переписку."},
             deleted={"This group has been deleted.","Эта группа удалена."},
             amendment={"Review the pending amendment first.","Сначала рассмотри предложенную поправку."},
@@ -265,23 +276,72 @@ function panel.install(deps)
         if deps.labels and deps.labels.region then return deps.labels.region(key) end
         return deps.region_name and deps.region_name(key) or key
     end
+    local function faction_name(key,known)
+        return deps.labels and deps.labels.faction and deps.labels.faction(key)
+            or known[key] and known[key].faction or member_name(key,known)
+    end
+    local legacy_controls={
+        ['Обсудите всю текущую редакцию соглашения. Каждый затронутый правитель: согласие, отказ или поправка.']='consent',
+        ['Discuss the entire current agreement revision. Each affected ruler: accept, refuse or propose an amendment.']='consent',
+        ['Оформите полные условия из последнего обсуждения в этой группе: конкретные договоры и явно названные обещания правителей. Не добавляйте старые посторонние сделки, суммы или сроки. Отдельно укажите, урегулируют ли условия связанный спор, если он есть. Обмен знаниями и послами — только обещания без автоматических игровых бонусов. Это запрос проекта для проверки, а не согласие или исполнение.']='draft',
+        ['Draft the complete terms from the latest discussion in this group, including concrete treaties and explicitly stated ruler promises. Do not add unrelated old deals, amounts or durations. State separately whether these terms resolve the linked dispute, if any. Knowledge exchange and envoys are promises only, without automatic gameplay bonuses. This is a draft for review, not consent or execution.']='draft',
+    }
+    local function bytes_at(text,offset,expected)
+        if offset+#expected-1>#text then return false end
+        for i=1,#expected do
+            if string.byte(text,offset+i-1)~=string.byte(expected,i) then return false end
+        end
+        return true
+    end
+    local function result_post(post)
+        if post.system_kind=='agreement_result' or post.system_kind=='mediation_result' then return true end
+        if post.system_kind~=nil or post.key~=deps.player() or type(post.line)~='string' then return false end
+        -- Earlier engines persisted this exact wrapper without a system marker.
+        -- Match its terminal status token and delimiter, never arbitrary dialogue.
+        for _,format in ipairs({{'Соглашение группы «','»: '},{'Group agreement: ',': '}}) do
+            local prefix,separator=format[1],format[2]
+            if bytes_at(post.line,1,prefix) then
+                for i=#prefix+2,#post.line do
+                    for _,status in ipairs({'complete','manual','rolled_back'}) do
+                        local token=separator..status
+                        local tail=i+#token
+                        if bytes_at(post.line,i,token) and (tail>#post.line or bytes_at(post.line,tail,' | ')) then return true end
+                    end
+                end
+            end
+        end
+        return false
+    end
+    local function draft_post(post)
+        return post.system_kind=='draft' or post.key==deps.player() and legacy_controls[post.line]=='draft'
+    end
+    local function control_post(post,room,index)
+        if post.system_kind=='draft' or post.system_kind=='consent' or post.system_kind=='mediation_seed' then return true end
+        if post.key~=deps.player() then return false end
+        if legacy_controls[post.line] then return true end
+        return room.internal_dispute_id and index==1 and post.line
+            and (deps.index_of(post.line,'Оба правителя:')==1 or deps.index_of(post.line,'Both rulers:')==1)
+    end
     local function draw_room()
         local room = chat.get(room_id)
         if not room then return end
         local archived=not not room.archived
         drawn_archived=archived
         if archived then armed=nil end
-        local known, lines = chat.contacts(), {}
+        local known, lines,dialogue = chat.contacts(), {},{}
+        local latest_draft
+        for i=#room.messages,1,-1 do
+            if draft_post(room.messages[i]) then latest_draft=i;break end
+        end
         for i, post in ipairs(room.messages) do
-            if post.notice == "unanswered" then
-                lines[#lines+1] = tr("Replies missing: %d", "Без ответа: %d"):format(post.count)
-            elseif post.key and post.line then
-                local seed=room.internal_dispute_id and post.key==deps.player() and (post.system_kind=='mediation_seed'
-                    or i==1 and (deps.index_of(post.line,'Оба правителя:')==1 or deps.index_of(post.line,'Both rulers:')==1))
-                lines[#lines+1] = speaker_name(post.key, known) .. " — " .. plain(seed and dispute_summary(room,known) or post.line)
+            if post.key and post.line and not control_post(post,room,i) and not result_post(post) then
+                if post.system_kind=='draft_reply' then
+                    if latest_draft and i>latest_draft then lines[#lines+1]=plain(post.line) end
+                else dialogue[#dialogue+1] = speaker_name(post.key, known) .. " — " .. plain(post.line) end
             end
         end
         local pending = chat.pending(room.id)
+        if not pending then drafting=false end
         for _,id in ipairs(deal_controls) do set(id,nil) end
         local a=room.agreement
         local placeholder=needs_draft(room)
@@ -351,6 +411,9 @@ function panel.install(deps)
                     elseif d.kind=='protection' then
                         lines[#lines+1]=tr('Protection: %s guarantees %s for %d turns. A new attack opens a confirmed response.',
                             'Защита: %s гарантирует безопасность %s на %d ходов. Новое нападение откроет подтверждение ответа.'):format(name(d.from),name(d.to),d.turns)
+                    elseif d.kind=='confederation' then
+                        lines[#lines+1]=tr('Confederation: %s is absorbed into %s. The recipient takes over the absorbed faction\'s settlements and armies; the absorbed faction loses its independence.',
+                            'Конфедерация: фракция «%s» входит в состав фракции «%s». Получатель забирает поселения и армии поглощаемой фракции; она теряет самостоятельность.'):format(plain(faction_name(d.from,known)),plain(faction_name(d.to,known)))
                     elseif d.kind=='coalition' then
                         local names={}; for _,k in ipairs(d.members or {}) do names[#names+1]=name(k) end
                         lines[#lines+1]=tr('Coalition against %s: %s. Minimum: %d. Confirmation declares war for participating factions.',
@@ -384,16 +447,16 @@ function panel.install(deps)
             if armed and (armed.a~=a or armed.revision~=a.revision or a.status~='discussion') then armed=nil end
             if armed then
                 lines[#lines+1]=armed.force and tr('The order has not been issued yet. Review these obligations, then choose Confirm:',
-                    'Приказ ещё не исполнен. Проверь перечисленные обязательства, затем нажми «Подтвердить»:')
+                    'Приказ ещё не исполнен. Проверь перечисленные обязательства, затем нажми «Исполнить»:')
                     or tr('Confirm the complete package.','Подтверди весь пакет условий.')
                 if armed.force then
                     for k in pairs(a.affected) do
                         if known[k] and known[k].relation=='vassal' and a.decisions[k]~='accept' then
-                            lines[#lines+1]=tr('Ordered: ','По приказу: ')..name(k)
+                            lines[#lines+1]=tr('Will be ordered: ','Приказом будет навязано: ')..name(k)
                         end
                     end
                 end
-                set('confirm',tr('Confirm','Подтвердить'))
+                set('confirm',tr('Execute','Исполнить'))
             elseif chat.agreements and a.status=='discussion' and not pending then
                 set('approve',consent_ready and tr('Accept','Принять'))
                 set('discuss',not placeholder and not room.amendment and chat.discuss and tr('Discuss','Согласовать'))
@@ -410,6 +473,10 @@ function panel.install(deps)
             end
             if a.journal then
                 for k,n in pairs(a.journal.actual or {}) do lines[#lines+1]=name(k)..tr(' treasury: was %d, now %d.',' казна: было %d, стало %d.'):format(a.journal.before[k],n) end
+                if a.journal.reason=='confederation_unverified' then
+                    lines[#lines+1]=tr('The game has not verified the confederation. Inspect the campaign; do not repeat the operation.',
+                        'Игра не подтвердила конфедерацию. Проверь кампанию; повторять операцию нельзя.')
+                end
             end
         end
         if not armed and not pending and not room.amendment and chat.formalize
@@ -437,8 +504,8 @@ function panel.install(deps)
         if archived then next_step=tr('Archived journal. Open Manage to restore it.','Группа в архиве. Открой «Управление», чтобы восстановить её.')
         elseif pending then next_step=tr('Waiting for ruler replies.','Ждём ответов правителей.')
         elseif notice then next_step=notice
-        elseif armed then next_step=armed.force and tr('Order prepared. Choose Confirm to issue it.','Приказ подготовлен. Нажми «Подтвердить».')
-            or tr('Terms reviewed. Choose Confirm to execute them.','Условия проверены. Нажми «Подтвердить» для исполнения.')
+        elseif armed then next_step=armed.force and tr('Order prepared. Choose Execute to issue it.','Приказ подготовлен. Нажми «Исполнить».')
+            or tr('Terms reviewed. Choose Execute to perform them.','Условия проверены. Нажми «Исполнить» для исполнения.')
         elseif room.agreement_error then next_step=tr('Draft the corrected terms.','Оформи исправленные условия.')
         elseif room.amendment then next_step=tr('Review and adopt the amendment.','Проверь и прими поправку.')
         elseif not a or placeholder or a.status=='cancelled' or a.status=='expired' or a.status=='rolled_back' then
@@ -448,17 +515,30 @@ function panel.install(deps)
         elseif a.status=='executing' then next_step=tr('The game is verifying execution.','Игра проверяет исполнение договора.')
         elseif a.status=='complete' then next_step=tr('Agreement completed.','Соглашение исполнено.')
         else next_step=tr('Inspect the actual outcome before continuing.','Проверь фактический результат исполнения.') end
-        lines[#lines+1]=next_step
-        local header=room.internal_dispute_id and not room.internal_dispute_terminal and
+        if drafting and pending then
+            lines[#lines+1]=tr('Preparing a new draft from the discussion. No obligations have been accepted.',
+                'Готовим новый проект из обсуждения. Обязательства ещё не приняты.')
+            next_step=tr('Preparing the draft.','Оформляем проект.')
+        elseif #lines==0 then
+            lines[#lines+1]=tr('No terms drafted. Discuss the outcome, then choose Draft terms.',
+                'Проект ещё не оформлен. Обсуди результат, затем нажми «Оформить».')
+        end
+        if room_view=='chat' and not archived and not pending and not notice then
+            next_step=tr('Discuss here. Review the agreement in Terms.','Обсуждай здесь. Проект и согласование — в «Условиях».')
+        end
+        if room_view=='chat' and room.internal_dispute_id and not room.internal_dispute_terminal then
+            next_step=next_step..tr(' Mediation until turn ',' Срок спора: ход ')..tostring(room.internal_dispute_due)
+        end
+        local header=room_view=='terms' and room.internal_dispute_id and not room.internal_dispute_terminal and
             tr('Audience before hostile action. Mediation until player turn ',
                 'Обращение перед враждебным действием. Срок для решения: ход игрока ')..tostring(room.internal_dispute_due)..'\n'
                 ..tr('Discuss a remedy or confirm a settlement below. Closing this window does not settle the dispute.',
                     'Обсуди выход или подтверди соглашение ниже. Закрытие окна не урегулирует спор.') or ''
-        if #lines > 0 then ui.show_history(header, lines, plain(room_title(room,known)),'group:'..room.id)
-        else ui.show(tr("Write to the group.", "Напиши сообщение участникам группы."), plain(room_title(room,known))) end
+        ui.show_history(header,room_view=='chat' and dialogue or lines,plain(room_title(room,known)),
+            'group:'..room.id..':'..room_view)
         if ui.set_sub then ui.set_sub(next_step) end
-        tooltip('order',tr('Prepare the current terms as a suzerain order. Vassals can be ordered; independent allies must consent. Execution requires a separate Confirm click.',
-            'Подготовить текущие условия как приказ сюзерена. Приказ заменяет согласие твоих вассалов; независимые союзники должны согласиться сами. Для исполнения нужно отдельно нажать «Подтвердить».'))
+        tooltip('order',tr('Prepare the current terms as a suzerain order. Vassals can be ordered; independent allies must consent. Execution requires a separate Execute click.',
+            'Подготовить текущие условия как приказ сюзерена. Приказ заменяет согласие твоих вассалов; независимые союзники должны согласиться сами. Для исполнения нужно отдельно нажать «Исполнить».'))
         tooltip('confirm',armed and (armed.force and tr('Issue the reviewed order to your current vassals and execute the agreed obligations. This changes the campaign.',
             'Издать проверенный приказ текущим вассалам и исполнить согласованные обязательства. Это действие меняет кампанию.')
             or tr('Execute the reviewed agreement. This changes the campaign.','Исполнить проверенное соглашение. Это действие меняет кампанию.')) or '')
@@ -475,8 +555,15 @@ function panel.install(deps)
         set("picker", nil)
         set("members", tr("Members", "Участники"))
         set("manage",chat.manage_info and tr("Manage", "Управление"))
+        set('terms',room_view=='chat' and tr('Terms','Условия') or tr('Dialogue','Диалог'))
+        if room_view=='chat' then
+            for _,id in ipairs(deal_controls) do set(id,nil) end
+            local can_draft=not pending and (not a or a.status=='discussion' or a.status=='complete'
+                or a.status=='cancelled' or a.status=='expired' or a.status=='rolled_back')
+            set('formalize',can_draft and chat.formalize and tr('Draft terms','Оформить'))
+        end
         if archived then for _,id in ipairs(deal_controls) do set(id,nil) end end
-        compose(not archived, not archived and tr("Send", "Отправить") or nil)
+        compose(not archived and room_view=='chat', not archived and room_view=='chat' and tr("Send", "Отправить") or nil)
     end
 
     local function draw()
@@ -568,6 +655,7 @@ function panel.install(deps)
             or stage == "select" and tr("Create", "Создать") or nil)
         set("members", nil)
         set("manage", nil)
+        set("terms", nil)
         set("picker", true)
         compose(stage == "name" or stage == "select" or stage=='list' or stage=='rename',
             stage == "name" and tr("Continue", "Далее") or stage=='rename' and tr('Save name','Сохранить имя') or nil)
@@ -577,6 +665,7 @@ function panel.install(deps)
 
     local function enter(next_stage)
         if stage=='room' then room_drafts[room_id]={text=ui.field:GetStateText(),compose=ui.compose} end
+        if next_stage=='room' and (not stage or stage=='list' or stage=='select') then room_view='chat';drafting=false end
         stage, page, filter, notice = next_stage, 1, "", nil
         message_view(next_stage=='room')
         if next_stage=='room' and ui.scroll_to_latest then ui.scroll_to_latest() end
@@ -608,9 +697,15 @@ function panel.install(deps)
             ui.show("", tr("Groups", "Группы"))
             enter("list")
         elseif not stage then return
+        elseif id=='terms' and stage=='room' then
+            room_view=room_view=='chat' and 'terms' or 'chat'
+            armed,notice=nil,nil
+            if ui.scroll_to_latest then ui.scroll_to_latest() end
+            draw_room()
         elseif stage=='room' and (id=='order' or id=='approve' or id=='confirm' or id=='cancel' or id=='adopt' or id=='formalize' or id=='discuss') then
             local room=chat.get(room_id)
             if not room or room.deleted or room.archived or not chat.agreements then return end
+            if room_view~='terms' and id~='formalize' then return end
             local ok,why
             if id=='order' or id=='approve' then
                 armed=nil
@@ -633,7 +728,10 @@ function panel.install(deps)
             elseif id=='adopt' then ok,why=chat.adopt(room_id); armed=nil end
             if id=='formalize' then
                 armed=nil
+                room_view='terms';drafting=true
+                if ui.scroll_to_latest then ui.scroll_to_latest() end
                 if chat.formalize then ok,why=chat.formalize(room_id) else why='unavailable' end
+                if not ok then drafting=false end
             end
             if id=='discuss' then
                 armed=nil
@@ -730,13 +828,14 @@ function panel.install(deps)
         if result and ui.panel and ui.panel ~= root then
             leave()
             root, controls = ui.panel, {}
-            for _, id in ipairs({"open", "members", "manage", "picker", "heading", "previous", "next", "back", "quick", "action",'order','approve','confirm','adopt','formalize','discuss','cancel'}) do
+            for _, id in ipairs({"open", "members", "manage", "terms", "picker", "heading", "previous", "next", "back", "quick", "action",'order','approve','confirm','adopt','formalize','discuss','cancel'}) do
                 controls[id] = ui.deep_find(root, prefix .. id)
             end
             for i = 1, page_size do controls["choice_" .. i] = ui.deep_find(root, prefix .. "choice_" .. i) end
             set("picker", nil)
             set("members", nil)
             set("manage", nil)
+            set("terms", nil)
         end
         return result
     end
@@ -754,7 +853,7 @@ function panel.install(deps)
             end
             local action = queued
             queued = nil
-            if action and action.root == root and action.stage == stage and action.room_id==room_id
+            if action and action.root == root and action.stage == stage and action.room_id==room_id and action.room_view==room_view
                 and (not action.choice or displayed[action.choice]==action.item) then
                 local room=action.id=='cancel' and chat.get(room_id)
                 -- A queued Back must never become Cancel after an asynchronous
@@ -778,7 +877,7 @@ function panel.install(deps)
         local id=context.string:sub(#prefix+1)
         local choice=tonumber(id:match('^choice_(%d+)$'))
         local room=id=='cancel' and stage=='room' and chat.get(room_id)
-        queued = {id=id, stage=stage, root=root,room_id=room_id,choice=choice,item=choice and displayed[choice],
+        queued = {id=id, stage=stage, root=root,room_id=room_id,room_view=room_view,choice=choice,item=choice and displayed[choice],
             cancel_arm=room and armed,cancel_agreement=room and room.agreement,
             cancel_revision=room and room.agreement and room.agreement.revision}
     end, true)
@@ -821,7 +920,7 @@ function panel.install(deps)
                     if ok then enter('room') else notice=error_text(why);ui.field:SetStateText(text);draw() end
                 elseif stage == "room" then
                     local room=chat.get(room_id)
-                    if not room or room.deleted or room.archived then return end
+                    if not room or room.deleted or room.archived or room_view~='chat' then return end
                     armed=nil
                     local text = ui.compose_take()
                     local sent, why = chat.send(room_id, text)

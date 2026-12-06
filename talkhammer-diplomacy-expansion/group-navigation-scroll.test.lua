@@ -99,6 +99,20 @@ assert(part('th_group_back').text=='Назад' and not part('th_group_choice_2'
 panel.changed(room.id);ui.render_history();ui.tick()
 assert(not part('th_history_host').visible and not ui.label.visible,'Late paint/tick must not resurrect the group transcript over the browser')
 click('choice_1');assert(part('th_history_host').visible and slider.visual==tonumber(slider.props.maxValue),'Reopened group must show newest messages')
+local dialogue_scope=ui.lines
+room.agreement={revision=1,status='discussion',affected={},decisions={},terms={payments={},diplomacy={}}}
+click('terms')
+assert(part('th_group_terms').text=='Диалог' and part('th_history_host').visible,'Terms reuse the native scroll host')
+assert(ui.lines~=dialogue_scope and byte_index(table.concat(ui.lines,'\n'),'СОГЛАШЕНИЕ'),'The terms scope renders the card')
+assert(not byte_index(table.concat(ui.lines,'\n'),'Message 1 '),'Dialogue rows do not leak into terms')
+room.messages[#room.messages+1]={key='a',line='Late reply while reviewing'}
+panel.changed(room.id);ui.tick()
+assert(part('th_group_terms').text=='Диалог' and not byte_index(table.concat(ui.lines,'\n'),'Late reply while reviewing'),
+ 'An ordinary reply cannot replace the reviewed card with dialogue')
+click('terms')
+assert(part('th_group_terms').text=='Условия' and byte_index(table.concat(ui.lines,'\n'),'Late reply while reviewing'),
+ 'Returning to chat reveals the new reply')
+assert(not byte_index(table.concat(ui.lines,'\n'),'СОГЛАШЕНИЕ'),'Technical cards never become conversation rows')
 slider.props.Value='40';slider.visual=40;ui.tick()
 room.messages[#room.messages+1]={key='a',line='Late reply'};panel.changed(room.id);ui.tick()
 assert(slider.visual==tonumber(slider.props.maxValue),'A live reply defaults to the latest message')

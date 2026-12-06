@@ -11,7 +11,7 @@ do
         contacts=function() return {a=true,b=true} end,now=function() return 20 end,timeout=function() end,
         agreements=service,ask=function(_,_,done) response=done; return true end})
     room=assert(chat.create('Peace',{'a','b'}))
-    assert(chat.send(room.id,'A and B should make peace'))
+    assert(chat.formalize(room.id))
     local finish=response
     finish({{key='a',line='Let us discuss peace',decision='none'}},
         {payments={},diplomacy={{kind='peace',from='a',to='b',turns=0}}})

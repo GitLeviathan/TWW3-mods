@@ -102,12 +102,13 @@ export function addGiftPanel(layout) {
   const members = clone('th_accept', 'th_group_members', 770, 38, 145, 31);
   const manage = clone('th_accept', 'th_group_manage', 604, 38, 160, 31);
   const agreementButtons = [
-    clone('th_accept', 'th_group_order', 438, actionRow.y, 190, actionRow.height),
-    clone('th_accept', 'th_group_approve', 634, actionRow.y, 152, actionRow.height),
-    clone('th_accept', 'th_group_confirm', 634, actionRow.y, 152, actionRow.height),
-    clone('th_accept', 'th_group_discuss', 282, actionRow.y, 150, actionRow.height),
-    clone('th_accept', 'th_group_adopt', 20, actionRow.y, 256, actionRow.height),
-    clone('th_accept', 'th_group_formalize', 20, actionRow.y, 256, actionRow.height),
+    clone('th_accept', 'th_group_terms', 20, actionRow.y, 150, actionRow.height),
+    clone('th_accept', 'th_group_order', 468, actionRow.y, 190, actionRow.height),
+    clone('th_accept', 'th_group_approve', 664, actionRow.y, 122, actionRow.height),
+    clone('th_accept', 'th_group_confirm', 664, actionRow.y, 122, actionRow.height),
+    clone('th_accept', 'th_group_discuss', 332, actionRow.y, 130, actionRow.height),
+    clone('th_accept', 'th_group_adopt', 176, actionRow.y, 150, actionRow.height),
+    clone('th_accept', 'th_group_formalize', 176, actionRow.y, 150, actionRow.height),
     clone('th_accept', 'th_group_cancel', 792, actionRow.y, 120, actionRow.height),
   ];
   const groupPicker = clone('th_frame', 'th_group_picker', 20, 66, 1060, 314, true);

@@ -141,7 +141,7 @@ function mediation.install(deps,module)
                 if ruler.news_add then pcall(ruler.news_add,now(),line,'audience',{d.from,d.to},true) end
                 local room=d.room_id and deps.chat and deps.chat.get and deps.chat.get(d.room_id)
                 if room then
-                    room.messages=room.messages or {};room.messages[#room.messages+1]={key=player(),line=line,turn=now()}
+                    room.messages=room.messages or {};room.messages[#room.messages+1]={key=player(),line=line,turn=now(),system_kind='mediation_result'}
                     close_resolving_card(room,d);save()
                     if deps.changed then pcall(deps.changed,room.id) end
                 end

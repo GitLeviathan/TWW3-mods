@@ -12,7 +12,7 @@ local function fixture()
     room.internal_dispute_id=2; room.internal_dispute_revision=1; room.internal_dispute_due=116
     assert(agreement.propose(room,{payments={},dispute='Actual saved grievance',negotiation_until=0}))
     local function send(proposal)
-        assert(chat.send(room.id,'Draft treaties'))
+        assert(chat.formalize(room.id))
         response({{key='a',line='Draft only',decision='accept',decision_revision=room.agreement.revision}},proposal)
     end
     return chat,room,send,state,function() response({}) end
@@ -90,7 +90,7 @@ do
     send(proposal('',true)) -- revision 2 is concrete, so this is not the original placeholder
     assert(room.agreement_error=='resolves_dispute' and room.agreement_rejection)
     send(proposal('Actual saved grievance',true))
-    assert(room.amendment and not room.agreement_error and not room.agreement_rejection)
+    assert(room.agreement.revision==3 and not room.amendment and not room.agreement_error and not room.agreement_rejection)
 end
 -- The game's restricted math table omits huge. A rejected draft with numeric
 -- diplomacy fields must still notify the view and leave another send possible.

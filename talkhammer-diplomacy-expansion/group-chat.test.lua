@@ -8,24 +8,27 @@ do
         now=function() return 1 end,timeout=function() end,agreements=agreement,
         ask=function(_,_,done) calls[#calls+1]=done; return true end})
     local room=chat.create('Deal',{'a','b'})
-    chat.send(room.id,'A pays B 500')
+    chat.formalize(room.id)
     calls[1]({{key='a',line='Yes',decision='accept'}},{payments={{from='a',to='b',amount=500}}})
     assert(room.agreement and room.agreement.revision==1 and not next(room.agreement.decisions))
-    assert(#calls==2,'A proposal must start a discussion round')
+    assert(#calls==1,'Drafting must not start another discussion automatically')
+    assert(chat.discuss(room.id))
     calls[2]({{key='a',line='Yes',decision='accept'},{key='b',line='No',decision='refuse'}},nil)
     assert(room.agreement.decisions.a=='accept' and room.agreement.decisions.b=='refuse')
-    chat.send(room.id,'Amend')
+    chat.formalize(room.id)
     calls[3]({{key='a',line='600 instead',decision='amend'}},{payments={{from='a',to='b',amount=600}}})
-    assert(room.agreement.terms.payments[1].amount==500 and room.amendment.payments[1].amount==600)
-    assert(chat.adopt(room.id)); assert(room.agreement.revision==2 and not next(room.agreement.decisions))
-    assert(#calls==4,'Adoption must start a discussion round')
+    assert(room.agreement.terms.payments[1].amount==600 and not room.amendment and room.agreement.revision==2)
+    room.amendment={payments={{from='a',to='b',amount=650}}}
+    assert(chat.adopt(room.id)); assert(room.agreement.revision==3 and not next(room.agreement.decisions))
+    assert(#calls==3,'Adoption must not start another discussion automatically')
+    assert(chat.discuss(room.id))
     agreement.propose(room,{payments={{from='b',to='a',amount=100}}})
     calls[4]({{key='a',line='Stale yes',decision='accept'}})
     assert(not next(room.agreement.decisions))
-    chat.send(room.id,'Empty response')
+    chat.discuss(room.id)
     calls[5]({{key='a',line='',decision='accept'}})
     assert(not room.agreement.decisions.a,'An absent reply cannot grant consent')
-    chat.send(room.id,'Cancel while waiting')
+    chat.discuss(room.id)
     agreement.cancel(room)
     calls[6]({{key='a',line='Late',decision='accept'}},{payments={{from='a',to='b',amount=700}}})
     assert(room.agreement.status=='cancelled','A stale reply must not resurrect a cancelled deal')
@@ -123,6 +126,7 @@ assert(type(built.formalize)=='function','Formalize must work for an existing sa
 named.agreement_error='commitments'
 named.agreement_rejection={reason='commitments',commitments={{from='Translated name',to='ally'}}}
 assert(built.formalize(named.id))
+assert(request.request_mode=='draft','Only the explicit button chooses draft mode')
 assert(request.previous_draft_rejection.reason=='commitments' and not request.previous_draft_rejection.commitments,
     'A new draft receives the reason, without resending possibly malformed legacy diagnostics')
 assert(request.current_message.text==outgoing.messages[#outgoing.messages].content)
@@ -135,7 +139,7 @@ assert(proposal.properties.commitments and proposal.properties.resolves_dispute,
 local allowed={};for _,key in ipairs(proposal.properties.commitments.items.properties.from.enum) do allowed[key]=true end
 assert(allowed.me and allowed.ally and allowed.enemy and not allowed['Ruler ally'],'Promise parties must be exact current participant keys')
 local kinds={};for _,kind in ipairs(proposal.properties.diplomacy.items.properties.kind.enum) do kinds[kind]=true end
-assert(kinds.trade and kinds.non_aggression,'Both native treaty kinds must be expressible')
+assert(kinds.trade and kinds.non_aggression and kinds.confederation,'Native treaty and confederation operations must be expressible')
 assert(schema.properties.replies.items.properties.decision_revision,'Decisions must identify the active revision')
 local function strict(node)
     if node.type=='object' then
@@ -146,6 +150,7 @@ local function strict(node)
 end
 strict(schema)
 local system=outgoing.messages[1].content
-assert(system:find('CURRENT round',1,true) and system:find('gameplay bonuses',1,true),
-    'The model must be allowed to extract this round and must distinguish promises from gameplay effects')
+assert(system:find('In chat mode',1,true) and system:find('gameplay bonuses',1,true)
+    and system:find('Never copy internal_dispute.due',1,true),
+    'Mode isolation, factual promises and separate escalation/arbitration deadlines must reach the actual prompt')
 print("Group chat: durable rooms, membership, attribution and callback isolation passed")

@@ -14,17 +14,18 @@ local function fixture()
     room.internal_dispute_revision=1
     return chat,room,calls,agreement,state
 end
--- Removing the placeholder branch leaves the first concrete package stuck as an amendment.
+-- A button-triggered draft replaces the placeholder; speech alone never does.
 do
     local chat,room,calls,agreement=fixture()
     agreement.respond(room,1,{{key='a',decision='accept'}})
-    chat.send(room.id,'Work together and compensate the border dispute')
+    chat.formalize(room.id)
     calls[1].done({{key='a',line='I offer 500',decision='accept'},{key='b',line='Cooperation is welcome',decision='accept'}},
         {dispute='Border grievance',resolves_dispute=true,payments={{from='a',to='b',amount=500}}})
     assert(room.agreement.revision==2,'The first concrete terms must replace the linked original dispute placeholder')
     assert(not room.amendment and not next(room.agreement.decisions),'Neither old nor proposal-round consents carry forward')
-    assert(#calls==2 and chat.pending(room.id),'Fresh package requires its own discussion round')
+    assert(#calls==1 and not chat.pending(room.id),'A fresh package waits for an explicit consent request')
     assert(room.agreement_archive[1].decisions.b==nil,'Proposal replies must not sign even the archived placeholder')
+    assert(chat.discuss(room.id))
     calls[2].done({{key='a',line='I accept this package',decision='accept',decision_revision=1},
         {key='b',line='I accept revision 2',decision='accept',decision_revision=2}})
     assert(not room.agreement.decisions.a and room.agreement.decisions.b=='accept','A decision for another revision is ignored')
@@ -33,10 +34,13 @@ do
     assert(room.agreement.revision==2 and room.agreement.decisions.b=='accept' and not room.amendment,'Unrelated chatter must preserve package and consent')
     chat.send(room.id,'Change compensation')
     calls[4].done({{key='a',line='600 instead',decision='amend'}},{payments={{from='a',to='b',amount=600}}})
-    assert(room.agreement.revision==2 and room.amendment.payments[1].amount==600,'Substantive terms still require adoption')
-    assert(chat.adopt(room.id));assert(room.agreement.revision==3 and not next(room.agreement.decisions))
+    assert(room.agreement.revision==2 and not room.amendment,'Substantive spoken proposals wait for the explicit draft button')
+    assert(chat.formalize(room.id))
+    calls[5].done({},{payments={{from='a',to='b',amount=600}}})
+    assert(room.agreement.revision==3 and not next(room.agreement.decisions))
+    assert(chat.discuss(room.id))
     agreement.propose(room,{payments={{from='b',to='a',amount=100}}})
-    calls[5].done({{key='a',line='Late acceptance',decision='accept',decision_revision=3}})
+    calls[6].done({{key='a',line='Late acceptance',decision='accept',decision_revision=3}})
     assert(room.agreement.revision==4 and not next(room.agreement.decisions),'Delayed response cannot sign a replacement revision')
 end
 do
@@ -57,13 +61,13 @@ do
 end
 do
     local chat,room,calls=fixture();room.internal_dispute_id=nil
-    chat.send(room.id,'Pay compensation')
+    chat.formalize(room.id)
     calls[1].done({{key='a',line='500',decision='amend'}},{payments={{from='a',to='b',amount=500}}})
-    assert(room.agreement.revision==1 and room.amendment,'Only the original linked mediation placeholder is promoted')
+    assert(room.agreement.revision==2 and not room.amendment,'Explicit drafting works for an ordinary saved room too')
 end
 do
     local chat,room,calls=fixture()
-    chat.send(room.id,'Discuss the current revision')
+    chat.discuss(room.id)
     calls[1].done({{key='a',line='This is an old reply',decision='accept',decision_revision=99},
         {key='a',line='Hidden duplicate accepts',decision='accept',decision_revision=1}})
     assert(not room.agreement.decisions.a,'A discarded duplicate reply must not silently grant consent')
@@ -79,4 +83,4 @@ do
     room.agreement.status='cancelled'
     assert(chat.formalize(room.id),'A cancelled card may be replaced by a newly reviewed proposal')
 end
-print('Dialogue settlement: placeholder promotion, fresh exact revision consent, saved formalization, chatter and amendment safety passed')
+print('Dialogue settlement: explicit drafting, exact revision consent, saved formalization and chatter isolation passed')

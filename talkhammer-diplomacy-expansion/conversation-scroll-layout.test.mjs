@@ -12,6 +12,9 @@ function rect(id) {
 assert.deepEqual(rect('th_history_host'),[20,70,730,302]);
 assert(!full.includes('id="th_drag_left"') && !full.includes('id="th_drag_right"'),'Do not inject drag hitboxes into the stock TalkHammer frame');
 const first=rect('th_group_formalize'),second=rect('th_group_discuss'),third=rect('th_group_approve');
+const terms=rect('th_group_terms');
+assert.deepEqual(terms,[20,442,150,48],'The view toggle stays discoverable beside Draft terms');
+assert(terms[0]+terms[2]+6<=first[0],'The view toggle must not overlap drafting');
 assert(first[0]+first[2]<=second[0] && second[0]+second[2]<=third[0],'Agreement steps must run left to right without overlap');
 assert.deepEqual(rect('th_group_adopt'),first);
 assert.deepEqual(rect('th_group_confirm'),third);
@@ -30,8 +33,8 @@ assert(choice.includes('font_m_font_name="body"') && choice.includes('fontcat_na
 assert.deepEqual(members,[770,38,145,31],'Members belongs beside Groups in the header');
 assert.equal(members[1],groups[1]);
 assert(members[0]+members[2]+6<=groups[0],'Header navigation must not overlap');
-assert.deepEqual(first,[20,442,256,48],'Draft action uses the bottom-left space freed by Members');
-const actionButtons=['th_group_formalize','th_group_discuss','th_group_order','th_group_approve','th_group_cancel','th_speak'];
+assert.deepEqual(first,[176,442,150,48],'Draft action leaves room for the explicit terms toggle');
+const actionButtons=['th_group_terms','th_group_formalize','th_group_discuss','th_group_order','th_group_approve','th_group_cancel','th_speak'];
 for(const [index,id] of actionButtons.entries()) {
  const [x,y,width,height]=rect(id);
  assert.equal(y,442,id+' must stay in the bottom action row');
