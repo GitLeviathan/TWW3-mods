@@ -23,8 +23,8 @@
 - [x] Add failing regressions for a rejected order's subtitle, explicit ready instruction/tooltips, Back preserving the agreement, and diagnostic outcomes.
 - [x] Implement presentation and Back semantics in the panel only; retain engine prepare/execute validation and mandatory separate confirmation.
 - [x] Run focused panel/engine suites, build the package, run all Lua/XML/layout checks and obtain independent review.
-- [ ] Commit sources and create the annotated test.38 tag with package SHA-256. Install with backup and receipt only if game and manager are closed; otherwise leave a prepared package and report that state.
+- [x] Commit sources and create the annotated test.38 tag with package SHA-256. Install with backup and receipt only if game and manager are closed; otherwise leave a prepared package and report that state.
 
 ## Verification ledger
 
-The initial fixed-subtitle regression failed before implementation, then passed. Independent review identified a queued Back/replacement-revision race and a hidden Discuss remedy. Both were reproduced, fixed and covered by RED→GREEN regressions. All 37 Lua suites, 16 packaged modules, XML/geometry/palette and Node layout pass for SHA-256 b6a451430029b291ca838e52070f2edb88f62e8c0d5e0faf7ce055da29ac4e4a. Final independent review is clean after both fixes. Installation is pending.
+The initial fixed-subtitle regression failed before implementation, then passed. Independent review identified a queued Back/replacement-revision race and a hidden Discuss remedy. Both were reproduced, fixed and covered by RED→GREEN regressions. All 37 Lua suites, 16 packaged modules, XML/geometry/palette and Node layout pass for SHA-256 b6a451430029b291ca838e52070f2edb88f62e8c0d5e0faf7ce055da29ac4e4a. Final independent review is clean after both fixes. Installed test.38 from source commit d6bf05c with verified source/installed hashes, after checking game/manager closed. Previous test.36 and receipt verified in D:/ChatGPT/TWW3/backups/talkhammer-diplomacy-expansion-before-test38-install-20261206-162440-UTC/. No game launch, save or profile changes. Native in-game appearance remains unverified.
