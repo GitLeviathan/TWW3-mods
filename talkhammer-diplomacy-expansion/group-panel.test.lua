@@ -39,6 +39,7 @@ function ui.scroll_to_latest() ui.latest=ui.latest+1 end
 local ruler = {counterpart="a", tick=function() end, show_conversation=function() ui.mode="talk" end}
 local current = {data={}, save=function() end, untag=function(text) return text end}
 local panel
+local action_logs={}
 local chat = groups.new({state=current, player=function() return "me" end, now=function() return 84 end,
     contacts=function() return {a={name="Alarielle", faction="Avelorn", allied=true},
         h={name="Hellebron", faction="Har Ganeth"}, m={name="Morathi", faction="Cult of Pleasure", allied=true}} end,
@@ -49,7 +50,9 @@ local panel_deps={ui=ui, ruler=ruler, state=current, chat=chat,
     player=function() return "me" end, language=function() return "ru" end, fold=string.lower,
     faction_colours={h='test_har_ganeth',m='test_cult_of_pleasure',me='test_player'},
     index_of=function(text, filter) return text:find(filter, 1, true) end,
-    name_of=function(key) return key end, log=function(message) error(message) end}
+    name_of=function(key) return key end, log=function(message)
+        if message:find('GROUP_ACTION|',1,true)==1 then action_logs[#action_logs+1]=message else error(message) end
+    end}
 panel = panel_module.install(panel_deps)
 local function click(id)
     local event = {string="th_group_" .. id}
@@ -166,9 +169,48 @@ chat.formalize=function(id) drafted=id;return true end
 click('formalize');assert(drafted==room.id and executed==1,'Drafting is not execution')
 room.amendment=room.agreement.terms;panel.changed(room.id)
 assert(controls.th_group_adopt.visible and not controls.th_group_formalize.visible,'Draft and adopt must not overlap')
+chat.agreements.prepare=function() return nil,'consent' end
+click('order');assert(ui.subtitle:find('Поправка',1,true) and not ui.subtitle:find('Согласовать',1,true),
+    'Consent feedback points to the visible amendment action before requesting consent')
 room.amendment=nil
+chat.agreements.prepare=function() return nil,'consent' end
+click('order')
+assert(ui.subtitle:find('Нужно согласие',1,true) and ui.subtitle:find('Согласовать',1,true),
+    'Rejected orders show their reason and remedy in the fixed subtitle')
+assert(not controls.th_group_confirm.visible and executed==1,'A rejected order cannot execute or arm confirmation')
+assert(action_logs[#action_logs]:find('action=order|result=rejected|reason=consent',1,true),'Log the actual preparation failure')
+chat.agreements.prepare=function() return nil,'negotiation' end
+room.agreement.terms.negotiation_until=90
+click('order');assert(ui.subtitle:find('Срок переговоров',1,true) and ui.subtitle:find('90',1,true),
+    'Deadline failures replace the previous subtitle and name the required turn')
+panel.changed(room.id)
+assert(not ui.subtitle:find('Срок переговоров',1,true),'Updated room data clears stale action feedback')
+room.agreement.terms.negotiation_until=nil
 chat.agreements.prepare=function() return true end
 click('order');assert(controls.th_group_confirm.visible and not controls.th_group_formalize.visible,'Confirmation gets its own step')
+assert(ui.subtitle:find('Приказ подготовлен',1,true) and ui.subtitle:find('Подтвердить',1,true),
+    'Ready order names the exact next button outside scrolling history')
+assert(ui.text:find('ещё не исполнен',1,true),'Preparation must not claim execution')
+assert(controls.th_group_confirm.tooltip:find('вассал',1,true),'Confirmation tooltip explains the imposed order')
+assert(controls.th_group_cancel.text=='Назад','The confirmation screen offers a return to the preserved draft')
+local saved_agreement=room.agreement
+local old_cancel,cancellations=chat.agreements.cancel,0
+chat.agreements.cancel=function(...) cancellations=cancellations+1;return old_cancel(...) end
+click('cancel')
+assert(cancellations==0 and room.agreement==saved_agreement and room.agreement.status=='discussion',
+    'Back cancels preparation without cancelling the agreement')
+assert(not controls.th_group_confirm.visible and ui.subtitle:find('Проект сохранён',1,true),'Back explains what was preserved')
+assert(controls.th_group_order.tooltip:find('независим',1,true),'Order tooltip explains the independent-party consent rule')
+click('order')
+listeners[2]({string='th_group_cancel'}) -- Back is queued while the reviewed revision is still visible.
+room.agreement={revision=saved_agreement.revision+1,status='discussion',affected=saved_agreement.affected,
+    decisions={},terms=saved_agreement.terms}
+panel.changed(room.id);ruler.tick()
+assert(cancellations==0 and room.agreement.status=='discussion',
+    'A queued Back cannot cancel a new revision after asynchronous redraw')
+room.agreement=saved_agreement;panel.changed(room.id)
+click('order')
+assert(action_logs[#action_logs]:find('action=order|result=ready|reason=none',1,true),'Log prepared orders separately from executed actions')
 print('Group settlement UI: treaty effects, visible promises, formalize/adopt and separate confirmation passed')
 
 -- Reproduce automatic/open room -> Groups -> room without history over picker.
@@ -211,6 +253,10 @@ assert(ui.text:find('User/model English is preserved',1,true),'Never rewrite arb
 assert(ui.title~='Спор: Morathi / Crone Hellebron','Legacy dispute title is rebuilt from current labels')
 assert(room.messages[1].line==raw_seed,'Legacy source context remains intact in storage')
 assert(not ui.text:find('Спор: Спор:',1,true),'Generated dispute card has only one prefix')
+chat.agreements.prepare=function() return nil,'consent' end
+click('order');assert(ui.subtitle:find('Оформить',1,true) and not ui.subtitle:find('Согласовать',1,true)
+    and controls.th_group_formalize.visible and not controls.th_group_discuss.visible,
+    'Placeholder feedback points to drafting instead of a hidden Discuss button')
 assert(ui.subtitle:find('«Оформить»',1,true) and not ui.subtitle:find('«1. Оформить»',1,true),
     'Draft hint uses the actual unnumbered caption')
 print('Legacy mediation display localization passed')

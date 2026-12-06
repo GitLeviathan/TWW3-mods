@@ -57,6 +57,10 @@ function panel.install(deps)
         if type(text) == "string" then component:SetStateText(text) end
         component:SetVisible(not not text)
     end
+    local function tooltip(id,text)
+        local component=controls and controls[id]
+        if component and component.SetTooltipText then component:SetTooltipText(plain(text),'',true) end
+    end
     local function probe(stage)
         if not deps.log or not deps.core or not deps.core.get_ui_root then return end
         local ok,detail=pcall(function()
@@ -123,7 +127,7 @@ function panel.install(deps)
             protection={"An active protection guarantee prevents archiving or deletion.","Действующая гарантия защиты не позволяет архивировать или удалить группу."},
             ceasefire={"A peace pledge prevents archiving or deletion.","Действующее обещание мира не позволяет архивировать или удалить группу."}}
         if management[code] then return tr(unpack(management[code])) end
-        local errors={consent={"Every independent participant must agree.","Нужно согласие каждой независимой стороны."},
+        local errors={consent={"Every independent participant must agree. Choose Discuss.","Нужно согласие каждой независимой стороны. Нажми «Согласовать»."},
             relation={"A participant is no longer an ally or vassal.","Участник больше не союзник и не вассал."},
             funds={"Insufficient total funds.","Не хватает средств на все платежи."},
             owner={"Settlement owner has changed.","Владелец поселения изменился."},
@@ -170,6 +174,13 @@ function panel.install(deps)
                 ..' / '..member_name(room.internal_dispute_to or room.members[2],known)
         end
         return room.title
+    end
+    local function needs_draft(room)
+        local a=room.agreement
+        local t=a and a.terms or {}
+        return a and room.internal_dispute_id and a.revision==room.internal_dispute_revision
+            and not room.internal_dispute_terminal and not t.settlement and not t.condition
+            and #(t.payments or {})==0 and #(t.diplomacy or {})==0 and #(t.commitments or {})==0
     end
     -- Bound readable labels by UTF-8 characters without native Unicode patterns.
     local function bounded(text,limit)
@@ -273,10 +284,7 @@ function panel.install(deps)
         local pending = chat.pending(room.id)
         for _,id in ipairs(deal_controls) do set(id,nil) end
         local a=room.agreement
-        local t=a and a.terms or {}
-        local placeholder=a and room.internal_dispute_id and a.revision==room.internal_dispute_revision
-            and not room.internal_dispute_terminal and not t.settlement and not t.condition
-            and #(t.payments or {})==0 and #(t.diplomacy or {})==0 and #(t.commitments or {})==0
+        local placeholder=needs_draft(room)
         local consent_ready=a and not placeholder and not room.amendment
         if consent_ready and chat.agreements and chat.agreements.has_consent then
             consent_ready=chat.agreements.has_consent(room,false)
@@ -375,7 +383,8 @@ function panel.install(deps)
             end
             if armed and (armed.a~=a or armed.revision~=a.revision or a.status~='discussion') then armed=nil end
             if armed then
-                lines[#lines+1]=armed.force and tr('Confirm these obligations by suzerain order:','Подтверди перечисленные обязательства по решению сюзерена:')
+                lines[#lines+1]=armed.force and tr('The order has not been issued yet. Review these obligations, then choose Confirm:',
+                    'Приказ ещё не исполнен. Проверь перечисленные обязательства, затем нажми «Подтвердить»:')
                     or tr('Confirm the complete package.','Подтверди весь пакет условий.')
                 if armed.force then
                     for k in pairs(a.affected) do
@@ -392,7 +401,9 @@ function panel.install(deps)
                 set('adopt',room.amendment and tr('Amendment','Поправка'))
                 set('formalize',not room.amendment and chat.formalize and tr('Draft terms','Оформить'))
             end
-            if a.status=='discussion' or a.status=='waiting_condition' then set('cancel',tr('Cancel','Отменить')) end
+            if a.status=='discussion' or a.status=='waiting_condition' then
+                set('cancel',armed and tr('Back','Назад') or tr('Cancel','Отменить'))
+            end
             if room.amendment then
                 lines[#lines+1]=tr('Proposed amendment (adopt to start a new revision):','Предложенная поправка (прими для новой редакции):')
                 terms(room.amendment)
@@ -425,7 +436,9 @@ function panel.install(deps)
         local next_step
         if archived then next_step=tr('Archived journal. Open Manage to restore it.','Группа в архиве. Открой «Управление», чтобы восстановить её.')
         elseif pending then next_step=tr('Waiting for ruler replies.','Ждём ответов правителей.')
-        elseif armed then next_step=tr('Confirm the reviewed terms.','Подтверди проверенные условия.')
+        elseif notice then next_step=notice
+        elseif armed then next_step=armed.force and tr('Order prepared. Choose Confirm to issue it.','Приказ подготовлен. Нажми «Подтвердить».')
+            or tr('Terms reviewed. Choose Confirm to execute them.','Условия проверены. Нажми «Подтвердить» для исполнения.')
         elseif room.agreement_error then next_step=tr('Draft the corrected terms.','Оформи исправленные условия.')
         elseif room.amendment then next_step=tr('Review and adopt the amendment.','Проверь и прими поправку.')
         elseif not a or placeholder or a.status=='cancelled' or a.status=='expired' or a.status=='rolled_back' then
@@ -444,6 +457,14 @@ function panel.install(deps)
         if #lines > 0 then ui.show_history(header, lines, plain(room_title(room,known)),'group:'..room.id)
         else ui.show(tr("Write to the group.", "Напиши сообщение участникам группы."), plain(room_title(room,known))) end
         if ui.set_sub then ui.set_sub(next_step) end
+        tooltip('order',tr('Prepare the current terms as a suzerain order. Vassals can be ordered; independent allies must consent. Execution requires a separate Confirm click.',
+            'Подготовить текущие условия как приказ сюзерена. Приказ заменяет согласие твоих вассалов; независимые союзники должны согласиться сами. Для исполнения нужно отдельно нажать «Подтвердить».'))
+        tooltip('confirm',armed and (armed.force and tr('Issue the reviewed order to your current vassals and execute the agreed obligations. This changes the campaign.',
+            'Издать проверенный приказ текущим вассалам и исполнить согласованные обязательства. Это действие меняет кампанию.')
+            or tr('Execute the reviewed agreement. This changes the campaign.','Исполнить проверенное соглашение. Это действие меняет кампанию.')) or '')
+        tooltip('cancel',armed and tr('Return to the terms without issuing an order or cancelling the draft.',
+            'Вернуться к условиям, сохранив проект. Приказ не будет исполнен.')
+            or tr('Cancel the current draft. This does not settle the linked dispute.','Отменить текущий проект. Сам спор этим не урегулируется.'))
         if ui.set_ledger then
             local names = {tr("Members", "Участники")}
             for i = 1, math.min(5, #room.members) do names[#names+1] = speaker_name(room.members[i], known) end
@@ -592,6 +613,7 @@ function panel.install(deps)
             if not room or room.deleted or room.archived or not chat.agreements then return end
             local ok,why
             if id=='order' or id=='approve' then
+                armed=nil
                 ok,why=chat.agreements.prepare(room,id=='order')
                 if ok then armed={a=room.agreement,revision=room.agreement.revision,force=id=='order'} end
             elseif id=='confirm' then
@@ -599,7 +621,15 @@ function panel.install(deps)
                     ok,why=chat.agreements.execute(room,armed.revision,armed.force)
                 else why='revision' end
                 armed=nil
-            elseif id=='cancel' then ok,why=chat.agreements.cancel(room); armed=nil
+            elseif id=='cancel' then
+                if armed then
+                    armed=nil
+                    notice=tr('Preparation cancelled. The draft is preserved.','Подготовка отменена. Проект сохранён.')
+                    if deps.log then deps.log('GROUP_ACTION|room='..room.id..'|action=back|result=returned|reason=none|revision='..tostring(room.agreement and room.agreement.revision or 0)) end
+                    draw_room()
+                    return
+                end
+                ok,why=chat.agreements.cancel(room)
             elseif id=='adopt' then ok,why=chat.adopt(room_id); armed=nil end
             if id=='formalize' then
                 armed=nil
@@ -610,6 +640,24 @@ function panel.install(deps)
                 if chat.discuss then ok,why=chat.discuss(room_id) else why='unavailable' end
             end
             notice=not ok and error_text(why or 'terms') or nil
+            if not ok and why=='consent' then
+                if room.amendment then
+                    notice=tr('Independent participants must agree. First choose Amendment.',
+                        'Нужно согласие независимых сторон. Сначала нажми «Поправка».')
+                elseif needs_draft(room) then
+                    notice=tr('Independent participants must agree. First choose Draft terms.',
+                        'Нужно согласие независимых сторон. Сначала нажми «Оформить».')
+                end
+            end
+            if not ok and why=='negotiation' and room.agreement and room.agreement.terms.negotiation_until then
+                notice=notice..tr(' Until turn ',' До хода ')..room.agreement.terms.negotiation_until..'.'
+            end
+            if deps.log then
+                local result=ok and ((id=='order' or id=='approve') and 'ready' or 'accepted') or 'rejected'
+                deps.log('GROUP_ACTION|room='..room.id..'|action='..id..'|result='..result..'|reason='..tostring(why or (ok and 'none' or 'terms'))
+                    ..'|revision='..tostring(room.agreement and room.agreement.revision or 0)
+                    ..'|status='..tostring(room.agreement and room.agreement.status or 'none'))
+            end
             draw_room()
         elseif id == "members" and stage == "room" then enter("roster")
         elseif id=='manage' and stage=='room' and chat.manage_info then enter('manage')
@@ -707,7 +755,14 @@ function panel.install(deps)
             local action = queued
             queued = nil
             if action and action.root == root and action.stage == stage and action.room_id==room_id
-                and (not action.choice or displayed[action.choice]==action.item) then click(action.id) end
+                and (not action.choice or displayed[action.choice]==action.item) then
+                local room=action.id=='cancel' and chat.get(room_id)
+                -- A queued Back must never become Cancel after an asynchronous
+                -- redraw replaces the reviewed preparation or agreement.
+                if action.id~='cancel' or (action.cancel_arm==armed and room
+                    and action.cancel_agreement==room.agreement
+                    and action.cancel_revision==(room.agreement and room.agreement.revision)) then click(action.id) end
+            end
             if stage == "select" or stage=='list' then
                 local text = deps.fold(ui.field_text())
                 if text ~= filter then filter, page = text, 1; draw() end
@@ -722,7 +777,10 @@ function panel.install(deps)
     end, function(context)
         local id=context.string:sub(#prefix+1)
         local choice=tonumber(id:match('^choice_(%d+)$'))
-        queued = {id=id, stage=stage, root=root,room_id=room_id,choice=choice,item=choice and displayed[choice]}
+        local room=id=='cancel' and stage=='room' and chat.get(room_id)
+        queued = {id=id, stage=stage, root=root,room_id=room_id,choice=choice,item=choice and displayed[choice],
+            cancel_arm=room and armed,cancel_agreement=room and room.agreement,
+            cancel_revision=room and room.agreement and room.agreement.revision}
     end, true)
 
     return {
@@ -743,7 +801,10 @@ function panel.install(deps)
             return visible() and ui.mode=='group' or false
         end,
         changed=function(id)
-            if stage == "room" and (id==nil or room_id == id) and visible() and ui.mode == "group" then guard(draw_room) end
+            if stage == "room" and (id==nil or room_id == id) and visible() and ui.mode == "group" then
+                notice=nil
+                guard(draw_room)
+            end
             if (stage=='list' or (stage=='manage' or stage=='delete') and (id==nil or room_id==id))
                 and visible() and ui.mode=='group' then guard(draw) end
         end,
