@@ -31,6 +31,8 @@
 - [x] Core metadata/APIs, status/sort/list filtering, autoarchive/dedup and focused RED/GREEN lifecycle regressions.
 - [x] Native panel controls, active/archive/search/status display and management/confirmation UI with regressions.
 - [x] Integrate, full build/test, independent review. Final37 suites/16 packaged modules/XML/geometry/739colours/Node pass. No actionable P1/P2 remains. Source commit/annotated test.35 tag follow.
-- [ ] Verified installation when game closed. Game still running at final check; test.33 remains installed, test.34 is included in35 but never installed separately.
+- [x] Verified installation with closed processes; installed hash matches source/tag, test.33 backup verified.
 
 Final SHA-256: 09aedb12be383557b998c71f35094abd546b2fc5a89b4a3441901abd50deae67. Conservative partial dedup setup returns failure for manual review instead of resetting saved terms/consents. Parent added agreement.prepare/execute archived/deleted guards and regression. Final preview/search avoids new native Unicode pattern dependencies and uses two bounded display lines.
+
+Test.35 установлен 6 декабря по прямому указанию пользователя при закрытых игре/менеджере. Исходники66f54ff, тег talkhammer-diplomacy-expansion-v0.1.0-test.35; установленный SHA-25609aedb12be383557b998c71f35094abd546b2fc5a89b4a3441901abd50deae67 совпал с тегом. Test.33 и квитанция сохранены и проверены в D:/ChatGPT/TWW3/backups/talkhammer-diplomacy-expansion-before-test35-install-20261206-140859-UTC/. Test.34 включён в35, отдельно не устанавливался. Сейвы/профили не менялись, игра не запускалась.
