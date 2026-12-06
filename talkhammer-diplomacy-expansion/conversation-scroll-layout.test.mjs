@@ -16,6 +16,13 @@ assert(first[0]+first[2]<=second[0] && second[0]+second[2]<=third[0],'Agreement 
 assert.deepEqual(rect('th_group_adopt'),first);
 assert.deepEqual(rect('th_group_confirm'),third);
 const members=rect('th_group_members'),groups=rect('th_group_open');
+const manage=rect('th_group_manage');
+assert.deepEqual(manage,[604,38,160,31],'Management belongs in the free header space');
+assert(manage[0]+manage[2]+6<=members[0],'Management must not overlap member navigation');
+for(let index=1;index<=8;index++) {
+ const [x,y,w,h]=rect('th_group_choice_'+index);
+ assert(x>=16 && x+w<=1044 && y>=46 && y+h<=256,'Picker choices stay above the footer');
+}
 assert.deepEqual(members,[770,38,145,31],'Members belongs beside Groups in the header');
 assert.equal(members[1],groups[1]);
 assert(members[0]+members[2]+6<=groups[0],'Header navigation must not overlap');

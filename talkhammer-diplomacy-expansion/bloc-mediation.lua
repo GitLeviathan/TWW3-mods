@@ -176,6 +176,22 @@ function mediation.install(deps,module)
         discuss=function(d)
             local chat=deps.chat
             if d.from~=player() and d.to~=player() and chat and chat.create and chat.agreements then
+                -- A retry after saving the room but before persisting room_id must
+                -- reuse that exact grievance, without resetting its terms/consents.
+                for _,existing in ipairs(chat.list and chat.list() or {}) do
+                    if existing.internal_dispute_id==d.id then
+                        if existing.deleted then return false end
+                        local seeded=false
+                        for _,post in ipairs(existing.messages or {}) do
+                            if post.system_kind=='mediation_seed' then seeded=true;break end
+                        end
+                        -- An interrupted initial save may contain only the linked
+                        -- placeholder. Do not claim it opened or reset its terms;
+                        -- the dispute service can retain it for manual review.
+                        if not existing.internal_dispute_revision or not seeded then return false end
+                        return existing.id
+                    end
+                end
                 local room=chat.create(tr('Dispute: ','Спор: ')..label(d.from)..' / '..label(d.to),{d.from,d.to})
                 if not room then return false end
                 room.internal_dispute_id=d.id;room.internal_dispute_due=d.due

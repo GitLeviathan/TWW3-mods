@@ -94,6 +94,7 @@ export function addGiftPanel(layout) {
   ];
   const groups = clone('th_accept', 'th_group_open', 921, 38, 126, 31);
   const members = clone('th_accept', 'th_group_members', 770, 38, 145, 31);
+  const manage = clone('th_accept', 'th_group_manage', 604, 38, 160, 31);
   const agreementButtons = [
     clone('th_accept', 'th_group_order', 438, actionRow.y, 190, actionRow.height),
     clone('th_accept', 'th_group_approve', 634, actionRow.y, 152, actionRow.height),
@@ -123,6 +124,7 @@ export function addGiftPanel(layout) {
     </${picker.id}>
     ${link(groups)}
     ${link(members)}
+    ${link(manage)}
     ${agreementButtons.map(link).join('\n    ')}
     <${groupPicker.id} this="${groupPicker.guid}">
       ${groupChildren.map(link).join('\n      ')}

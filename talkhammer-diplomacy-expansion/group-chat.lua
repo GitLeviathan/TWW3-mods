@@ -1,7 +1,22 @@
 local groups = {}
 
 local function trim(text)
-    return type(text) == "string" and text:match("^%s*(.-)%s*$") or ""
+    if type(text)~='string' then return '' end
+    local first,last=1,#text
+    local function space(b) return b==32 or b and b>=9 and b<=13 end
+    while first<=last and space(string.byte(text,first)) do first=first+1 end
+    while last>=first and space(string.byte(text,last)) do last=last-1 end
+    local bytes={}
+    for i=first,last do bytes[#bytes+1]=string.char(string.byte(text,i)) end
+    return table.concat(bytes)
+end
+
+local function contains(text,query)
+    for i=1,#text-#query+1 do
+        local same=true
+        for j=1,#query do if string.byte(text,i+j-1)~=string.byte(query,j) then same=false;break end end
+        if same then return i end
+    end
 end
 
 local function concrete(terms)
@@ -72,18 +87,74 @@ function groups.new(deps)
         campaign.diplomacy_groups = campaign.diplomacy_groups or {}
         local all = campaign.diplomacy_groups
         all[key] = all[key] or { next_id = 1, rooms = {} }
-        return all[key]
+        local data=all[key]
+        local legacy,changed={},false
+        data.next_activity=data.next_activity or 1
+        for _,room in ipairs(data.rooms) do
+            data.next_id=math.max(data.next_id or 1,(room.id or 0)+1)
+            data.next_activity=math.max(data.next_activity,(room.activity_order or 0)+1)
+            if not room.activity_order then legacy[#legacy+1]=room end
+        end
+        table.sort(legacy,function(a,b)
+            local am,bm=a.messages or {},b.messages or {}
+            local at,bt=am[#am] and am[#am].turn or 0,bm[#bm] and bm[#bm].turn or 0
+            return at<bt or at==bt and a.id<b.id
+        end)
+        for _,room in ipairs(legacy) do
+            room.activity_order=data.next_activity;data.next_activity=data.next_activity+1
+            room.activity_count=#(room.messages or {});changed=true
+        end
+        if changed then state.save() end
+        return data
+    end
+
+    local function activity(data,room)
+        room.activity_order=data.next_activity;data.next_activity=data.next_activity+1
+        room.activity_count=#(room.messages or {})
+        local post=room.messages and room.messages[room.activity_count]
+        room.activity_turn=post and post.turn or (deps.now and deps.now() or 0)
+    end
+
+    local function terminal(room)
+        local s=room.internal_dispute_terminal
+        return s=='resolved' or s=='executed' or s=='already_war' or s=='cancelled'
+    end
+
+    local function obligation(room,deleting)
+        if waiting[room] then return 'waiting' end
+        if room.amendment then return 'amendment' end
+        if room.internal_dispute_terminal=='manual' or room.internal_dispute_terminal=='failed' then return 'manual' end
+        if room.internal_dispute_id and not terminal(room) then return 'dispute' end
+        local s=room.agreement and room.agreement.status
+        if s=='executing' or s=='manual' then return s end
+        if s=='waiting_condition' then return 'condition' end
+        if deleting and s=='discussion' then return 'discussion' end
+        if deleting then
+            for _,p in ipairs(room.protections or {}) do if p.status=='active' then return 'protection' end end
+            for _,t in ipairs(room.truces or {}) do if t.status=='active' then return 'ceasefire' end end
+            if #(room.protection_alerts or {})>0 then return 'protection' end
+        end
     end
 
     function api.list(attack)
         local data = storage()
         local rooms=data and data.rooms or {}
+        local changed=false
         for _,room in ipairs(rooms) do
-            if api.agreements and not recovered[room] then
-                recovered[room]=true; api.agreements.recover(room)
+            if not room.deleted then
+                if api.agreements and not recovered[room] then
+                    recovered[room]=true
+                    if api.agreements.recover then api.agreements.recover(room) end
+                end
+                if api.agreements and api.agreements.tick then api.agreements.tick(room,attack) end
+                if room.activity_count~=#(room.messages or {}) then activity(data,room);changed=true end
+                if not room.archived and not room.pinned and not room.restored and room.internal_dispute_id
+                    and terminal(room) and not obligation(room,true) then
+                    room.archived=true;changed=true
+                end
             end
-            if api.agreements and api.agreements.tick then api.agreements.tick(room,attack) end
         end
+        if changed then state.save() end
         return rooms
     end
 
@@ -95,8 +166,115 @@ function groups.new(deps)
         end
     end
 
-    function api.adopt(id)
+    function api.view(options)
+        options=options or {}
+        local result={}
+        local fold=options.fold or string.lower
+        local query=fold(trim(options.query))
+        local known=deps.contacts and deps.contacts() or {}
+        for _,room in ipairs(api.list()) do
+            if not room.deleted and (not not room.archived)==(not not options.archived) then
+                local labels={room.custom_title or room.title or ''}
+                for _,key in ipairs(room.members or {}) do
+                    labels[#labels+1]=key
+                    local c=known[key]
+                    if type(c)=='table' then
+                        labels[#labels+1]=c.name or '';labels[#labels+1]=c.faction or ''
+                    end
+                end
+                local haystack=fold(table.concat(labels,' '))
+                local found=query=='' or (options.index_of and options.index_of(haystack,query))
+                    or (not options.index_of and contains(haystack,query))
+                if found then result[#result+1]=room end
+            end
+        end
+        table.sort(result,function(a,b)
+            if (not not a.pinned)~=(not not b.pinned) then return not not a.pinned end
+            if a.activity_order~=b.activity_order then return a.activity_order>b.activity_order end
+            return a.id>b.id
+        end)
+        return result
+    end
+
+    function api.status(id)
         local room=api.get(id)
+        if not room or room.deleted or room.archived then return 'closed' end
+        if waiting[room] then return 'waiting' end
+        if room.internal_dispute_terminal=='manual' or room.internal_dispute_terminal=='failed' then return 'manual' end
+        local a=room.agreement
+        local s=a and a.status
+        if s=='executing' or s=='manual' then return s end
+        if s=='waiting_condition' then return 'condition' end
+        if s=='discussion' then
+            if a.condition_fulfilled or api.agreements and api.agreements.has_consent and api.agreements.has_consent(room,false) then
+                return 'needs_confirmation'
+            end
+            return 'discussion'
+        end
+        if room.amendment then return 'discussion' end
+        if room.internal_dispute_id and not terminal(room) then return 'discussion' end
+        for _,p in ipairs(room.protections or {}) do if p.status=='active' then return 'protection' end end
+        if #(room.protection_alerts or {})>0 then return 'protection' end
+        for _,t in ipairs(room.truces or {}) do if t.status=='active' then return 'truce' end end
+        if s=='complete' or room.internal_dispute_terminal=='resolved' then return 'completed' end
+        if terminal(room) or s=='cancelled' or s=='expired' then return 'closed' end
+        return 'discussion'
+    end
+
+    local function editable(id)
+        local room=api.get(id)
+        if not room then return nil,'campaign' end
+        if room.deleted then return nil,'deleted' end
+        return room
+    end
+    local function writable(id)
+        local room,why=editable(id)
+        if not room then return nil,why end
+        if room.archived then return nil,'archived' end
+        return room
+    end
+
+    function api.manage_info(id)
+        local room,why=editable(id)
+        if not room then return nil,why end
+        local archive_reason=obligation(room,true)
+        local delete_reason=obligation(room,true)
+        return {archived=not not room.archived,pinned=not not room.pinned,
+            can_archive=not room.archived and not archive_reason,can_restore=not not room.archived,
+            can_delete=not delete_reason,archive_reason=archive_reason,delete_reason=delete_reason,
+            title=room.custom_title or room.title}
+    end
+
+    function api.rename(id,title)
+        local room,why=editable(id);if not room then return nil,why end
+        title=trim(title);if title=='' then return nil,'name' end
+        if deps.cut then title=deps.cut(title,54) end
+        room.custom_title=title
+        if not room.internal_dispute_id then room.title=title end
+        state.save();return true
+    end
+    function api.pin(id,value)
+        local room,why=editable(id);if not room then return nil,why end
+        room.pinned=not not value;state.save();return true
+    end
+    function api.archive(id)
+        local room,why=editable(id);if not room then return nil,why end
+        why=obligation(room,true);if why then return nil,why end
+        room.archived=true;state.save();return true
+    end
+    function api.restore(id)
+        local room,why=editable(id);if not room then return nil,why end
+        room.archived=false;room.restored=true;state.save();return true
+    end
+    function api.delete(id)
+        local room,why=editable(id);if not room then return nil,why end
+        why=obligation(room,true);if why then return nil,why end
+        room.deleted=true;room.archived=true;state.save();return true
+    end
+
+    function api.adopt(id)
+        local room,why=writable(id)
+        if not room then return nil,why end
         if not room or not room.amendment or not api.agreements then return nil,'terms' end
         local ok,why=api.agreements.propose(room,room.amendment)
         if ok then room.amendment=nil; state.save(); api.discuss(id) end
@@ -110,8 +288,8 @@ function groups.new(deps)
     end
 
     function api.formalize(id)
-        local room=api.get(id)
-        if not room then return nil,'campaign' end
+        local room,why=writable(id)
+        if not room then return nil,why end
         local status=room.agreement and room.agreement.status
         if status=='manual' or status=='executing' or status=='waiting_condition' then return nil,'busy' end
         return api.send(id, deps.language and deps.language()=='ru'
@@ -137,6 +315,7 @@ function groups.new(deps)
         if #members < 2 then return nil, "members" end
         if deps.cut then title = deps.cut(title, 54) end
         local room = { id=data.next_id, title=title, members=members, messages={} }
+        activity(data,room)
         recovered[room]=true
         data.next_id = data.next_id + 1
         data.rooms[#data.rooms+1] = room
@@ -149,8 +328,8 @@ function groups.new(deps)
     end
 
     function api.send(id, text, internal)
-        local room = api.get(id)
-        if not room then return nil, "campaign" end
+        local room,why = writable(id)
+        if not room then return nil,why end
         if waiting[room] then return nil, "waiting" end
         text = trim(text)
         if text == "" then return nil, "empty" end
@@ -168,12 +347,14 @@ function groups.new(deps)
         waiting[room] = true
         room.messages[#room.messages+1] = {key=player, line=text, turn=turn,
             system_kind=internal and internal.kind,model_prompt=internal and internal.prompt}
+        activity(storage(),room)
         state.save()
         local done = false
         local function finish(replies, proposal)
             if done then return end
             done, waiting[room] = true, nil
             if campaign ~= state.data or player ~= deps.player() then return end
+            if room.deleted or room.archived then return end
             if room.agreement~=agreement or (room.agreement and (room.agreement.revision~=revision or room.agreement.status~=agreement_status)) then return end
             local available = api.contacts()
             local answered = 0
@@ -195,6 +376,7 @@ function groups.new(deps)
             if missing > 0 then
                 room.messages[#room.messages+1] = {notice="unanswered", count=missing, turn=turn}
             end
+            if answered>0 or missing>0 then activity(storage(),room) end
             local new_proposal=false
             if api.agreements then
                 local decisions={}

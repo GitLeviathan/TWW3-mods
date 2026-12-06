@@ -171,9 +171,14 @@ click('order');assert(controls.th_group_confirm.visible and not controls.th_grou
 print('Group settlement UI: treaty effects, visible promises, formalize/adopt and separate confirmation passed')
 
 -- Reproduce automatic/open room -> Groups -> room without history over picker.
+local reopen_title=ui.title
 click('open');assert(not ui.message_view and controls.th_group_picker.visible,'Group browser must suspend message rendering')
 local opens=ui.latest
-click('choice_1');assert(ui.message_view and ui.latest==opens+1,'Explicit room opening starts at the latest message')
+-- The browser now sorts by activity; select this journal by its displayed title.
+for i=1,8 do
+    if controls['th_group_choice_'..i].text:find(reopen_title,1,true) then click('choice_'..i);break end
+end
+assert(ui.message_view and ui.latest==opens+1,'Explicit room opening starts at the latest message')
 room.agreement.decisions={};panel.changed(room.id)
 assert(controls.th_group_discuss.visible and not controls.th_group_approve.visible,'Consent request precedes accepting')
 assert(ui.subtitle:find('Согласовать',1,true),'Current next step must be visible outside scrolling history')

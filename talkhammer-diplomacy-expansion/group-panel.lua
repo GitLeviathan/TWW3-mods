@@ -8,6 +8,9 @@ function panel.install(deps)
     local stage, room_id, page, title, chosen, filter, notice
     local displayed = {}
     local armed
+    local archived_view=false
+    local room_drafts={}
+    local drawn_archived
     local original_sub,original_find,original_match=string.sub,string.find,string.match
     local deal_controls={'order','approve','confirm','adopt','formalize','discuss','cancel'}
 
@@ -79,6 +82,7 @@ function panel.install(deps)
     local function leave()
         if not draft then return end
         local old = draft
+        if old.campaign~=state.data then room_drafts={} end
         stage, room_id, draft, queued = nil, nil, nil, nil
         if ui.mode == "group" then ui.mode = old.mode end
         message_view(true)
@@ -102,12 +106,23 @@ function panel.install(deps)
         if same_root then
             set("picker", nil)
             set("members", nil)
+            set("manage", nil)
             for _,id in ipairs(deal_controls) do set(id,nil) end
             refresh_opener()
         end
     end
 
     local function error_text(code)
+        local management={archived={"Restore this archived group before writing.","Восстанови группу из архива, чтобы продолжить переписку."},
+            deleted={"This group has been deleted.","Эта группа удалена."},
+            amendment={"Review the pending amendment first.","Сначала рассмотри предложенную поправку."},
+            dispute={"This dispute is still open.","Этот спор ещё не завершён."},
+            executing={"Wait for execution to finish.","Дождись завершения исполнения."},
+            manual={"Review the uncertain execution result first.","Сначала разбери неопределённый результат исполнения."},
+            discussion={"Finish or cancel the current draft first.","Сначала заверши или отмени текущий проект."},
+            protection={"An active protection guarantee prevents archiving or deletion.","Действующая гарантия защиты не позволяет архивировать или удалить группу."},
+            ceasefire={"A peace pledge prevents archiving or deletion.","Действующее обещание мира не позволяет архивировать или удалить группу."}}
+        if management[code] then return tr(unpack(management[code])) end
         local errors={consent={"Every independent participant must agree.","Нужно согласие каждой независимой стороны."},
             relation={"A participant is no longer an ally or vassal.","Участник больше не союзник и не вассал."},
             funds={"Insufficient total funds.","Не хватает средств на все платежи."},
@@ -149,11 +164,70 @@ function panel.install(deps)
         return state.colour and state.colour(key==deps.player() and 'you' or 'ruler',name) or name
     end
     local function room_title(room,known)
+        if room.custom_title and room.custom_title~='' then return room.custom_title end
         if room.internal_dispute_id then
             return tr('Dispute: ','Спор: ')..member_name(room.internal_dispute_from or room.members[1],known)
                 ..' / '..member_name(room.internal_dispute_to or room.members[2],known)
         end
         return room.title
+    end
+    -- Bound readable labels by UTF-8 characters without native Unicode patterns.
+    local function bounded(text,limit)
+        text=plain(text)
+        local bytes,n={},0
+        for i=1,#text do
+            local b=string.byte(text,i)
+            if b<32 or b==127 then b=32 end
+            if b<128 or b>191 then
+                if n==limit then return table.concat(bytes)..'…' end
+                n=n+1
+            end
+            bytes[#bytes+1]=string.char(b)
+        end
+        return table.concat(bytes)
+    end
+    local function status_label(room)
+        local code=chat.status and chat.status(room.id) or (chat.pending(room.id) and 'waiting' or 'discussion')
+        local names={waiting={'Waiting for replies','Ждём ответов'},needs_confirmation={'Needs confirmation','Нужно подтверждение'},
+            discussion={'Discussion','Обсуждение'},condition={'Waiting for condition','Ожидает условия'},
+            executing={'Executing','Исполняется'},manual={'Review result','Нужно разбирательство'},
+            protection={'Protection active','Действует защита'},truce={'Truce active','Действует перемирие'},
+            completed={'Completed','Исполнено'},closed={'Closed','Закрыто'}}
+        return names[code] and tr(unpack(names[code])) or tr('Status unavailable','Статус недоступен')
+    end
+    local function manage_info(room)
+        if chat.manage_info then return chat.manage_info(room.id) or {archived=true} end
+        return {archived=not not room.archived,pinned=not not room.pinned}
+    end
+    local function list_rooms(known)
+        -- Filter display labels locally so translated game names remain searchable.
+        -- The core view owns archive eligibility and activity/pin ordering.
+        local rooms=chat.view and chat.view({archived=archived_view,query='',fold=deps.fold,index_of=deps.index_of}) or chat.list()
+        local rows={}
+        for _,room in ipairs(rooms) do
+            -- Also match the player's localized title/identities, which can differ
+            -- from the factual keys retained in the journal.
+            local haystack=room_title(room,known)
+            for _,key in ipairs(room.members) do
+                local contact=known[key]
+                local faction=deps.labels and deps.labels.faction and deps.labels.faction(key) or contact and contact.faction or ''
+                haystack=haystack..' '..member_name(key,known)..' '..faction
+            end
+            local matches=filter=='' or deps.index_of(deps.fold(haystack),filter)
+            if not room.deleted and (not not room.archived)==archived_view and matches then
+                local last=room.messages and room.messages[#room.messages]
+                local recent=last and last.line or ''
+                if last and room.internal_dispute_id and last.key==deps.player() and (last.system_kind=='mediation_seed'
+                    or last==room.messages[1] and (deps.index_of(recent,'Оба правителя:')==1 or deps.index_of(recent,'Both rulers:')==1)) then
+                    recent=tr('Mediation before hostile action.','Переговоры до враждебного действия.')
+                end
+                local turn=room.activity_turn or last and last.turn
+                local detail=status_label(room)..(turn and tr(' · t.',' · х.')..turn or '')
+                if recent~='' then detail=detail..' · '..bounded(recent,24) end
+                rows[#rows+1]={key=room.id,label=(room.pinned and '★ ' or '')..bounded(room_title(room,known),40)..'\n'..bounded(detail,44)}
+            end
+        end
+        return rows
     end
     local function dispute_summary(room,known)
         return room_title(room,known)..'. '..tr('Mediation before hostile action. The parties will state their claims.',
@@ -166,6 +240,9 @@ function panel.install(deps)
     local function draw_room()
         local room = chat.get(room_id)
         if not room then return end
+        local archived=not not room.archived
+        drawn_archived=archived
+        if archived then armed=nil end
         local known, lines = chat.contacts(), {}
         for i, post in ipairs(room.messages) do
             if post.notice == "unanswered" then
@@ -329,7 +406,8 @@ function panel.install(deps)
         if pending then lines[#lines+1] = error_text("waiting") end
         if notice then lines[#lines+1] = notice end
         local next_step
-        if pending then next_step=tr('Waiting for ruler replies.','Ждём ответов правителей.')
+        if archived then next_step=tr('Archived journal. Open Manage to restore it.','Группа в архиве. Открой «Управление», чтобы восстановить её.')
+        elseif pending then next_step=tr('Waiting for ruler replies.','Ждём ответов правителей.')
         elseif armed then next_step=tr('Confirm the reviewed terms.','Подтверди проверенные условия.')
         elseif room.agreement_error then next_step=tr('Draft the corrected terms.','Оформи исправленные условия.')
         elseif room.amendment then next_step=tr('Review and adopt the amendment.','Проверь и прими поправку.')
@@ -358,7 +436,9 @@ function panel.install(deps)
         hide_group_badges()
         set("picker", nil)
         set("members", tr("Members", "Участники"))
-        compose(true, tr("Send", "Отправить"))
+        set("manage",chat.manage_info and tr("Manage", "Управление"))
+        if archived then for _,id in ipairs(deal_controls) do set(id,nil) end end
+        compose(not archived, not archived and tr("Send", "Отправить") or nil)
     end
 
     local function draw()
@@ -372,13 +452,13 @@ function panel.install(deps)
         local rows, heading = {}, ""
         if stage == "list" then
             probe('before_names')
-            heading = tr("Group chats", "Групповые чаты")
+            heading = archived_view and tr("Archived groups · search below", "Архив групп · поиск внизу")
+                or tr("Active groups · search below", "Активные группы · поиск внизу")
             local known=chat.contacts()
-            for _, room in ipairs(chat.list()) do
-                rows[#rows+1] = {key=room.id, label=room_title(room,known) .. " · " .. #room.members}
-            end
+            rows=list_rooms(known)
             probe('after_names')
-            if #rows == 0 then heading = heading .. "\n" .. tr("Create your first group.", "Создай первую группу.") end
+            if #rows == 0 then heading = heading .. "\n" .. (filter~='' and tr("No matching groups.","Групп не найдено.")
+                or archived_view and tr("The archive is empty.","Архив пуст.") or tr("Create your first group.", "Создай первую группу.")) end
         elseif stage == "name" then
             heading = tr("Enter a name for the new group below.", "Введи название новой группы в поле внизу.")
         elseif stage == "select" then
@@ -395,6 +475,28 @@ function panel.install(deps)
             table.sort(rows, function(a, b) return a.sort == b.sort and a.key < b.key or a.sort < b.sort end)
             heading = tr("Choose rulers. Selected: %d", "Выбери правителей. Выбрано: %d"):format(count)
             if #rows == 0 then heading = heading .. "\n" .. tr("No matching rulers.", "Никого не найдено.") end
+        elseif stage=='manage' or stage=='delete' or stage=='rename' then
+            local room=chat.get(room_id)
+            if not room then return end
+            local info=manage_info(room)
+            heading=tr('Manage: ','Управление: ')..bounded(room_title(room,chat.contacts()),60)
+            if stage=='rename' then
+                heading=tr('Enter a new group name below.','Введи новое название группы внизу.')
+            elseif stage=='delete' then
+                heading=tr('Permanently delete "%s"?\nIts journal will disappear from the list.',
+                    'Удалить группу «%s» навсегда?\nЕё журнал исчезнет из списка.'):format(bounded(room_title(room,chat.contacts()),40))
+                if info.can_delete then rows[#rows+1]={op='delete_confirm',label=tr('Confirm deletion','Подтвердить удаление')} end
+                rows[#rows+1]={op='delete_cancel',label=tr('Keep group','Сохранить группу')}
+                if not info.can_delete then heading=heading..'\n'..error_text(info.delete_reason) end
+            else
+                if chat.rename then rows[#rows+1]={op='rename',label=tr('Rename','Переименовать')} end
+                if chat.pin then rows[#rows+1]={op='pin',label=info.pinned and tr('Unpin','Открепить') or tr('Pin','Закрепить')} end
+                if info.archived and info.can_restore and chat.restore then rows[#rows+1]={op='restore',label=tr('Restore','Восстановить')}
+                elseif not info.archived and info.can_archive and chat.archive then rows[#rows+1]={op='archive',label=tr('Archive','В архив')} end
+                if info.can_delete and chat.delete then rows[#rows+1]={op='delete',label=tr('Delete','Удалить')} end
+                if not info.archived and not info.can_archive then heading=heading..'\n'..error_text(info.archive_reason) end
+                if info.archived and not info.can_delete and info.delete_reason then heading=heading..'\n'..error_text(info.delete_reason) end
+            end
         elseif stage == "roster" then
             local room, known = chat.get(room_id), chat.contacts()
             if not room then return end
@@ -420,22 +522,33 @@ function panel.install(deps)
         set("previous", page > 1 and tr("Previous", "Назад по списку"))
         set("next", page < pages and tr("Next", "Далее по списку"))
         set("back", tr("Back", "Назад"))
-        set("quick", stage == "select" and tr("All allies and vassals", "Все союзники и вассалы"))
+        set("quick", stage == "select" and tr("All allies and vassals", "Все союзники и вассалы")
+            or stage=='list' and (archived_view and tr('Active groups','Активные группы') or tr('Archive','Архив')))
         set("action", stage == "list" and tr("New group", "Новая группа")
             or stage == "select" and tr("Create", "Создать") or nil)
         set("members", nil)
+        set("manage", nil)
         set("picker", true)
-        compose(stage == "name" or stage == "select", stage == "name" and tr("Continue", "Далее") or nil)
+        compose(stage == "name" or stage == "select" or stage=='list' or stage=='rename',
+            stage == "name" and tr("Continue", "Далее") or stage=='rename' and tr('Save name','Сохранить имя') or nil)
         hide_group_badges()
         if stage=='list' then probe('after_render') end
     end
 
     local function enter(next_stage)
+        if stage=='room' then room_drafts[room_id]={text=ui.field:GetStateText(),compose=ui.compose} end
         stage, page, filter, notice = next_stage, 1, "", nil
         message_view(next_stage=='room')
         if next_stage=='room' and ui.scroll_to_latest then ui.scroll_to_latest() end
         ui.compose = ""
         ui.field:SetStateText("")
+        if next_stage=='room' and room_drafts[room_id] then
+            ui.compose=room_drafts[room_id].compose
+            ui.field:SetStateText(room_drafts[room_id].text)
+        elseif next_stage=='rename' then
+            local room=chat.get(room_id)
+            if room then ui.field:SetStateText(room_title(room,chat.contacts())) end
+        end
         draw()
     end
 
@@ -457,7 +570,7 @@ function panel.install(deps)
         elseif not stage then return
         elseif stage=='room' and (id=='order' or id=='approve' or id=='confirm' or id=='cancel' or id=='adopt' or id=='formalize' or id=='discuss') then
             local room=chat.get(room_id)
-            if not room or not chat.agreements then return end
+            if not room or room.deleted or room.archived or not chat.agreements then return end
             local ok,why
             if id=='order' or id=='approve' then
                 ok,why=chat.agreements.prepare(room,id=='order')
@@ -480,12 +593,14 @@ function panel.install(deps)
             notice=not ok and error_text(why or 'terms') or nil
             draw_room()
         elseif id == "members" and stage == "room" then enter("roster")
+        elseif id=='manage' and stage=='room' and chat.manage_info then enter('manage')
         elseif id == "back" then
             if stage == "list" then
                 local counterpart = ruler.counterpart
                 leave()
                 if counterpart then ruler.show_conversation(counterpart) else ui.hide() end
-            elseif stage == "roster" then enter("room")
+            elseif stage == "roster" or stage=='manage' or stage=='rename' then enter("room")
+            elseif stage=='delete' then enter('manage')
             else enter("list") end
         elseif id == "previous" or id == "next" then
             page = page + (id == "next" and 1 or -1)
@@ -494,6 +609,8 @@ function panel.install(deps)
             for key, contact in pairs(chat.contacts()) do if contact.allied then chosen[key] = true end end
             notice = nil
             draw()
+        elseif id=='quick' and stage=='list' then
+            archived_view=not archived_view;enter('list')
         elseif id == "action" and stage == "list" then enter("name")
         elseif id == "action" and stage == "select" then
             local keys = {}
@@ -505,7 +622,27 @@ function panel.install(deps)
         else
             local index = tonumber(id:match("^choice_(%d+)$"))
             local item = index and displayed[index]
-            if item and stage == "list" then room_id = item.key; enter("room")
+            if item and stage == "list" then
+                local room=chat.get(item.key)
+                if room and not room.deleted then room_id = item.key; enter("room") else draw() end
+            elseif item and (stage=='manage' or stage=='delete') then
+                local room=chat.get(room_id)
+                if not room or room.deleted then enter('list');return end
+                local info=manage_info(room)
+                if item.op=='rename' then enter('rename')
+                elseif item.op=='delete' then enter('delete')
+                elseif item.op=='delete_cancel' then enter('manage')
+                else
+                    local op=item.op=='delete_confirm' and 'delete' or item.op
+                    local allowed=op=='pin' or op=='archive' and info.can_archive or op=='restore' and info.can_restore
+                        or op=='delete' and stage=='delete' and info.can_delete
+                    local ok,why
+                    if allowed and chat[op] then ok,why=chat[op](room_id,op=='pin' and not info.pinned or nil)
+                    else why=op=='delete' and info.delete_reason or info.archive_reason end
+                    if ok then
+                        if op=='delete' then room_drafts[room_id]=nil;enter('list') else enter('room') end
+                    else notice=error_text(why or 'unavailable');draw() end
+                end
             elseif item and stage == "select" then
                 chosen[item.key], notice = not chosen[item.key] or nil, nil
                 draw()
@@ -526,12 +663,13 @@ function panel.install(deps)
         if result and ui.panel and ui.panel ~= root then
             leave()
             root, controls = ui.panel, {}
-            for _, id in ipairs({"open", "members", "picker", "heading", "previous", "next", "back", "quick", "action",'order','approve','confirm','adopt','formalize','discuss','cancel'}) do
+            for _, id in ipairs({"open", "members", "manage", "picker", "heading", "previous", "next", "back", "quick", "action",'order','approve','confirm','adopt','formalize','discuss','cancel'}) do
                 controls[id] = ui.deep_find(root, prefix .. id)
             end
             for i = 1, page_size do controls["choice_" .. i] = ui.deep_find(root, prefix .. "choice_" .. i) end
             set("picker", nil)
             set("members", nil)
+            set("manage", nil)
         end
         return result
     end
@@ -542,10 +680,16 @@ function panel.install(deps)
         guard(function()
             chat.list() -- Reconcile all loaded journals even when no group is open.
             if draft and (draft.campaign ~= state.data or ui.mode ~= "group" or not visible()) then leave() end
+            if stage=='room' then
+                local room=chat.get(room_id)
+                if not room or room.deleted then enter('list')
+                elseif (not not room.archived)~=drawn_archived then draw_room() end
+            end
             local action = queued
             queued = nil
-            if action and action.root == root and action.stage == stage then click(action.id) end
-            if stage == "select" then
+            if action and action.root == root and action.stage == stage and action.room_id==room_id
+                and (not action.choice or displayed[action.choice]==action.item) then click(action.id) end
+            if stage == "select" or stage=='list' then
                 local text = deps.fold(ui.field_text())
                 if text ~= filter then filter, page = text, 1; draw() end
             end
@@ -557,12 +701,15 @@ function panel.install(deps)
     deps.core:add_listener("TalkHammerGroupChat", "ComponentLClickUp", function(context)
         return type(context.string) == "string" and context.string:sub(1, #prefix) == prefix
     end, function(context)
-        queued = {id=context.string:sub(#prefix+1), stage=stage, root=root}
+        local id=context.string:sub(#prefix+1)
+        local choice=tonumber(id:match('^choice_(%d+)$'))
+        queued = {id=id, stage=stage, root=root,room_id=room_id,choice=choice,item=choice and displayed[choice]}
     end, true)
 
     return {
         present=function(id)
-            if not chat.get(id) then return false end
+            local room=chat.get(id)
+            if not room or room.deleted then return false end
             if stage then
                 if stage~='room' or room_id~=id or not visible() or ui.mode~='group' then return false end
                 draw_room();return true
@@ -578,6 +725,8 @@ function panel.install(deps)
         end,
         changed=function(id)
             if stage == "room" and (id==nil or room_id == id) and visible() and ui.mode == "group" then guard(draw_room) end
+            if (stage=='list' or (stage=='manage' or stage=='delete') and (id==nil or room_id==id))
+                and visible() and ui.mode=='group' then guard(draw) end
         end,
         consume_speak=function()
             if not stage or ui.mode ~= "group" then return false end
@@ -586,7 +735,13 @@ function panel.install(deps)
                     local text = ui.compose_take():match("^%s*(.-)%s*$")
                     if text == "" then notice = error_text("name"); draw()
                     else title, chosen = text, {}; enter("select") end
+                elseif stage=='rename' then
+                    local text=ui.compose_take():match('^%s*(.-)%s*$')
+                    local ok,why=chat.rename(room_id,text)
+                    if ok then enter('room') else notice=error_text(why);ui.field:SetStateText(text);draw() end
                 elseif stage == "room" then
+                    local room=chat.get(room_id)
+                    if not room or room.deleted or room.archived then return end
                     armed=nil
                     local text = ui.compose_take()
                     local sent, why = chat.send(room_id, text)

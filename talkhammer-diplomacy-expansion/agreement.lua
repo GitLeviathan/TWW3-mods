@@ -190,6 +190,8 @@ function agreements.new(deps)
         return selected~=nil,not selected and why or nil
     end
     function api.prepare(room, force)
+        if room.deleted then return nil,'deleted' end
+        if room.archived then return nil,'archived' end
         local a=room.agreement
         if not a or a.status~='discussion' then return nil,'busy' end
         if dispute_closed(room,a.terms) then return nil,'dispute_closed' end

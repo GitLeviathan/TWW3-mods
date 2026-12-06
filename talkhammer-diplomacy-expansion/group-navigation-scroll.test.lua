@@ -92,8 +92,9 @@ local function click(id) listener({string='th_group_'..id});ruler.tick();ui.tick
 assert(panel.present(room.id),'Automatic mediation presentation must succeed')
 assert(part('th_history_host').visible and slider.visual==tonumber(slider.props.maxValue) and slider.visual>0)
 click('open');assert(part('th_group_picker').visible and not part('th_history_host').visible and not ui.label.visible)
-assert(part('th_group_choice_1').text=='Спор: Эльспет фон Дракен / Верховная царица Халида · 2')
-assert(part('th_group_heading').text=='Групповые чаты' and part('th_group_action').text=='Новая группа')
+assert(byte_index(part('th_group_choice_1').text,'Спор: Эльспет фон Дракен /')==1
+ and byte_index(part('th_group_choice_1').text,'\n'),'Localized list title and status/preview use two bounded lines')
+assert(part('th_group_heading').text=='Активные группы · поиск внизу' and part('th_group_action').text=='Новая группа')
 assert(part('th_group_back').text=='Назад' and not part('th_group_choice_2').visible,'Unused choices must stay hidden')
 panel.changed(room.id);ui.render_history();ui.tick()
 assert(not part('th_history_host').visible and not ui.label.visible,'Late paint/tick must not resurrect the group transcript over the browser')
