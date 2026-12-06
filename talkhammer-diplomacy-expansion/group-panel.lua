@@ -290,12 +290,12 @@ function panel.install(deps)
                         end
                     end
                 end
-                set('confirm',tr('4. Confirm','4. Подтвердить'))
+                set('confirm',tr('Confirm','Подтвердить'))
             elseif chat.agreements and a.status=='discussion' and not pending then
-                set('approve',consent_ready and tr('3. Accept','3. Принять'))
-                set('discuss',not placeholder and not room.amendment and chat.discuss and tr('2. Discuss','2. Согласовать'))
+                set('approve',consent_ready and tr('Accept','Принять'))
+                set('discuss',not placeholder and not room.amendment and chat.discuss and tr('Discuss','Согласовать'))
                 set('order',tr('Suzerain decision','Решение сюзерена'))
-                set('adopt',room.amendment and tr('1. Amendment','1. Поправка'))
+                set('adopt',room.amendment and tr('Amendment','Поправка'))
                 set('formalize',not room.amendment and chat.formalize and tr('Draft terms','Оформить'))
             end
             if a.status=='discussion' or a.status=='waiting_condition' then set('cancel',tr('Cancel','Отменить')) end
@@ -330,13 +330,13 @@ function panel.install(deps)
         if notice then lines[#lines+1] = notice end
         local next_step
         if pending then next_step=tr('Waiting for ruler replies.','Ждём ответов правителей.')
-        elseif armed then next_step=tr('Step 4: confirm the reviewed terms.','Шаг 4: подтверди проверенные условия.')
-        elseif room.agreement_error then next_step=tr('Step 1: draft the corrected terms.','Шаг 1: оформи исправленные условия.')
-        elseif room.amendment then next_step=tr('Step 1: review and adopt the amendment.','Шаг 1: проверь и прими поправку.')
+        elseif armed then next_step=tr('Confirm the reviewed terms.','Подтверди проверенные условия.')
+        elseif room.agreement_error then next_step=tr('Draft the corrected terms.','Оформи исправленные условия.')
+        elseif room.amendment then next_step=tr('Review and adopt the amendment.','Проверь и прими поправку.')
         elseif not a or placeholder or a.status=='cancelled' or a.status=='expired' or a.status=='rolled_back' then
-            next_step=tr('Step 1: draft the discussed terms.','Шаг 1: нажми «Оформить» для проекта договора.')
-        elseif a.status=='discussion' and consent_ready then next_step=tr('Step 3: accept the agreed package.','Шаг 3: нажми «3. Принять», затем подтверди исполнение.')
-        elseif a.status=='discussion' then next_step=tr('Step 2: request consent to these exact terms.','Шаг 2: нажми «2. Согласовать» и дождись согласий.')
+            next_step=tr('Draft the discussed terms.','Нажми «Оформить» для проекта договора.')
+        elseif a.status=='discussion' and consent_ready then next_step=tr('Accept the agreed package.','Нажми «Принять», затем подтверди исполнение.')
+        elseif a.status=='discussion' then next_step=tr('Request consent to these exact terms.','Нажми «Согласовать» и дождись согласий.')
         elseif a.status=='executing' then next_step=tr('The game is verifying execution.','Игра проверяет исполнение договора.')
         elseif a.status=='complete' then next_step=tr('Agreement completed.','Соглашение исполнено.')
         else next_step=tr('Inspect the actual outcome before continuing.','Проверь фактический результат исполнения.') end

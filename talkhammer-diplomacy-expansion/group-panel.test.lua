@@ -176,22 +176,22 @@ local opens=ui.latest
 click('choice_1');assert(ui.message_view and ui.latest==opens+1,'Explicit room opening starts at the latest message')
 room.agreement.decisions={};panel.changed(room.id)
 assert(controls.th_group_discuss.visible and not controls.th_group_approve.visible,'Consent request precedes accepting')
-assert(ui.subtitle:find('2',1,true),'Current next step must be visible outside scrolling history')
+assert(ui.subtitle:find('Согласовать',1,true),'Current next step must be visible outside scrolling history')
 local discussed
 chat.discuss=function(id) discussed=id;return true end
 click('discuss');assert(discussed==room.id and executed==1)
 room.agreement.decisions={m='accept',h='accept'};panel.changed(room.id)
-assert(controls.th_group_approve.visible and ui.subtitle:find('3',1,true))
+assert(controls.th_group_approve.visible and ui.subtitle:find('Принять',1,true))
 room.agreement_error='resolves_dispute';panel.changed(room.id)
 assert(not ui.text:find('поселение и суммы',1,true) and ui.text:find('спор',1,true),'Show real rejected-draft reason')
 room.agreement_error=nil;click('approve')
-assert(controls.th_group_confirm.visible and ui.subtitle:find('4',1,true))
+assert(controls.th_group_confirm.visible and ui.subtitle:find('Подтверди',1,true))
 print('Group navigation/workflow: selector suspension, reopen latest, ordered consent/accept/confirm and precise errors passed')
 
 room.agreement={revision=5,status='discussion',affected={a=true,m=true,h=true},
  decisions={a='accept',h='accept',m='refuse'},terms={payments={},diplomacy={{kind='coalition',target='enemy',members={'a','h','m'},minimum=2}}}}
 panel.changed(room.id)
-assert(controls.th_group_approve.visible and ui.subtitle:find('3',1,true),'A threshold coalition can proceed with its consenting minimum')
+assert(controls.th_group_approve.visible and ui.subtitle:find('Принять',1,true),'A threshold coalition can proceed with its consenting minimum')
 
 -- Persisted system seed/title/placeholder can predate localization fixes.
 local raw_seed='Оба правителя: сначала обратитесь к игроку. has come to declare war on; What each of them is pursuing (this is real - it is what they are doing now): Morathi: your old enmity with Crone Hellebron'
