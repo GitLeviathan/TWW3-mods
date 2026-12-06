@@ -5,7 +5,11 @@ local controls,listeners={},{}
 local function component()
     return {visible=true,text='',Visible=function(s) return s.visible end,
         SetVisible=function(s,v) s.visible=v end,SetStateText=function(s,v) s.text=v end,
-        GetStateText=function(s) return s.text end,SetInteractive=function(s,v) s.interactive=v end}
+        GetStateText=function(s) return s.text end,SetInteractive=function(s,v) s.interactive=v end,
+        SetTooltipText=function(s,v,source,all_states)
+            assert(source=='' and all_states==true,'Native tooltip uses the literal source and all button states')
+            s.tooltip=v
+        end}
 end
 local ui={panel=component(),frame=component(),field=component(),speak_btn=component(),mode='talk',compose='personal '}
 ui.field.text='draft';ui.speak_btn.text='Say'
@@ -36,8 +40,8 @@ local function click(id)
     local event={string='th_group_'..id};assert(listeners[1](event));listeners[2](event);ruler.tick()
 end
 local function choice(text)
-    for i=1,8 do local c=controls['th_group_choice_'..i]
-        if c.visible and string.find(c.text,text,1,true) then click('choice_'..i);return end
+    for i=1,6 do local c=controls['th_group_choice_'..i]
+        if c.visible and (string.find(c.text,text,1,true) or string.find(c.tooltip or '',text,1,true)) then click('choice_'..i);return end
     end
     error('No visible choice: '..text)
 end
@@ -61,12 +65,18 @@ for i=1,#controls.th_group_choice_1.text do
     local b=string.byte(controls.th_group_choice_1.text,i)
     if b==10 then breaks=breaks+1 else assert(b>=32 and b~=127,'Preview contains a control byte') end
 end
-assert(breaks==1,'A multiline/control preview keeps the list row at exactly two lines')
+assert(breaks==0,'Group list rows use one compact line')
+assert(controls.th_group_choice_1.text=='Алиса / Борис · Группа · ход 7','Rows show only participants, type and activity turn')
+assert(controls.th_group_choice_1.tooltip:find('Council',1,true),'Full title is available on hover')
+assert(controls.th_group_choice_1.tooltip:find('Участники: Алиса / Борис',1,true),'Tooltip names all participants')
+assert(controls.th_group_choice_1.tooltip:find('Обсуждение',1,true),'Tooltip includes status')
 assert(ui.field.visible and not ui.speak_btn.visible,'Group search uses the compose field without Send')
 assert(controls.th_group_quick.visible,'Archive navigation must be discoverable')
-assert(controls.th_group_choice_1.text:find('Граница',1,true),'Rows show recent activity')
+assert(not controls.th_group_choice_1.text:find('Граница',1,true),'Recent activity does not crowd the label')
+assert(controls.th_group_choice_1.tooltip:find('Граница мир да',1,true),'Recent activity is readable on hover')
 ui.field.text='missing';ruler.tick()
 assert(not controls.th_group_choice_1.visible,'Search must hide unmatched groups')
+assert(controls.th_group_choice_1.tooltip=='','Hidden rows clear their tooltip')
 ui.field.text='Борис';ruler.tick()
 assert(controls.th_group_choice_1.visible,'Search includes participants')
 ui.field.text='Север';ruler.tick()
@@ -78,6 +88,7 @@ ui.field.text='';ruler.tick();choice('Council')
 assert(controls.th_group_manage.visible and not controls.th_group_picker.visible)
 ui.field.text='room draft';ui.compose='prefix '
 click('manage')
+assert(controls.th_group_choice_1.tooltip=='','Management actions clear the reused room tooltip')
 assert(not ui.message_view and not ui.field.visible and not ui.speak_btn.visible,'Management suspends history and compose')
 choice('Переименовать')
 assert(ui.field.visible and ui.speak_btn.visible,'Rename reuses field and Send button')
@@ -138,7 +149,22 @@ click('back');click('manage');click('back')
 renamed.messages={{key='me',line='Оба правителя: internal generated instructions',model_prompt='private source prompt'}}
 click('open')
 assert(not controls.th_group_choice_1.text:find('Оба правителя:',1,true),'List preview summarizes the controlled mediation seed')
+assert(controls.th_group_choice_1.text:find(' · Спор · ход ',1,true),'Disputes have an explicit compact type')
+assert(not controls.th_group_choice_1.tooltip:find('internal generated',1,true)
+    and not controls.th_group_choice_1.tooltip:find('private source',1,true),'Hover never exposes mediation instructions or model prompts')
 choice('Совет границы')
+
+-- Large councils retain a short label and reveal every member on hover.
+contacts.c={name='Длинное имя третьего правителя',faction='Восток',allied=true}
+contacts.d={name='Четвёртый правитель',faction='Запад',allied=true}
+local council=assert(chat.create('Очень длинное пользовательское название совета',{'a','b','c','d'}))
+council.messages={{key='a',line='Открытая реплика',model_prompt='NEVER SHOW THIS',turn=9}}
+click('open');ui.field.text='Очень длинное';ruler.tick()
+assert(controls.th_group_choice_1.text=='Алиса / Борис +2 · Группа · ход 9','Large group label retains count without expanding')
+assert(controls.th_group_choice_1.tooltip:find(contacts.c.name,1,true)
+    and controls.th_group_choice_1.tooltip:find(contacts.d.name,1,true),'Tooltip includes members omitted from the label')
+assert(not controls.th_group_choice_1.tooltip:find('NEVER SHOW',1,true),'Only visible posts enter tooltips')
+ui.field.text='Совет границы';ruler.tick();choice('Совет границы')
 
 -- Preserve a legacy archived card but prohibit all stale agreement actions.
 local attempts=0

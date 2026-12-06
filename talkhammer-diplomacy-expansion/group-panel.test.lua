@@ -5,6 +5,7 @@ local function component()
     return {visible=true, text="", Visible=function(self) return self.visible end,
         SetVisible=function(self, value) self.visible=value end,
         SetStateText=function(self, value) self.text=value end,
+        SetTooltipText=function(self, value) self.tooltip=value end,
         SetInteractive=function(self, value) self.interactive=value end,
         GetStateText=function(self) return self.text end}
 end
@@ -174,9 +175,9 @@ print('Group settlement UI: treaty effects, visible promises, formalize/adopt an
 local reopen_title=ui.title
 click('open');assert(not ui.message_view and controls.th_group_picker.visible,'Group browser must suspend message rendering')
 local opens=ui.latest
--- The browser now sorts by activity; select this journal by its displayed title.
-for i=1,8 do
-    if controls['th_group_choice_'..i].text:find(reopen_title,1,true) then click('choice_'..i);break end
+-- The browser sorts by activity; the full journal title is in the tooltip.
+for i=1,6 do
+    if controls['th_group_choice_'..i].tooltip:find(reopen_title,1,true) then click('choice_'..i);break end
 end
 assert(ui.message_view and ui.latest==opens+1,'Explicit room opening starts at the latest message')
 room.agreement.decisions={};panel.changed(room.id)

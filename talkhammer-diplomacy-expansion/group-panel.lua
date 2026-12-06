@@ -222,14 +222,26 @@ function panel.install(deps)
                     recent=tr('Mediation before hostile action.','Переговоры до враждебного действия.')
                 end
                 local turn=room.activity_turn or last and last.turn
-                local detail=status_label(room)..(turn and tr(' · t.',' · х.')..turn or '')
-                if recent~='' then detail=detail..' · '..bounded(recent,24) end
-                local title=room_title(room,known)
-                if room.internal_dispute_id and not room.custom_title and deps.labels and deps.labels.short_name then
-                    title=deps.labels.short_name(room.internal_dispute_from or room.members[1])..' / '
-                        ..deps.labels.short_name(room.internal_dispute_to or room.members[2])
+                local names,short_names={},{}
+                for i,key in ipairs(room.members) do
+                    names[#names+1]=member_name(key,known)
+                    if i<=2 then
+                        short_names[#short_names+1]=bounded(deps.labels and deps.labels.short_name
+                            and deps.labels.short_name(key) or member_name(key,known),12)
+                    end
                 end
-                rows[#rows+1]={key=room.id,label=(room.pinned and '★ ' or '')..bounded(title,28)..'\n'..bounded(detail,40)}
+                local participants=table.concat(short_names,' / ')
+                if #room.members>2 then participants=participants..' +'..(#room.members-2) end
+                local kind=room.internal_dispute_id and tr('Dispute','Спор') or tr('Group','Группа')
+                local when=tr('turn ','ход ')..(turn or '—')
+                local tooltip={plain(room_title(room,known)),tr('Participants: ','Участники: ')..table.concat(names,' / '),
+                    tr('Type: ','Тип: ')..kind,tr('Last activity: ','Последнее событие: ')..when,
+                    tr('Status: ','Состояние: ')..status_label(room)}
+                if room.archived then tooltip[#tooltip+1]=tr('In archive','В архиве') end
+                if room.pinned then tooltip[#tooltip+1]=tr('Pinned','Закреплено') end
+                if recent~='' then tooltip[#tooltip+1]=tr('Last message: ','Последнее сообщение: ')..bounded(recent,400) end
+                rows[#rows+1]={key=room.id,label=(room.pinned and '★ ' or '')..participants..' · '..kind..' · '..when,
+                    tooltip=table.concat(tooltip,'\n')}
             end
         end
         return rows
@@ -519,6 +531,8 @@ function panel.install(deps)
             local item = rows[(page-1)*page_size+i]
             displayed[i] = item
             set("choice_" .. i, item and plain(item.label))
+            local control=controls["choice_" .. i]
+            if control.SetTooltipText then control:SetTooltipText(item and item.tooltip or '','',true) end
             if item then controls["choice_" .. i]:SetInteractive(stage ~= "roster") end
         end
         if pages > 1 then heading = heading .. "  ·  " .. page .. "/" .. pages end
