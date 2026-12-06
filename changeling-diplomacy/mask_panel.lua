@@ -172,7 +172,7 @@ function panel.new(deps)
     end
 
     function view.render(data)
-        local label = data.preview and "Ведьма Хелеброн" or ruler.label_for(data.target)
+        local label = data.preview and "Ведьма Хелеброн" or (deps.display_name and deps.display_name(data.target) or ruler.label_for(data.target))
         local checking = data.pending and data.pending.checking
         local envoy_turn = data.envoy_turn
         local has_deal = ui.set_deal and (not ui.has_deal or ui.has_deal())

@@ -190,11 +190,12 @@ local u8 = TALKHAMMER_U8 or {
     index_of = function(text, needle, from) return native_find(text, needle, from or 1, true) end,
     sub = native_sub, lower = string.lower,
 }
-addon.install({
+local install_deps={
     u8 = u8, cm = cm, core = core, context_value = value, ruler = ruler, state = state, actions = actions,
     world = world, parley = parley, orders = orders, p2 = p2, exposure = exposure, ui = ui, panel = panel,
     json = { decode = function(content) return content end },
-})
+}
+addon.install(install_deps)
 
 local function dispatch(event, name)
     local context = { string = name, faction = function() return { name = function() return name end } end }
@@ -217,7 +218,8 @@ ruler.handle_command({ cmd = "mask", text = " \t" })
 string.find, string.match = native_find, native_match
 assert(context_reads == reads_before, "/mask queried game UI contexts inside diplomacy")
 assert(#faction_reads == 1 and faction_reads[1] == "reikland", "/mask read unrelated live factions")
-assert(last:find("emp_karl_franz", 1, true), "/mask did not show the equipped form")
+assert(last:find('Облик:',1,true) and last:find('reikland',1,true) and not last:find('emp_karl_franz',1,true),
+    'Mask status names the equipped ruler without a machine subtype')
 
 dispatch("ComponentLClickUp", "button_shapeshift")
 refresh()
@@ -507,7 +509,8 @@ access["gelt|reikland"] = nil
 negotiate("gelt", "Cancel our pact and grant access.", { "military_access", "break_non_aggression" })
 assert(not applied and pacts["gelt|reikland"] and not access["gelt|reikland"],
     "Two different clues did not pause every term of a deal before any engine call")
-assert(last:find("/mask withdraw", 1, true))
+assert(last:find('Отозвать предложение',1,true) and not last:find('/mask ',1,true),
+    'Player-facing decision guidance uses button names, not internal commands')
 dismiss_narration()
 mask_command("withdraw")
 assert(not applied and pacts["gelt|reikland"] and not access["gelt|reikland"])
@@ -1285,4 +1288,27 @@ do
     assert(not trace:find("draft to preserve", 1, true))
 end
 
+do
+    install_deps.lang={code='ru'}
+    local original_name,original_leader=world.name_of,world.leader_name
+    world.name_of=function(k) return k=='visitor' and 'Воинство Жарра' or k=='court' and 'Ученики Хашута' or k end
+    world.leader_name=function(k) return k=='visitor' and 'Жатан Чёрный' or k=='court' and 'Астрагот Железнорукий' or 'Zhatan the Black of Воинство Жарра' end
+    assert(install_deps.display_name('visitor','Zhatan the Black of Воинство Жарра')=='Жатан Чёрный')
+    assert(install_deps.display_name('court','Astragoth Ironhand')=='Астрагот Железнорукий')
+    assert(install_deps.display_name('wh3_internal_unknown','English cached ruler')=='Неизвестный правитель',
+        'Unknown and mixed-language names cannot leak machine keys or English cache labels')
+    local rendered,subtitle
+    local mini={label={},frame={Visible=function() return true end},init=function() end,
+        show_history=function(_,lines) rendered=table.concat(lines,'\n');return true end,
+        set_sub=function(s) subtitle=s end}
+    local view=panel.new({ui=mini,ruler={label_for=function() return 'Astragoth Ironhand' end},
+        u8=u8,display_name=install_deps.display_name})
+    view.render({target='court',identity=install_deps.display_name('visitor','English cached identity'),
+        faction='Воинство Жарра',history={{text='Я предлагаю объединение.',reply='Ответ остаётся прежним.'}},notice={},detail={}})
+    assert(rendered:find('Жатан Чёрный',1,true) and rendered:find('Астрагот Железнорукий',1,true)
+        and not rendered:find('Astragoth',1,true) and subtitle:find('Жатан Чёрный',1,true),
+        'Mask transcript headers and identity subtitle use localized display names')
+    assert(rendered:find('Ответ остаётся прежним.',1,true),'Display localization must not rewrite ruler speech')
+    world.name_of,world.leader_name=original_name,original_leader
+end
 print("Mask diplomacy tests passed")

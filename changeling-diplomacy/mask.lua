@@ -144,6 +144,36 @@ function mask.install(deps)
     local u8 = deps.u8 or TALKHAMMER_U8
     local context_value = deps.context_value or common.get_context_value
     local original_talk, original_command = ruler.talk_to, ruler.handle_command
+    local function russian()
+        local language=deps.lang or TALKHAMMER_LANG
+        return language and language.code=='ru'
+    end
+    local function readable(value)
+        if type(value)~='string' or value=='' then return end
+        if not russian() then return value end
+        local cyrillic=false
+        for i=1,#value do
+            local b,n=string.byte(value,i),string.byte(value,i+1)
+            if b==95 or (b>=65 and b<=90) or (b>=97 and b<=122) then return end
+            if (b==208 or b==209) and n and n>=128 and n<=191 then cyrillic=true end
+        end
+        if cyrillic then return value end
+    end
+    local function read_name(fn,key)
+        if type(fn)~='function' then return end
+        local ok,value=pcall(fn,key)
+        if ok then return readable(value) end
+    end
+    local function display_faction(key)
+        return read_name(common and common.get_localised_string,'factions_screen_name_'..tostring(key))
+            or read_name(world.name_of,key) or (russian() and 'Неизвестная фракция' or tostring(key))
+    end
+    local function display_name(key,fallback)
+        if not russian() then return fallback or ruler.label_for(key) end
+        return read_name(world.leader_name,key) or read_name(common and common.get_localised_string,'factions_screen_name_'..tostring(key))
+            or read_name(world.name_of,key) or readable(fallback) or 'Неизвестный правитель'
+    end
+    deps.display_name=display_name
     local panel = deps.panel and deps.panel.new(deps)
     local draw_request, panel_notice, panel_state, button_action
     local active, pending, incident, cheat
@@ -298,7 +328,7 @@ function mask.install(deps)
         local faction = owner_of(subtype)
         log("trace: cached faction result " .. tostring(faction))
         if not faction or not world.exists(faction) then
-            return nil, "У облика " .. subtype .. " не найдена действующая фракция. /mask off — обычные переговоры."
+            return nil, "У выбранного облика не найдена действующая фракция. Нажми «Снять маску» для обычных переговоров."
         end
         return { subtype = subtype, faction = faction }
     end
@@ -567,7 +597,7 @@ function mask.install(deps)
     end
 
     local function tell_incident(session, lines, background, display)
-        local title = ruler.label_for(session.target)
+        local title = display_name(session.target)
         report(title, lines, background, display)
         incident = lines
         local request = {
@@ -593,7 +623,7 @@ function mask.install(deps)
             local line = ok and type(decoded) == "table" and trim_line(decoded.line) or ""
             if line == "" then return end
             incident = nil
-            local narrated = { "Облик: " .. session.identity, "", line, "" }
+            local narrated = { "Облик: " .. display_name(session.form.faction,session.identity), "", line, "" }
             for _, detail in ipairs(lines) do narrated[#narrated + 1] = detail end
             local reaction = display and { lines = display.lines and { line, unpack_args(display.lines) },
                 warning = display.warning }
@@ -604,7 +634,7 @@ function mask.install(deps)
     local function describe_clues(assessment)
         local lines = {}
         if assessment.warning then
-            local source = world.name_of and world.name_of(assessment.warning) or assessment.warning
+            local source = display_faction(assessment.warning)
             lines[#lines + 1] = "Об этом облике предупредил союзный двор " .. source .. "."
         end
         for _, clue in ipairs(clue_labels) do
@@ -617,7 +647,7 @@ function mask.install(deps)
     end
 
     local function label(key)
-        return world.name_of and world.name_of(key) or key
+        return display_faction(key)
     end
 
     local function describe_envoy(envoy)
@@ -729,7 +759,7 @@ function mask.install(deps)
         local lines = plain and describe_plan(pending) or {}
         if checking then
             local heading = "Двор требует объяснений. Сделка приостановлена."
-            local hint = "/mask explain <уточнённое предложение> • /mask withdraw • /mask insist"
+            local hint = "Нажми «Отправить объяснение», «Отозвать предложение» или «Настоять»."
             table.insert(lines, 1, heading)
             for _, clue in ipairs(describe_clues(assessment)) do lines[#lines + 1] = clue end
             if session.envoy then lines[#lines + 1] = describe_envoy(session.envoy) end
@@ -738,8 +768,8 @@ function mask.install(deps)
         end
         if session.envoy_recalled then lines[#lines + 1] = "Двор принял уточнение и отозвал посланника." end
         if plain then lines[#lines + 1] = line end
-        lines[#lines + 1] = "Подтверди или отклони сделку. /mask confirm • /mask withdraw"
-        report(ruler.label_for(session.target), lines, background)
+        lines[#lines + 1] = "Нажми «Подтвердить», чтобы заключить сделку, или «Отказаться»."
+        report(display_name(session.target), lines, background)
     end
 
     local function announce_scandal(session, forms, lines)
@@ -854,7 +884,7 @@ function mask.install(deps)
         local result = apply_plan(session, plan, assessment)
         if session.envoy_recalled then result = "Двор принял уточнение и отозвал посланника.\n" .. result end
         remember(session, line, result)
-        report(ruler.label_for(session.target), { "Облик: " .. session.identity, "", line, "", result }, background, { lines = {} })
+        report(display_name(session.target), { "Облик: " .. display_name(session.form.faction,session.identity), "", line, "", result }, background, { lines = {} })
     end
 
     local function finish(session, err, response)
@@ -886,13 +916,13 @@ function mask.install(deps)
             log("rejected unavailable or inconsistent action plan")
             local result = "Условия сделки недоступны или противоречат друг другу. Дипломатия не изменилась."
             remember(session, text, result)
-            return report(ruler.label_for(session.target), { "Облик: " .. session.identity, "", text, "", result }, true, { lines = {} })
+            return report(display_name(session.target), { "Облик: " .. display_name(session.form.faction,session.identity), "", text, "", result }, true, { lines = {} })
         end
         local pair = pair_state(session)
         local assessment = exposure.assess(pair, session, plan, allied)
         if session.envoy and not needs_check(assessment) then
             if not assessment.deal then
-                return report(ruler.label_for(session.target), { text, "Двор по-прежнему ждёт посланника." }, true)
+                return report(display_name(session.target), { text, "Двор по-прежнему ждёт посланника." }, true)
             end
             pair.envoy = nil
             session.envoy = nil
@@ -935,9 +965,9 @@ function mask.install(deps)
         end
         if pending then
             if pending.checking then
-                return report("Маска", { "Двор ждёт ответа. /mask explain <уточнённое предложение> • /mask withdraw • /mask insist" })
+                return report("Маска", { "Двор ждёт ответа. Нажми «Отправить объяснение», «Отозвать предложение» или «Настоять»." })
             end
-            return report("Маска", { "Сделка ждёт решения. /mask confirm • /mask withdraw" })
+            return report("Маска", { "Сделка ждёт решения. Нажми «Подтвердить» или «Отказаться»." })
         end
         incident = nil
         if state.data then
@@ -1046,7 +1076,7 @@ function mask.install(deps)
         log("request prepared " .. form.faction .. " -> " .. target)
         active = session
         ruler.awaiting[target] = session.started
-        report("Маска", { "Облик: " .. session.identity, "Собеседник обдумывает ответ…" }, false, { lines = {} })
+        report("Маска", { "Облик: " .. display_name(session.form.faction,session.identity), "Собеседник обдумывает ответ…" }, false, { lines = {} })
         ruler.publish_status(nil, { busy = true, activity = "mask diplomacy" })
         log("request " .. form.subtype .. " | " .. form.faction .. " -> " .. target)
         local ok, error = pcall(deps.p2.post, "/chat/completions", request,
@@ -1088,13 +1118,13 @@ function mask.install(deps)
             return report("Маска", { "Нет сделки, ожидающей решения. Начни новые переговоры." })
         end
         if check.checking and mode == "confirm" then
-            return report("Маска", { "Двор ждёт объяснений. Используй /mask insist, /mask explain или /mask withdraw." })
+            return report("Маска", { "Двор ждёт объяснений. Нажми «Отправить объяснение», «Отозвать предложение» или «Настоять»." })
         end
         if not check.checking and (mode == "insist" or mode == "explain") then
-            return report("Маска", { "Сделка ждёт решения. /mask confirm • /mask withdraw" })
+            return report("Маска", { "Сделка ждёт решения. Нажми «Подтвердить» или «Отказаться»." })
         end
         if mode == "explain" and explanation == "" then
-            return report("Маска", { "Введи новое предложение и нажми «Отправить объяснение» или используй /mask explain." })
+            return report("Маска", { "Введи новое предложение и нажми «Отправить объяснение»." })
         end
         local session = check.session
         if session.envoy and mode == "insist" then
@@ -1124,7 +1154,7 @@ function mask.install(deps)
         end
         local scandal = exposure.expose(pair, session, assessment)
         local lines = describe_clues(assessment)
-        table.insert(lines, 1, "Двор разоблачил облик " .. session.identity .. ". Сделка отклонена.")
+        table.insert(lines, 1, "Двор разоблачил облик " .. display_name(session.form.faction,session.identity) .. ". Сделка отклонена.")
         lines[#lines + 1] = "Сделки под этим обликом доступны с хода " .. pair.exposed_until .. "."
         if scandal then announce_scandal(session, scandal, lines) end
         remember(session, "Облик раскрыт.", table.concat(lines, " "))
@@ -1206,17 +1236,17 @@ function mask.install(deps)
                 return ruler.show_conversation(ruler.counterpart)
             end
         end
-        if not can_use_mask() then return report("Маска", { "Режим выключен. /mask on — включить." }) end
+        if not can_use_mask() then return report("Маска", { "Режим выключен. Нажми «Надеть маску», чтобы включить его." }) end
         if mode == "explain" or mode == "withdraw" or mode == "insist" or mode == "confirm" then
             return answer_pending(mode, argument)
         end
         log("trace: mask status form lookup")
         local form, reason = selected_form()
         log("trace: mask status text")
-        local status = form and ("Облик: " .. ruler.identity(form.faction) .. " (" .. form.subtype .. ")")
+        local status = form and ("Облик: " .. display_name(form.faction,ruler.identity(form.faction)))
             or (reason or "Облик не выбран. Переговоры идут от лица Перевёртыша.")
         log("trace: mask status display")
-        report("Маска", { status, "/mask off — вернуться к обычным переговорам." })
+        report("Маска", { status, "Нажми «Снять маску», чтобы вернуться к обычным переговорам." })
     end
 
     local function observe_after(callback)
@@ -1453,7 +1483,7 @@ function mask.install(deps)
                 epoch = context_epoch, pending = pending }
             trace_ui("draw", blocked and "exposed" or checking and "check" or pending and "deal" or "talk")
             local history_shown, detail_shown = panel.render({
-                target = target, identity = identity, attitude = attitude, history = history, detail = detail or {},
+                target = target, identity = form and display_name(form.faction,identity) or identity, attitude = attitude, history = history, detail = detail or {},
                 faction = form and label(form.faction), envoy_turn = checking and pending.session.envoy and pending.session.envoy.returns,
                 fallback = reason or request.fallback, waiting = waiting, pending = pending, blocked = blocked,
                 speech = waiting and active.text or (pending and pending.session.text),
