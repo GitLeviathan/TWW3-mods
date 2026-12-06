@@ -1,6 +1,6 @@
 local panel = {}
 local prefix = "th_group_"
-local page_size = 8
+local page_size = 6
 
 function panel.install(deps)
     local ui, ruler, state, chat = deps.ui, deps.ruler, deps.state, deps.chat
@@ -224,7 +224,12 @@ function panel.install(deps)
                 local turn=room.activity_turn or last and last.turn
                 local detail=status_label(room)..(turn and tr(' · t.',' · х.')..turn or '')
                 if recent~='' then detail=detail..' · '..bounded(recent,24) end
-                rows[#rows+1]={key=room.id,label=(room.pinned and '★ ' or '')..bounded(room_title(room,known),40)..'\n'..bounded(detail,44)}
+                local title=room_title(room,known)
+                if room.internal_dispute_id and not room.custom_title and deps.labels and deps.labels.short_name then
+                    title=deps.labels.short_name(room.internal_dispute_from or room.members[1])..' / '
+                        ..deps.labels.short_name(room.internal_dispute_to or room.members[2])
+                end
+                rows[#rows+1]={key=room.id,label=(room.pinned and '★ ' or '')..bounded(title,28)..'\n'..bounded(detail,40)}
             end
         end
         return rows

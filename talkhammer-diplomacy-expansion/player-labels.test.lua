@@ -7,6 +7,11 @@ assert(labels.name('morathi')=='Морати','Use localized game leader rather 
 assert(labels.name('hellebron')=='Хар Ганет','Use localized faction when leader localization is unavailable')
 assert(labels.name('wh2_main_def_unknown')=='Неизвестный правитель','Never expose an unresolved internal key')
 assert(labels.faction('wh2_main_def_unknown')=='Неизвестная фракция')
+assert(labels.short_name('morathi')=='Морати')
+local compact=dofile('player-labels.lua').new({language=function() return 'ru' end,
+ world={leader_name=function(k) return k=='a' and 'Эльспет фон Дракен' or 'Верховная царица Халида' end}})
+assert(compact.short_name('a')=='Эльспет' and compact.short_name('b')=='Халида')
+assert(compact.name('b')=='Верховная царица Халида','Compact list labels must not alter full identities')
 -- The game's native string matcher is not our UTF-8 validator. In particular,
 -- never hand it a pattern containing isolated UTF-8 lead/continuation bytes.
 local native_find=string.find

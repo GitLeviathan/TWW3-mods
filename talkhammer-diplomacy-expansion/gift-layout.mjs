@@ -72,6 +72,12 @@ export function addGiftPanel(layout) {
     if (interactive !== undefined) {
       definition = definition.replace(/interactive="(?:true|false)"/, `interactive="${interactive}"`);
     }
+    if (id.startsWith('th_group_choice_')) {
+      definition = definition.replace(/font_m_font_name="[^"]*"/g, 'font_m_font_name="body"')
+        .replace(/font_m_size="[^"]*"/g, 'font_m_size="16"')
+        .replace(/fontcat_name="[^"]*"/g, 'fontcat_name="body_16"')
+        .replace(/font_m_leading="[^"]*"/g, 'font_m_leading="1"');
+    }
     if (sourceId === 'th_frame') {
       definition = definition.replace(/(offset="[^"]+")/, '$1 priority="260"');
     }
@@ -106,9 +112,9 @@ export function addGiftPanel(layout) {
   ];
   const groupPicker = clone('th_frame', 'th_group_picker', 20, 66, 1060, 314, true);
   const groupChildren = [clone('th_title', 'th_group_heading', 16, 4, 1028, 40)];
-  for (let index = 0; index < 8; index++) {
+  for (let index = 0; index < 6; index++) {
     groupChildren.push(clone('th_accept', `th_group_choice_${index + 1}`,
-      16 + index % 2 * 520, 46 + Math.floor(index / 2) * 54, 508, 48));
+      16 + index % 2 * 520, 46 + Math.floor(index / 2) * 68, 508, 64));
   }
   groupChildren.push(
     clone('th_accept', 'th_group_back', 16, 262, 140, 48),

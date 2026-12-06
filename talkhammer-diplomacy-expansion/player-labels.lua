@@ -24,7 +24,28 @@ function labels.new(deps)
     local function faction(key)
         return read(deps.localise,'factions_screen_name_'..tostring(key)) or read(world.name_of,key)
     end
+    local function short_name(key)
+        local full=read(world.leader_name,key)
+        if not full then return faction(key) or (ru() and 'Правитель' or 'Ruler') end
+        for _,prefix in ipairs({'Верховная царица ','Высшая королева ','Ведьма ','Королева ','Царица ',
+            'Верховный король ','Король ','High Queen ','Crone ','Queen ','King '}) do
+            local same=#full>=#prefix
+            for i=1,#prefix do if string.byte(full,i)~=string.byte(prefix,i) then same=false;break end end
+            if same then
+                local rest={};for i=#prefix+1,#full do rest[#rest+1]=string.char(string.byte(full,i)) end
+                full=table.concat(rest);break
+            end
+        end
+        local word={}
+        for i=1,#full do
+            local b=string.byte(full,i)
+            if b==32 then break end
+            word[#word+1]=string.char(b)
+        end
+        return #word>0 and table.concat(word) or full
+    end
     return {
+        short_name=short_name,
         name=function(key) return read(world.leader_name,key) or faction(key) or read(ruler.label_for,key)
             or (ru() and 'Неизвестный правитель' or 'Unknown ruler') end,
         region=function(key) return read(deps.localise,'regions_onscreen_'..tostring(key))
