@@ -4,7 +4,43 @@ local expansion_bonus = "the_changeling_cult_adjacent_region_expansion_chance"
 local prefix = "changeling_cult_tracker_"
 local published_regions = {}
 local published_provinces = {}
+local published_missing = {}
 local refresh_queued = false
+local map_mode, mode_button = "present", nil
+local mode_next = {present="missing", missing="all", all="present"}
+local mode_names = {present="есть культы", missing="нет культов", all="есть и нет культов"}
+
+local function update_mode()
+    common.set_context_value(prefix .. "map_mode", map_mode)
+    if not mode_button then return end
+    mode_button:SetState("active")
+    mode_button:SetTooltipText("На карте: " .. mode_names[map_mode] .. ".\nНажми: " .. mode_names[mode_next[map_mode]] .. ".", true)
+    for _, key in ipairs({"present", "missing", "all"}) do
+        local glyph = find_uicomponent(mode_button, "glyph_" .. key)
+        if glyph then glyph:SetVisible(key == map_mode) end
+    end
+end
+
+local function place_mode_button()
+    if not mode_button then return end
+    local root = core:get_ui_root()
+    local provinces = find_uicomponent(root, "tab_regions")
+    if not (provinces and provinces:Visible() and provinces:CurrentState():match("^selected")) then
+        mode_button:SetVisible(false)
+        return
+    end
+    local dropdown = find_uicomponent(root, "dropdown_regions")
+    local header = dropdown and dropdown:Visible() and find_uicomponent(dropdown, "panel", "panel_clip", "header")
+    if not (header and header:Visible()) then mode_button:SetVisible(false); return end
+    local manager = find_uicomponent(root, "cmgr_open")
+    local manager_width = 44
+    if manager then manager_width = manager:Dimensions() end
+    local width, height = mode_button:Dimensions()
+    local x, y = header:Position()
+    local header_width, header_height = header:Dimensions()
+    mode_button:MoveTo(x + header_width - manager_width - width - 16, math.floor(y + (header_height - height) / 2))
+    mode_button:SetVisible(true)
+end
 
 local function settlement_name(region)
     local key = region:name()
@@ -63,6 +99,25 @@ local function add_to_province(provinces, region, targets, chance)
     province.cults[#province.cults + 1] = settlement_name(region) .. " (" .. tostring(chance) .. "%)"
 end
 
+local function publish_missing(cult_regions)
+    local current = {}
+    local regions = cm:model():world():region_manager():region_list()
+    for i = 0, regions:num_items() - 1 do
+        local region = regions:item_at(i)
+        local key, owner = region:name(), region:owning_faction()
+        local missing = not region:is_abandoned() and not owner:is_null_interface()
+            and owner:name() ~= faction_key and not cult_regions[key]
+        current[key] = not not missing
+        if published_missing[key] ~= current[key] then
+            common.set_context_value(prefix .. "missing_" .. key, missing and "1" or "")
+        end
+    end
+    for key in pairs(published_missing) do
+        if current[key] == nil then common.set_context_value(prefix .. "missing_" .. key, "") end
+    end
+    published_missing = current
+end
+
 local function province_badges(provinces)
     local badges = {}
     for key, province in pairs(provinces) do
@@ -84,13 +139,18 @@ end
 
 local function refresh()
     if cm:get_local_faction_name(true) ~= faction_key then return end
-    local regions, provinces = {}, {}
+    local regions, provinces, cult_regions = {}, {}, {}
     local managers = cm:get_faction(faction_key):foreign_slot_managers()
     for index = 0, managers:num_items() - 1 do
         local manager = managers:item_at(index)
         local slots = manager:slots()
-        if slots:num_items() > 0 and slots:item_at(0):template_key() == cult_template then
+        local is_cult = false
+        for slot = 0, slots:num_items() - 1 do
+            if slots:item_at(slot):template_key() == cult_template then is_cult = true; break end
+        end
+        if is_cult then
             local region = manager:region()
+            cult_regions[region:name()] = true
             local targets = expansion_targets(region)
             if #targets > 0 then
                 local key = region:name()
@@ -113,6 +173,7 @@ local function refresh()
     publish("", published_regions, regions)
     publish("province_", published_provinces, province_entries)
     published_regions, published_provinces = regions, province_entries
+    publish_missing(cult_regions)
 end
 
 local function queue_refresh()
@@ -126,6 +187,23 @@ end
 
 cm:add_first_tick_callback(function()
     if cm:get_local_faction_name(true) ~= faction_key then return end
+    local saved_mode = cm:get_saved_value(prefix .. "map_mode")
+    if mode_next[saved_mode] then map_mode = saved_mode end
+    mode_button = core:get_or_create_component(prefix .. "map_mode", "ui/campaign ui/changeling_cult_tracker/map_mode.twui.xml")
+    if mode_button then
+        mode_button:PropagatePriority(80)
+        mode_button:SetInteractive(true)
+    end
+    update_mode()
+    place_mode_button()
+    cm:repeat_real_callback(place_mode_button, 100, prefix .. "map_mode_position")
+    core:add_listener(prefix .. "map_mode_click", "ComponentLClickUp", function(context)
+        return context.string == prefix .. "map_mode"
+    end, function()
+        map_mode = mode_next[map_mode]
+        cm:set_saved_value(prefix .. "map_mode", map_mode)
+        update_mode()
+    end, true)
     local function player_faction(context)
         return context:faction():name() == faction_key
     end
@@ -145,4 +223,5 @@ cm:add_first_tick_callback(function()
         core:add_listener(prefix .. event, event, predicate, queue_refresh, true)
     end
     queue_refresh()
+    if type(out) == "function" then out("CULT_TRACKER|ready|test.3|mode=" .. map_mode) end
 end)

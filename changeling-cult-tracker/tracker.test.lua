@@ -64,6 +64,24 @@ local values, listeners, scheduled = {}, {}, {}
 local local_faction_key = faction_key
 local startup
 local writes = 0
+local saved_mode="all"
+local mode_button={visible=false,SetState=function(self,v) self.state=v end,
+    SetTooltipText=function(self,v) self.tooltip=v end,SetInteractive=function() end,
+    SetVisible=function(self,v) self.visible=v end,MoveTo=function(self,x,y) self.x,self.y=x,y end,
+    Dimensions=function() return 44,44 end,PropagatePriority=function() end}
+local glyphs={}
+for _,name in ipairs({"present","missing","all"}) do glyphs["glyph_"..name]={SetVisible=function(self,v) self.visible=v end} end
+local provinces_open=true
+local ui_root={}
+local dropdown={Visible=function() return true end}
+local header={Visible=function() return true end,Position=function() return 1550,256 end,Dimensions=function() return 345,34 end}
+function find_uicomponent(parent,id)
+    if parent==mode_button then return glyphs[id] end
+    if parent==ui_root and id=="cmgr_open" then return {Dimensions=function() return 44,44 end} end
+    if parent==ui_root and id=="tab_regions" then return {Visible=function() return true end,CurrentState=function() return provinces_open and "selected" or "active" end} end
+    if parent==ui_root and id=="dropdown_regions" then return dropdown end
+    if parent==dropdown then return header end
+end
 local localized = {
     regions_onscreen_adjacent = "Альтдорф",
     regions_onscreen_center = "Первый культ",
@@ -77,6 +95,10 @@ cm = {
     add_first_tick_callback = function(_, callback) startup = callback end,
     get_local_faction_name = function() return local_faction_key end,
     get_faction = function(_, key) assert(key == faction_key); return player end,
+    model=function() return {world=function() return {region_manager=function() return {region_list=function() return list({center,adjacent,other_adjacent,abandoned,own,vacant_owner,occupied,unrelated}) end} end} end} end,
+    get_saved_value=function() return saved_mode end,
+    set_saved_value=function(_,_,value) saved_mode=value end,
+    repeat_real_callback=function(_,fn) cm.place_mode_button=fn end,
     get_regions_bonus_value = function(_, region, key)
         assert(key == "the_changeling_cult_adjacent_region_expansion_chance")
         return region.chance
@@ -84,6 +106,8 @@ cm = {
     callback = function(_, callback) scheduled[#scheduled + 1] = callback end,
 }
 core = {
+    get_ui_root=function() return ui_root end,
+    get_or_create_component=function() return mode_button end,
     add_listener = function(_, _, event, predicate, action)
         listeners[event] = function(context) if predicate(context) then action() end end
     end,
@@ -95,9 +119,21 @@ local function flush()
     for _, callback in ipairs(pending) do callback() end
 end
 
+values[context_prefix.."missing_center"]="1" -- Stale UI context from a previous campaign.
 assert(loadfile("changeling_cult_tracker.lua"))()
 startup()
 flush()
+assert(values[context_prefix.."map_mode"]=="all" and glyphs.glyph_all.visible,"Restore the saved three-state map mode")
+assert(mode_button.visible and mode_button.x==1791 and mode_button.y==251,"The round mode button sits left of the enlarged management opener")
+assert(values[context_prefix.."missing_adjacent"]=="1" and values[context_prefix.."missing_center"]~="1","Mark settlements without an actual cult")
+assert(values[context_prefix.."missing_unrelated"]=="1","An unrelated outpost is not a Changeling cult")
+assert(values[context_prefix.."missing_ruin"]~="1" and values[context_prefix.."missing_own"]~="1" and values[context_prefix.."missing_no_owner"]~="1","Exclude ruins, own settlements and null owners")
+local function cycle_mode() listeners.ComponentLClickUp({string=context_prefix.."map_mode"}) end
+cycle_mode();assert(saved_mode=="present" and glyphs.glyph_present.visible and not glyphs.glyph_all.visible)
+cycle_mode();assert(saved_mode=="missing" and glyphs.glyph_missing.visible and mode_button.tooltip:find("нет культов",1,true))
+cycle_mode();assert(saved_mode=="all" and glyphs.glyph_all.visible)
+provinces_open=false;cm.place_mode_button();assert(not mode_button.visible)
+provinces_open=true;cm.place_mode_button();assert(mode_button.visible)
 local count_key = context_prefix .. "count_center"
 local tooltip_key = context_prefix .. "tooltip_center"
 local province_count = context_prefix .. "province_count_province_one"
@@ -142,6 +178,8 @@ other_adjacent.owner = player
 listeners.ForeignSlotManagerCreatedEvent({requesting_faction = function() return player end})
 flush()
 assert(values[count_key] == "" and values[tooltip_key] == "", "clear the label when all targets are gone")
+assert(values[context_prefix.."missing_center"]~="1" and values[context_prefix.."missing_occupied"]~="1","A cult with no expansion targets must not become an absent cult")
+assert(values[context_prefix.."missing_adjacent"]=="" and values[context_prefix.."missing_new_settlement"]=="","Creating a cult or gaining ownership clears its missing marker")
 assert(values[province_count] == "" and values[province_tooltip] == "", "hide the province badge when no targets remain")
 
 adjacent.cult = nil
@@ -149,6 +187,7 @@ table.remove(cults)
 listeners.ForeignSlotManagerRemovedEvent({owner = function() return player end})
 flush()
 assert(values[count_key] == "1", "restored targets return to the label")
+assert(values[context_prefix.."missing_adjacent"]=="1","Removing a cult restores its missing marker")
 assert(values[province_count] == "1")
 
 table.remove(cults, 1)
@@ -156,6 +195,9 @@ listeners.ForeignSlotManagerRemovedEvent({owner = function() return player end})
 flush()
 assert(values[count_key] == "" and values[tooltip_key] == "", "clear the label after removing its cult")
 
+saved_mode="unknown"
+assert(loadfile("changeling_cult_tracker.lua"))();startup();flush()
+assert(values[context_prefix.."map_mode"]=="present","An invalid saved mode falls back to existing cults")
 local_faction_key = "other"
 local prior_writes = writes
 listeners.RegionFactionChangeEvent()

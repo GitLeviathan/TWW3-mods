@@ -7,6 +7,7 @@ import { zstdDecompressSync } from 'node:zlib';
 const gameData = process.argv[2] ?? 'D:/Steam/steamapps/common/Total War WARHAMMER III/data';
 const layoutPath = 'ui\\campaign ui\\city_info_bar.twui.xml';
 const provinceLayoutPath = 'ui\\campaign ui\\dropdown_regions.twui.xml';
+const modeLayoutPath = 'ui\\campaign ui\\changeling_cult_tracker\\map_mode.twui.xml';
 const scriptPath = 'script\\campaign\\mod\\changeling_cult_tracker.lua';
 
 async function readStockLayout(packPath, layoutPath) {
@@ -99,6 +100,41 @@ function addProvinceBadges(layout, badge) {
   return appendDefinitions(withLinks, definitions, newline);
 }
 
+function addMapModes(layout, missing) {
+  const newline = layout.includes('\r\n') ? '\r\n' : '\n';
+  const hierarchyEnd = layout.indexOf('</hierarchy>');
+  const hierarchy = layout.slice(0, hierarchyEnd);
+  const missingRef = missing.match(/^<(\w+)\r?\n\s+this="([A-F0-9-]+)"/);
+  const foreignEnd = /^([\t ]*)<\/foreign_slot_holder>\r?$/m;
+  if (!missingRef || hierarchyEnd < 0 || !foreignEnd.test(hierarchy) || layout.includes(missingRef[1])) {
+    throw new Error('Missing native foreign-slot holder anchor');
+  }
+  // The engine manages foreign_slot_holder children (smoke first, icon second).
+  // A separate sibling in icon_holder participates in its native HorizontalList.
+  layout = hierarchy.replace(foreignEnd, (closing, indent) =>
+    `${closing}${newline}${indent}<${missingRef[1]} this="${missingRef[2]}"/>`)
+    + appendDefinitions(layout.slice(hierarchyEnd), [missing], newline);
+  const callback = `<callback_with_context callback_id="ContextVisibilitySetter" context_object_id="CcoCampaignSettlement"
+    context_function_id="PlayersFaction.FactionRecordContext.Key != &quot;wh3_dlc24_tze_the_deceivers&quot; || ScriptObjectContext(&quot;changeling_cult_tracker_map_mode&quot;).StringValue != &quot;missing&quot;">
+    <child_m_user_properties><property name="event0" value="ScriptObjectValueUpdated"/></child_m_user_properties>
+  </callback_with_context>`;
+  for (const [tag, guid] of [
+    ['icon', '40B475B7-BE32-4A30-A4669DBEB6EA4065'],
+    ['smoke_particle_emitter', 'E4822C10-7491-4EA0-BC21EB74F655A90A'],
+  ]) {
+    const component = new RegExp(`<${tag}\\s+this="${guid}"\\s+id="${tag}"[\\s\\S]*?<\\/${tag}>`);
+    if (!component.test(layout)) throw new Error(`Missing native cult ${tag}`);
+    layout = layout.replace(component, (definition) => {
+      const callbacks = callback.split('\n').map(line => '\t\t\t\t' + line).join(newline);
+      if (definition.includes('</callbackwithcontextlist>')) {
+        return definition.replace('</callbackwithcontextlist>', `${callbacks}${newline}\t\t\t</callbackwithcontextlist>`);
+      }
+      return definition.replace('<componentimages>', `<callbackwithcontextlist>${newline}${callbacks}${newline}\t\t\t</callbackwithcontextlist>${newline}\t\t\t<componentimages>`);
+    });
+  }
+  return layout;
+}
+
 function buildPack(entries) {
   const header = Buffer.alloc(28);
   header.write('PFH5');
@@ -114,16 +150,28 @@ function buildPack(entries) {
 }
 
 const uiPack = join(gameData, 'ui3.pack');
-const [layout, provinces, badge, script] = await Promise.all([
+const [layout, provinces, badge, script, missing, mode] = await Promise.all([
   readStockLayout(uiPack, layoutPath),
   readStockLayout(uiPack, provinceLayoutPath),
   readFile(new URL('./badge.xml', import.meta.url), 'utf8'),
   readFile(new URL('./changeling_cult_tracker.lua', import.meta.url), 'utf8'),
+  readFile(new URL('./missing-marker.xml', import.meta.url), 'utf8'),
+  readFile(new URL('./map-mode.xml', import.meta.url), 'utf8'),
 ]);
 const output = new URL('./changeling_cult_tracker.pack', import.meta.url);
-await writeFile(output, buildPack([
+const cityBadge = badge.replace('StringValue != &quot;&quot;">',
+  'StringValue != &quot;&quot; &amp;&amp; ScriptObjectContext(&quot;changeling_cult_tracker_map_mode&quot;).StringValue != &quot;missing&quot;">');
+if (cityBadge === badge) throw new Error('Missing city badge visibility anchor');
+const entries = [
   [scriptPath, Buffer.from(script.replaceAll('\r\n', '\n'))],
-  [layoutPath, Buffer.from(addBadge(layout, badge))],
+  [layoutPath, Buffer.from(addMapModes(addBadge(layout, cityBadge), missing))],
   [provinceLayoutPath, Buffer.from(addProvinceBadges(provinces, badge))],
-]));
+  [modeLayoutPath, Buffer.from(mode)],
+];
+await writeFile(output, buildPack(entries));
+for (const [name, contents] of entries) {
+  const readback = await readStockLayout(fileURLToPath(output), name);
+  if (!Buffer.from(readback).equals(contents)) throw new Error(`Pack readback differs: ${name}`);
+}
 console.log(fileURLToPath(output));
+console.log(`Read back ${entries.length} entries; SHA-256 ${createHash('sha256').update(await readFile(output)).digest('hex')}`);
