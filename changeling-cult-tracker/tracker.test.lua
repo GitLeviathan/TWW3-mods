@@ -64,6 +64,9 @@ local values, listeners, scheduled = {}, {}, {}
 local local_faction_key = faction_key
 local startup
 local writes = 0
+local revision_snapshots={}
+local tracker_logs={}
+out=setmetatable({}, {__call=function(_,value) tracker_logs[#tracker_logs+1]=value end})
 local saved_mode="all"
 local mode_button={visible=false,SetState=function(self,v) self.state=v end,
     SetTooltipText=function(self,v) self.tooltip=v end,SetInteractive=function() end,
@@ -89,7 +92,14 @@ local localized = {
 }
 common = {
     get_localised_string = function(key) return localized[key] or key end,
-    set_context_value = function(key, value) writes = writes + 1; values[key] = value end,
+    set_context_value = function(key, value)
+        writes = writes + 1; values[key] = value
+        if key==context_prefix.."revision" then
+            local snapshot={}
+            for name,item in pairs(values) do snapshot[name]=item end
+            revision_snapshots[value]=snapshot
+        end
+    end,
 }
 cm = {
     add_first_tick_callback = function(_, callback) startup = callback end,
@@ -123,6 +133,8 @@ values[context_prefix.."missing_center"]="1" -- Stale UI context from a previous
 assert(loadfile("changeling_cult_tracker.lua"))()
 startup()
 flush()
+assert(#tracker_logs>0 and tracker_logs[1]:find("CULT_TRACKER|ready|test.4",1,true),"Log startup with the game's callable out table")
+assert(tonumber(values[context_prefix.."revision"])>0,"Publish a keyed revision after the initial map data")
 assert(values[context_prefix.."map_mode"]=="all" and glyphs.glyph_all.visible,"Restore the saved three-state map mode")
 assert(mode_button.visible and mode_button.x==1791 and mode_button.y==251,"The round mode button sits left of the enlarged management opener")
 assert(values[context_prefix.."missing_adjacent"]=="1" and values[context_prefix.."missing_center"]~="1","Mark settlements without an actual cult")
@@ -161,11 +173,13 @@ flush()
 assert(values[context_prefix .. "province_count_province_two"] == "")
 
 local prior_writes = writes
+local unchanged_revision=values[context_prefix.."revision"]
 listeners.RegionFactionChangeEvent()
 listeners.RegionFactionChangeEvent()
 assert(#scheduled == 1, "coalesce events from the same update")
 flush()
 assert(writes == prior_writes, "do not republish unchanged values")
+assert(values[context_prefix.."revision"]==unchanged_revision,"Do not send redundant cross-context updates")
 
 center.chance = 10
 listeners.ForeignSlotBuildingCompleteEvent({slot_manager = function() return {faction = function() return player end} end})
@@ -174,12 +188,16 @@ assert(values[tooltip_key]:find("10%", 1, true))
 assert(values[province_tooltip]:find("Первый культ (10%)", 1, true))
 
 cults[#cults + 1] = add_cult(adjacent)
+local previous_revision=tonumber(values[context_prefix.."revision"])
 other_adjacent.owner = player
 listeners.ForeignSlotManagerCreatedEvent({requesting_faction = function() return player end})
 flush()
 assert(values[count_key] == "" and values[tooltip_key] == "", "clear the label when all targets are gone")
 assert(values[context_prefix.."missing_center"]~="1" and values[context_prefix.."missing_occupied"]~="1","A cult with no expansion targets must not become an absent cult")
 assert(values[context_prefix.."missing_adjacent"]=="" and values[context_prefix.."missing_new_settlement"]=="","Creating a cult or gaining ownership clears its missing marker")
+assert(tonumber(values[context_prefix.."revision"])>previous_revision,"Notify map callbacks after missing flags have changed")
+assert(revision_snapshots[values[context_prefix.."revision"]][context_prefix.."missing_adjacent"]=="",
+    "A revision callback must see the finished data, rather than the previous missing marker")
 assert(values[province_count] == "" and values[province_tooltip] == "", "hide the province badge when no targets remain")
 
 adjacent.cult = nil

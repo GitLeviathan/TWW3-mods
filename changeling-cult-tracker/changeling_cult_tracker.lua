@@ -7,6 +7,8 @@ local published_provinces = {}
 local published_missing = {}
 local refresh_queued = false
 local map_mode, mode_button = "present", nil
+local revision = 0
+local missing_count = 0
 local mode_next = {present="missing", missing="all", all="present"}
 local mode_names = {present="есть культы", missing="нет культов", all="есть и нет культов"}
 
@@ -69,21 +71,26 @@ end
 
 local function publish(scope, previous, current)
     local context_prefix = prefix .. scope
+    local changed = false
     for key, item in pairs(current) do
         local old = previous[key]
         if not old or old.tooltip ~= item.tooltip then
             common.set_context_value(context_prefix .. "tooltip_" .. key, item.tooltip)
+            changed = true
         end
         if not old or old.count ~= item.count then
             common.set_context_value(context_prefix .. "count_" .. key, item.count)
+            changed = true
         end
     end
     for key in pairs(previous) do
         if not current[key] then
             common.set_context_value(context_prefix .. "tooltip_" .. key, "")
             common.set_context_value(context_prefix .. "count_" .. key, "")
+            changed = true
         end
     end
+    return changed
 end
 
 local function add_to_province(provinces, region, targets, chance)
@@ -101,6 +108,8 @@ end
 
 local function publish_missing(cult_regions)
     local current = {}
+    local changed = false
+    missing_count = 0
     local regions = cm:model():world():region_manager():region_list()
     for i = 0, regions:num_items() - 1 do
         local region = regions:item_at(i)
@@ -108,14 +117,20 @@ local function publish_missing(cult_regions)
         local missing = not region:is_abandoned() and not owner:is_null_interface()
             and owner:name() ~= faction_key and not cult_regions[key]
         current[key] = not not missing
+        if missing then missing_count = missing_count + 1 end
         if published_missing[key] ~= current[key] then
             common.set_context_value(prefix .. "missing_" .. key, missing and "1" or "")
+            changed = true
         end
     end
     for key in pairs(published_missing) do
-        if current[key] == nil then common.set_context_value(prefix .. "missing_" .. key, "") end
+        if current[key] == nil then
+            common.set_context_value(prefix .. "missing_" .. key, "")
+            changed = true
+        end
     end
     published_missing = current
+    return changed
 end
 
 local function province_badges(provinces)
@@ -170,10 +185,16 @@ local function refresh()
         end
     end
     local province_entries = province_badges(provinces)
-    publish("", published_regions, regions)
-    publish("province_", published_provinces, province_entries)
+    local city_changed = publish("", published_regions, regions)
+    local province_changed = publish("province_", published_provinces, province_entries)
     published_regions, published_provinces = regions, province_entries
-    publish_missing(cult_regions)
+    local missing_changed = publish_missing(cult_regions)
+    if city_changed or province_changed or missing_changed then
+        -- Cross-context CCO callbacks listen to this keyed event after all data is ready.
+        revision = revision + 1
+        common.set_context_value(prefix .. "revision", tostring(revision))
+        if out then out("CULT_TRACKER|refresh|revision=" .. revision .. "|missing=" .. missing_count) end
+    end
 end
 
 local function queue_refresh()
@@ -189,6 +210,7 @@ cm:add_first_tick_callback(function()
     if cm:get_local_faction_name(true) ~= faction_key then return end
     local saved_mode = cm:get_saved_value(prefix .. "map_mode")
     if mode_next[saved_mode] then map_mode = saved_mode end
+    common.set_context_value(prefix .. "revision", "0")
     mode_button = core:get_or_create_component(prefix .. "map_mode", "ui/campaign ui/changeling_cult_tracker/map_mode.twui.xml")
     if mode_button then
         mode_button:PropagatePriority(80)
@@ -203,6 +225,7 @@ cm:add_first_tick_callback(function()
         map_mode = mode_next[map_mode]
         cm:set_saved_value(prefix .. "map_mode", map_mode)
         update_mode()
+        if out then out("CULT_TRACKER|mode|" .. map_mode .. "|revision=" .. revision .. "|missing=" .. missing_count) end
     end, true)
     local function player_faction(context)
         return context:faction():name() == faction_key
@@ -223,5 +246,5 @@ cm:add_first_tick_callback(function()
         core:add_listener(prefix .. event, event, predicate, queue_refresh, true)
     end
     queue_refresh()
-    if type(out) == "function" then out("CULT_TRACKER|ready|test.3|mode=" .. map_mode) end
+    if out then out("CULT_TRACKER|ready|test.4|mode=" .. map_mode) end
 end)

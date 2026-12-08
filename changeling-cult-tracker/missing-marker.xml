@@ -12,7 +12,10 @@
     <callbackwithcontextlist>
         <callback_with_context callback_id="ContextVisibilitySetter" context_object_id="CcoCampaignSettlement"
             context_function_id="PlayersFaction.FactionRecordContext.Key == &quot;wh3_dlc24_tze_the_deceivers&quot; &amp;&amp; (ScriptObjectContext(&quot;changeling_cult_tracker_map_mode&quot;).StringValue == &quot;missing&quot; || ScriptObjectContext(&quot;changeling_cult_tracker_map_mode&quot;).StringValue == &quot;all&quot;) &amp;&amp; ScriptObjectContext(&quot;changeling_cult_tracker_missing_&quot; + RegionRecordKey).StringValue == &quot;1&quot;">
-            <child_m_user_properties><property name="event0" value="ScriptObjectValueUpdated"/></child_m_user_properties>
+            <child_m_user_properties>
+                <property name="event0" value="ScriptObjectValueUpdatedchangeling_cult_tracker_map_mode"/>
+                <property name="event1" value="ScriptObjectValueUpdatedchangeling_cult_tracker_revision"/>
+            </child_m_user_properties>
         </callback_with_context>
     </callbackwithcontextlist>
     <componentimages>
@@ -22,7 +25,7 @@
     <states>
         <default this="AC000002-7D8B-4A98-ABCD000000000001" uniqueguid="AC000002-7D8B-4A98-ABCD000000000001"
             name="default" width="40" height="40" interactive="true" disabled="true"
-            shader_name="set_greyscale_t0" shadervars="0.70,1.00,0.00,0.00">
+            shader_name="set_greyscale_t0" shadervars="1.00,1.00,0.00,0.00">
             <imagemetrics><image this="AC000004-7D8B-4A98-ABCD000000000001" uniqueguid="AC000004-7D8B-4A98-ABCD000000000001"
                 componentimage="AC000003-7D8B-4A98-ABCD000000000001" width="40" height="40"/></imagemetrics>
         </default>

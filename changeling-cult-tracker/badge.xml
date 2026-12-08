@@ -15,7 +15,7 @@
             context_object_id="CcoCampaignSettlement"
             context_function_id="ScriptObjectContext(&quot;changeling_cult_tracker_count_&quot; + RegionRecordKey).StringValue">
             <child_m_user_properties>
-                <property name="event0" value="ScriptObjectValueUpdated"/>
+                <property name="event0" value="ScriptObjectValueUpdatedchangeling_cult_tracker_revision"/>
             </child_m_user_properties>
         </callback_with_context>
         <callback_with_context
@@ -23,7 +23,7 @@
             context_object_id="CcoCampaignSettlement"
             context_function_id="PlayersFaction.FactionRecordContext.Key == &quot;wh3_dlc24_tze_the_deceivers&quot; &amp;&amp; ScriptObjectContext(&quot;changeling_cult_tracker_count_&quot; + RegionRecordKey).StringValue != &quot;&quot;">
             <child_m_user_properties>
-                <property name="event0" value="ScriptObjectValueUpdated"/>
+                <property name="event0" value="ScriptObjectValueUpdatedchangeling_cult_tracker_revision"/>
             </child_m_user_properties>
         </callback_with_context>
         <callback_with_context
@@ -31,7 +31,7 @@
             context_object_id="CcoCampaignSettlement"
             context_function_id="ScriptObjectContext(&quot;changeling_cult_tracker_tooltip_&quot; + RegionRecordKey).StringValue">
             <child_m_user_properties>
-                <property name="event0" value="ScriptObjectValueUpdated"/>
+                <property name="event0" value="ScriptObjectValueUpdatedchangeling_cult_tracker_revision"/>
             </child_m_user_properties>
         </callback_with_context>
     </callbackwithcontextlist>

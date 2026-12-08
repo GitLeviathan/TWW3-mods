@@ -84,7 +84,8 @@ function addProvinceBadges(layout, badge) {
       .replaceAll('="19"', '="16"')
       .replaceAll('CcoCampaignSettlement', 'CcoCampaignProvince')
       .replaceAll('RegionRecordKey', 'Key')
-      .replaceAll('changeling_cult_tracker_', 'changeling_cult_tracker_province_')
+      .replaceAll('changeling_cult_tracker_count_', 'changeling_cult_tracker_province_count_')
+      .replaceAll('changeling_cult_tracker_tooltip_', 'changeling_cult_tracker_province_tooltip_')
       .replace(/[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{16}/g, (guid) => {
         const hex = createHash('sha256').update(iconGuid + guid).digest('hex').slice(0, 32).toUpperCase();
         return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16)}`;
@@ -114,9 +115,14 @@ function addMapModes(layout, missing) {
   layout = hierarchy.replace(foreignEnd, (closing, indent) =>
     `${closing}${newline}${indent}<${missingRef[1]} this="${missingRef[2]}"/>`)
     + appendDefinitions(layout.slice(hierarchyEnd), [missing], newline);
+  // Cross-context ScriptObject reads need key-suffixed global events, as in the
+  // stock nemesis-crown and Khorne UI. The generic event is local to CcoScriptObject.
   const callback = `<callback_with_context callback_id="ContextVisibilitySetter" context_object_id="CcoCampaignSettlement"
     context_function_id="PlayersFaction.FactionRecordContext.Key != &quot;wh3_dlc24_tze_the_deceivers&quot; || ScriptObjectContext(&quot;changeling_cult_tracker_map_mode&quot;).StringValue != &quot;missing&quot;">
-    <child_m_user_properties><property name="event0" value="ScriptObjectValueUpdated"/></child_m_user_properties>
+    <child_m_user_properties>
+      <property name="event0" value="ScriptObjectValueUpdatedchangeling_cult_tracker_map_mode"/>
+      <property name="event1" value="ScriptObjectValueUpdatedchangeling_cult_tracker_revision"/>
+    </child_m_user_properties>
   </callback_with_context>`;
   for (const [tag, guid] of [
     ['icon', '40B475B7-BE32-4A30-A4669DBEB6EA4065'],
@@ -160,7 +166,9 @@ const [layout, provinces, badge, script, missing, mode] = await Promise.all([
 ]);
 const output = new URL('./changeling_cult_tracker.pack', import.meta.url);
 const cityBadge = badge.replace('StringValue != &quot;&quot;">',
-  'StringValue != &quot;&quot; &amp;&amp; ScriptObjectContext(&quot;changeling_cult_tracker_map_mode&quot;).StringValue != &quot;missing&quot;">');
+  'StringValue != &quot;&quot; &amp;&amp; ScriptObjectContext(&quot;changeling_cult_tracker_map_mode&quot;).StringValue != &quot;missing&quot;">')
+  .replace(/(callback_id="ContextVisibilitySetter"[\s\S]*?<child_m_user_properties>)/,
+    '$1<property name="event1" value="ScriptObjectValueUpdatedchangeling_cult_tracker_map_mode"/>');
 if (cityBadge === badge) throw new Error('Missing city badge visibility anchor');
 const entries = [
   [scriptPath, Buffer.from(script.replaceAll('\r\n', '\n'))],

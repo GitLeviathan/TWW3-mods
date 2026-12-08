@@ -24,9 +24,9 @@
         soundcategory="UI_GBL_TMP_Round_Small_Button"
         currentstate="AD000002-7D8B-4A98-ABCD000000000001" defaultstate="AD000002-7D8B-4A98-ABCD000000000001">
       <componentimages>
-        <component_image this="AD000005-7D8B-4A98-ABCD000000000001" uniqueguid="AD000005-7D8B-4A98-ABCD000000000001" imagepath="ui/skins/default/button_round_small_active.png"/>
-        <component_image this="AD000006-7D8B-4A98-ABCD000000000001" uniqueguid="AD000006-7D8B-4A98-ABCD000000000001" imagepath="ui/skins/default/button_round_small_selected.png"/>
-        <component_image this="AD000007-7D8B-4A98-ABCD000000000001" uniqueguid="AD000007-7D8B-4A98-ABCD000000000001" imagepath="ui/skins/default/button_round_small_inactive.png"/>
+        <component_image this="AD000005-7D8B-4A98-ABCD000000000001" uniqueguid="AD000005-7D8B-4A98-ABCD000000000001" imagepath="ui/skins/default/button_round_medium_active.png"/>
+        <component_image this="AD000006-7D8B-4A98-ABCD000000000001" uniqueguid="AD000006-7D8B-4A98-ABCD000000000001" imagepath="ui/skins/default/button_round_medium_selected.png"/>
+        <component_image this="AD000007-7D8B-4A98-ABCD000000000001" uniqueguid="AD000007-7D8B-4A98-ABCD000000000001" imagepath="ui/skins/default/button_round_medium_inactive.png"/>
       </componentimages>
       <states>
         <active this="AD000002-7D8B-4A98-ABCD000000000001" uniqueguid="AD000002-7D8B-4A98-ABCD000000000001" name="active" width="44" height="44" interactive="true">
@@ -43,24 +43,24 @@
     <glyph_present this="AD000010-7D8B-4A98-ABCD000000000001" uniqueguid="AD000010-7D8B-4A98-ABCD000000000001" id="glyph_present"
         offset="9.00,6.00" allowhorizontalresize="false" allowverticalresize="false"
         currentstate="AD000011-7D8B-4A98-ABCD000000000001" defaultstate="AD000011-7D8B-4A98-ABCD000000000001">
-      <componentimages><component_image this="AD000012-7D8B-4A98-ABCD000000000001" uniqueguid="AD000012-7D8B-4A98-ABCD000000000001" imagepath="ui/skins/wh3_dlc24_tze_the_deceivers/icon_foreign_slot_small.png"/></componentimages>
-      <states><default this="AD000011-7D8B-4A98-ABCD000000000001" uniqueguid="AD000011-7D8B-4A98-ABCD000000000001" name="default" width="26" height="26" interactive="false">
+      <componentimages><component_image this="AD000012-7D8B-4A98-ABCD000000000001" uniqueguid="AD000012-7D8B-4A98-ABCD000000000001" imagepath="ui/skins/wh3_dlc24_tze_the_deceivers/wh3_dae_cult_building.png"/></componentimages>
+      <states><default this="AD000011-7D8B-4A98-ABCD000000000001" uniqueguid="AD000011-7D8B-4A98-ABCD000000000001" name="default" width="26" height="26" interactive="false" shader_name="brighten_t0" shadervars="1.00,1.00,0.00,0.00">
         <imagemetrics><image this="AD000013-7D8B-4A98-ABCD000000000001" uniqueguid="AD000013-7D8B-4A98-ABCD000000000001" componentimage="AD000012-7D8B-4A98-ABCD000000000001" width="26" height="26"/></imagemetrics>
       </default></states>
     </glyph_present>
     <glyph_missing this="AD000020-7D8B-4A98-ABCD000000000001" uniqueguid="AD000020-7D8B-4A98-ABCD000000000001" id="glyph_missing"
         offset="9.00,6.00" visible="false" allowhorizontalresize="false" allowverticalresize="false"
         currentstate="AD000021-7D8B-4A98-ABCD000000000001" defaultstate="AD000021-7D8B-4A98-ABCD000000000001">
-      <componentimages><component_image this="AD000022-7D8B-4A98-ABCD000000000001" uniqueguid="AD000022-7D8B-4A98-ABCD000000000001" imagepath="ui/skins/wh3_dlc24_tze_the_deceivers/icon_foreign_slot_small.png"/></componentimages>
-      <states><default this="AD000021-7D8B-4A98-ABCD000000000001" uniqueguid="AD000021-7D8B-4A98-ABCD000000000001" name="default" width="26" height="26" interactive="false" shader_name="set_greyscale_t0" shadervars="0.70,1.00,0.00,0.00">
+      <componentimages><component_image this="AD000022-7D8B-4A98-ABCD000000000001" uniqueguid="AD000022-7D8B-4A98-ABCD000000000001" imagepath="ui/skins/wh3_dlc24_tze_the_deceivers/wh3_dae_cult_building.png"/></componentimages>
+      <states><default this="AD000021-7D8B-4A98-ABCD000000000001" uniqueguid="AD000021-7D8B-4A98-ABCD000000000001" name="default" width="26" height="26" interactive="false" shader_name="set_greyscale_t0" shadervars="1.00,1.00,0.00,0.00">
         <imagemetrics><image this="AD000023-7D8B-4A98-ABCD000000000001" uniqueguid="AD000023-7D8B-4A98-ABCD000000000001" componentimage="AD000022-7D8B-4A98-ABCD000000000001" width="26" height="26"/></imagemetrics>
       </default></states>
     </glyph_missing>
     <glyph_all this="AD000030-7D8B-4A98-ABCD000000000001" uniqueguid="AD000030-7D8B-4A98-ABCD000000000001" id="glyph_all"
         offset="9.00,6.00" visible="false" allowhorizontalresize="false" allowverticalresize="false"
         currentstate="AD000031-7D8B-4A98-ABCD000000000001" defaultstate="AD000031-7D8B-4A98-ABCD000000000001">
-      <componentimages><component_image this="AD000032-7D8B-4A98-ABCD000000000001" uniqueguid="AD000032-7D8B-4A98-ABCD000000000001" imagepath="ui/skins/wh3_dlc24_tze_the_deceivers/icon_foreign_slot_small.png"/></componentimages>
-      <states><default this="AD000031-7D8B-4A98-ABCD000000000001" uniqueguid="AD000031-7D8B-4A98-ABCD000000000001" name="default" width="26" height="26" interactive="false">
+      <componentimages><component_image this="AD000032-7D8B-4A98-ABCD000000000001" uniqueguid="AD000032-7D8B-4A98-ABCD000000000001" imagepath="ui/skins/wh3_dlc24_tze_the_deceivers/wh3_dae_cult_building.png"/></componentimages>
+      <states><default this="AD000031-7D8B-4A98-ABCD000000000001" uniqueguid="AD000031-7D8B-4A98-ABCD000000000001" name="default" width="26" height="26" interactive="false" shader_name="brighten_t0" shadervars="1.00,1.00,0.00,0.00">
         <imagemetrics><image this="AD000033-7D8B-4A98-ABCD000000000001" uniqueguid="AD000033-7D8B-4A98-ABCD000000000001" componentimage="AD000032-7D8B-4A98-ABCD000000000001" width="26" height="26"/></imagemetrics>
       </default></states>
     </glyph_all>
@@ -72,8 +72,8 @@
     <glyph_all_right_gray this="AD000050-7D8B-4A98-ABCD000000000001" uniqueguid="AD000050-7D8B-4A98-ABCD000000000001" id="glyph_all_right_gray"
         offset="-13.00,0.00" allowhorizontalresize="false" allowverticalresize="false"
         currentstate="AD000051-7D8B-4A98-ABCD000000000001" defaultstate="AD000051-7D8B-4A98-ABCD000000000001">
-      <componentimages><component_image this="AD000052-7D8B-4A98-ABCD000000000001" uniqueguid="AD000052-7D8B-4A98-ABCD000000000001" imagepath="ui/skins/wh3_dlc24_tze_the_deceivers/icon_foreign_slot_small.png"/></componentimages>
-      <states><default this="AD000051-7D8B-4A98-ABCD000000000001" uniqueguid="AD000051-7D8B-4A98-ABCD000000000001" name="default" width="26" height="26" interactive="false" shader_name="set_greyscale_t0" shadervars="0.70,1.00,0.00,0.00">
+      <componentimages><component_image this="AD000052-7D8B-4A98-ABCD000000000001" uniqueguid="AD000052-7D8B-4A98-ABCD000000000001" imagepath="ui/skins/wh3_dlc24_tze_the_deceivers/wh3_dae_cult_building.png"/></componentimages>
+      <states><default this="AD000051-7D8B-4A98-ABCD000000000001" uniqueguid="AD000051-7D8B-4A98-ABCD000000000001" name="default" width="26" height="26" interactive="false" shader_name="set_greyscale_t0" shadervars="1.00,1.00,0.00,0.00">
         <imagemetrics><image this="AD000053-7D8B-4A98-ABCD000000000001" uniqueguid="AD000053-7D8B-4A98-ABCD000000000001" componentimage="AD000052-7D8B-4A98-ABCD000000000001" width="26" height="26"/></imagemetrics>
       </default></states>
     </glyph_all_right_gray>

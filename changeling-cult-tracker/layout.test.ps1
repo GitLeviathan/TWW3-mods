@@ -48,6 +48,7 @@ foreach ($id in @('glyph_present', 'glyph_missing', 'glyph_all')) {
 }
 $missingGlyph = Component $mode 'glyph_missing'
 Assert ($missingGlyph.states.FirstChild.shader_name -eq 'set_greyscale_t0') 'Missing glyph must use native gray shader'
+Assert ($missingGlyph.states.FirstChild.shadervars -eq '1.00,1.00,0.00,0.00') 'Missing glyph must retain full brightness rather than disabled dimming'
 $clip = Component $mode 'glyph_all_right_clip'
 Assert ($clip.clipchildren -eq 'true' -and $clip.offset -eq '13.00,0.00' -and $clip.states.FirstChild.width -eq '13') 'All-mode right half must be clipped'
 $right = Component $mode 'glyph_all_right_gray'
@@ -62,7 +63,7 @@ Assert ($cult.ChildNodes[0].FirstChild.Name -eq 'template_particle') 'Native smo
 $missing = Component $city 'changeling_cult_missing'
 Assert ($missing.states.FirstChild.width -eq '40' -and $missing.states.FirstChild.height -eq '40') 'Missing marker dimensions differ from native icon'
 Assert ($missing.componentimages.FirstChild.imagepath -eq 'ui/skins/wh3_dlc24_tze_the_deceivers/wh3_dae_cult_building.png') 'Missing marker uses wrong cult image'
-Assert ($missing.states.FirstChild.shader_name -eq 'set_greyscale_t0' -and $missing.states.FirstChild.shadervars -eq '0.70,1.00,0.00,0.00') 'Missing marker gray shader differs from native precedent'
+Assert ($missing.states.FirstChild.shader_name -eq 'set_greyscale_t0' -and $missing.states.FirstChild.shadervars -eq '1.00,1.00,0.00,0.00') 'Missing marker must use full-bright native gray shader'
 $missingVisibility = Visibility $missing
 Assert ($missingVisibility.context_function_id.Contains('changeling_cult_tracker_missing_') -and $missingVisibility.context_function_id.Contains('RegionRecordKey')) 'Missing marker must depend on per-region published status'
 Assert ($missingVisibility.context_function_id.Contains('"missing"') -and $missingVisibility.context_function_id.Contains('"all"')) 'Missing marker must follow missing and all modes'
@@ -70,12 +71,24 @@ foreach ($guid in @('40B475B7-BE32-4A30-A4669DBEB6EA4065', 'E4822C10-7491-4EA0-B
     $native = $city.SelectSingleNode("/layout/components/*[@this='$guid']")
     $visible = Visibility $native
     Assert ($null -ne $visible -and $visible.context_function_id.Contains('!= "missing"') -and $visible.context_function_id.Contains('PlayersFaction.FactionRecordContext.Key !=')) 'Native blue icon/smoke must be hidden only for deceivers missing mode'
-    Assert ($visible.child_m_user_properties.property.value -eq 'ScriptObjectValueUpdated') 'Native visibility must update when map mode changes'
+    $events=@($visible.child_m_user_properties.property | ForEach-Object { $_.value })
+    Assert ($events -contains 'ScriptObjectValueUpdatedchangeling_cult_tracker_map_mode') 'Cross-context native visibility must subscribe to the keyed map-mode event'
 }
 $smoke = $city.SelectSingleNode('/layout/components/*[@this="E4822C10-7491-4EA0-BC21EB74F655A90A"]')
 Assert ($smoke.SelectNodes('callbackwithcontextlist/callback_with_context[@callback_id="LineParticleEmitter"]').Count -eq 1) 'Native smoke emitter callback lost'
 Assert ((Visibility (Component $city 'changeling_cult_target_count')).context_function_id.Contains('!= "missing"')) 'City count must disappear in missing mode'
 foreach ($badge in $province.SelectNodes('/layout/components/changeling_cult_province_count')) {
     Assert (-not (Visibility $badge).context_function_id.Contains('map_mode')) 'Province badge must not depend on map mode'
+    foreach($callback in $badge.callbackwithcontextlist.ChildNodes){
+        $events=@($callback.child_m_user_properties.property | ForEach-Object { $_.value })
+        Assert ($events -contains 'ScriptObjectValueUpdatedchangeling_cult_tracker_revision') 'Province callbacks must receive the keyed data revision event'
+    }
+}
+$missingEvents=@($missingVisibility.child_m_user_properties.property | ForEach-Object { $_.value })
+Assert ($missingEvents -contains 'ScriptObjectValueUpdatedchangeling_cult_tracker_map_mode' -and $missingEvents -contains 'ScriptObjectValueUpdatedchangeling_cult_tracker_revision') 'Missing-marker visibility must follow keyed mode and data events'
+$cityBadge=Component $city 'changeling_cult_target_count'
+foreach($callback in $cityBadge.callbackwithcontextlist.ChildNodes){
+    $events=@($callback.child_m_user_properties.property | ForEach-Object { $_.value })
+    Assert ($events -contains 'ScriptObjectValueUpdatedchangeling_cult_tracker_revision') 'City badge callbacks must receive the keyed data revision event'
 }
 Write-Output 'PASS: parsed all pack XML; native hierarchy, markers, mode button and province isolation verified'
