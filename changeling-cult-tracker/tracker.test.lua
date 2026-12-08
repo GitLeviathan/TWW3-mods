@@ -73,7 +73,7 @@ local mode_button={visible=false,SetState=function(self,v) self.state=v end,
     SetVisible=function(self,v) self.visible=v end,MoveTo=function(self,x,y) self.x,self.y=x,y end,
     Dimensions=function() return 44,44 end,PropagatePriority=function() end}
 local glyphs={}
-for _,name in ipairs({"present","missing","all"}) do glyphs["glyph_"..name]={SetVisible=function(self,v) self.visible=v end} end
+for _,name in ipairs({"present","missing"}) do glyphs["glyph_"..name]={SetVisible=function(self,v) self.visible=v end} end
 local provinces_open=true
 local ui_root={}
 local dropdown={Visible=function() return true end}
@@ -133,17 +133,16 @@ values[context_prefix.."missing_center"]="1" -- Stale UI context from a previous
 assert(loadfile("changeling_cult_tracker.lua"))()
 startup()
 flush()
-assert(#tracker_logs>0 and tracker_logs[1]:find("CULT_TRACKER|ready|test.4",1,true),"Log startup with the game's callable out table")
+assert(#tracker_logs>0 and tracker_logs[1]:find("CULT_TRACKER|ready|test.5",1,true),"Log startup with the game's callable out table")
 assert(tonumber(values[context_prefix.."revision"])>0,"Publish a keyed revision after the initial map data")
-assert(values[context_prefix.."map_mode"]=="all" and glyphs.glyph_all.visible,"Restore the saved three-state map mode")
+assert(values[context_prefix.."map_mode"]=="present" and glyphs.glyph_present.visible,"Retire a saved all-mode by reverting to existing cults")
 assert(mode_button.visible and mode_button.x==1791 and mode_button.y==251,"The round mode button sits left of the enlarged management opener")
 assert(values[context_prefix.."missing_adjacent"]=="1" and values[context_prefix.."missing_center"]~="1","Mark settlements without an actual cult")
 assert(values[context_prefix.."missing_unrelated"]=="1","An unrelated outpost is not a Changeling cult")
-assert(values[context_prefix.."missing_ruin"]~="1" and values[context_prefix.."missing_own"]~="1" and values[context_prefix.."missing_no_owner"]~="1","Exclude ruins, own settlements and null owners")
+assert(values[context_prefix.."missing_ruin"]=="1" and values[context_prefix.."missing_own"]=="1" and values[context_prefix.."missing_no_owner"]=="1","The absent-cult map includes every unculted region, including ruins and unowned settlements")
 local function cycle_mode() listeners.ComponentLClickUp({string=context_prefix.."map_mode"}) end
-cycle_mode();assert(saved_mode=="present" and glyphs.glyph_present.visible and not glyphs.glyph_all.visible)
 cycle_mode();assert(saved_mode=="missing" and glyphs.glyph_missing.visible and mode_button.tooltip:find("нет культов",1,true))
-cycle_mode();assert(saved_mode=="all" and glyphs.glyph_all.visible)
+cycle_mode();assert(saved_mode=="present" and glyphs.glyph_present.visible and not glyphs.glyph_missing.visible,"The second click returns directly to existing cults, without a both mode")
 provinces_open=false;cm.place_mode_button();assert(not mode_button.visible)
 provinces_open=true;cm.place_mode_button();assert(mode_button.visible)
 local count_key = context_prefix .. "count_center"
@@ -194,7 +193,7 @@ listeners.ForeignSlotManagerCreatedEvent({requesting_faction = function() return
 flush()
 assert(values[count_key] == "" and values[tooltip_key] == "", "clear the label when all targets are gone")
 assert(values[context_prefix.."missing_center"]~="1" and values[context_prefix.."missing_occupied"]~="1","A cult with no expansion targets must not become an absent cult")
-assert(values[context_prefix.."missing_adjacent"]=="" and values[context_prefix.."missing_new_settlement"]=="","Creating a cult or gaining ownership clears its missing marker")
+assert(values[context_prefix.."missing_adjacent"]=="" and values[context_prefix.."missing_new_settlement"]=="1","Creating a cult clears its marker; ownership alone does not create a cult")
 assert(tonumber(values[context_prefix.."revision"])>previous_revision,"Notify map callbacks after missing flags have changed")
 assert(revision_snapshots[values[context_prefix.."revision"]][context_prefix.."missing_adjacent"]=="",
     "A revision callback must see the finished data, rather than the previous missing marker")

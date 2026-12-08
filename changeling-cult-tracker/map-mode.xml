@@ -5,11 +5,6 @@
     <changeling_cult_tracker_map_mode this="AD000001-7D8B-4A98-ABCD000000000001">
       <glyph_present this="AD000010-7D8B-4A98-ABCD000000000001"/>
       <glyph_missing this="AD000020-7D8B-4A98-ABCD000000000001"/>
-      <glyph_all this="AD000030-7D8B-4A98-ABCD000000000001">
-        <glyph_all_right_clip this="AD000040-7D8B-4A98-ABCD000000000001">
-          <glyph_all_right_gray this="AD000050-7D8B-4A98-ABCD000000000001"/>
-        </glyph_all_right_clip>
-      </glyph_all>
     </changeling_cult_tracker_map_mode>
     </root>
   </hierarchy>
@@ -56,26 +51,5 @@
         <imagemetrics><image this="AD000023-7D8B-4A98-ABCD000000000001" uniqueguid="AD000023-7D8B-4A98-ABCD000000000001" componentimage="AD000022-7D8B-4A98-ABCD000000000001" width="26" height="26"/></imagemetrics>
       </default></states>
     </glyph_missing>
-    <glyph_all this="AD000030-7D8B-4A98-ABCD000000000001" uniqueguid="AD000030-7D8B-4A98-ABCD000000000001" id="glyph_all"
-        offset="9.00,6.00" visible="false" allowhorizontalresize="false" allowverticalresize="false"
-        currentstate="AD000031-7D8B-4A98-ABCD000000000001" defaultstate="AD000031-7D8B-4A98-ABCD000000000001">
-      <componentimages><component_image this="AD000032-7D8B-4A98-ABCD000000000001" uniqueguid="AD000032-7D8B-4A98-ABCD000000000001" imagepath="ui/skins/wh3_dlc24_tze_the_deceivers/wh3_dae_cult_building.png"/></componentimages>
-      <states><default this="AD000031-7D8B-4A98-ABCD000000000001" uniqueguid="AD000031-7D8B-4A98-ABCD000000000001" name="default" width="26" height="26" interactive="false" shader_name="brighten_t0" shadervars="1.00,1.00,0.00,0.00">
-        <imagemetrics><image this="AD000033-7D8B-4A98-ABCD000000000001" uniqueguid="AD000033-7D8B-4A98-ABCD000000000001" componentimage="AD000032-7D8B-4A98-ABCD000000000001" width="26" height="26"/></imagemetrics>
-      </default></states>
-    </glyph_all>
-    <glyph_all_right_clip this="AD000040-7D8B-4A98-ABCD000000000001" uniqueguid="AD000040-7D8B-4A98-ABCD000000000001" id="glyph_all_right_clip"
-        offset="13.00,0.00" clipchildren="true" allowhorizontalresize="false" allowverticalresize="false"
-        currentstate="AD000041-7D8B-4A98-ABCD000000000001" defaultstate="AD000041-7D8B-4A98-ABCD000000000001">
-      <states><default this="AD000041-7D8B-4A98-ABCD000000000001" uniqueguid="AD000041-7D8B-4A98-ABCD000000000001" name="default" width="13" height="26" interactive="false"/></states>
-    </glyph_all_right_clip>
-    <glyph_all_right_gray this="AD000050-7D8B-4A98-ABCD000000000001" uniqueguid="AD000050-7D8B-4A98-ABCD000000000001" id="glyph_all_right_gray"
-        offset="-13.00,0.00" allowhorizontalresize="false" allowverticalresize="false"
-        currentstate="AD000051-7D8B-4A98-ABCD000000000001" defaultstate="AD000051-7D8B-4A98-ABCD000000000001">
-      <componentimages><component_image this="AD000052-7D8B-4A98-ABCD000000000001" uniqueguid="AD000052-7D8B-4A98-ABCD000000000001" imagepath="ui/skins/wh3_dlc24_tze_the_deceivers/wh3_dae_cult_building.png"/></componentimages>
-      <states><default this="AD000051-7D8B-4A98-ABCD000000000001" uniqueguid="AD000051-7D8B-4A98-ABCD000000000001" name="default" width="26" height="26" interactive="false" shader_name="set_greyscale_t0" shadervars="1.00,1.00,0.00,0.00">
-        <imagemetrics><image this="AD000053-7D8B-4A98-ABCD000000000001" uniqueguid="AD000053-7D8B-4A98-ABCD000000000001" componentimage="AD000052-7D8B-4A98-ABCD000000000001" width="26" height="26"/></imagemetrics>
-      </default></states>
-    </glyph_all_right_gray>
   </components>
 </layout>

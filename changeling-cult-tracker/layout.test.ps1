@@ -41,7 +41,7 @@ Assert ($factoryRoot.states.FirstChild.width -eq '1600' -and $factoryRoot.states
 foreach ($state in $root.states.ChildNodes) {
     Assert ($state.width -eq '44' -and $state.height -eq '44') 'Button state dimensions changed'
 }
-foreach ($id in @('glyph_present', 'glyph_missing', 'glyph_all')) {
+foreach ($id in @('glyph_present', 'glyph_missing')) {
     $glyph = Component $mode $id
     Assert ($glyph.offset -eq '9.00,6.00') "$id glyph alignment differs"
     Assert ($glyph.states.FirstChild.width -eq '26' -and $glyph.states.FirstChild.height -eq '26') "$id glyph was stretched"
@@ -49,10 +49,7 @@ foreach ($id in @('glyph_present', 'glyph_missing', 'glyph_all')) {
 $missingGlyph = Component $mode 'glyph_missing'
 Assert ($missingGlyph.states.FirstChild.shader_name -eq 'set_greyscale_t0') 'Missing glyph must use native gray shader'
 Assert ($missingGlyph.states.FirstChild.shadervars -eq '1.00,1.00,0.00,0.00') 'Missing glyph must retain full brightness rather than disabled dimming'
-$clip = Component $mode 'glyph_all_right_clip'
-Assert ($clip.clipchildren -eq 'true' -and $clip.offset -eq '13.00,0.00' -and $clip.states.FirstChild.width -eq '13') 'All-mode right half must be clipped'
-$right = Component $mode 'glyph_all_right_gray'
-Assert ($right.offset -eq '-13.00,0.00' -and $right.states.FirstChild.width -eq '26' -and $right.states.FirstChild.shader_name -eq 'set_greyscale_t0') 'All-mode gray half must retain original image geometry'
+Assert ($mode.SelectNodes('/layout/components/*[starts-with(@id,"glyph_all")]').Count -eq 0) 'The retired both-mode must have no artwork or clip components'
 Assert ($mode.SelectNodes('//component_image[not(starts-with(@imagepath,"ui/skins/"))]').Count -eq 0) 'Mode button uses nonnative image asset'
 $holder = $city.SelectSingleNode('/layout/hierarchy//icon_holder')
 $foreign = $holder.SelectSingleNode('foreign_slot_holder')
@@ -66,10 +63,14 @@ Assert ($missing.componentimages.FirstChild.imagepath -eq 'ui/skins/wh3_dlc24_tz
 Assert ($missing.states.FirstChild.shader_name -eq 'set_greyscale_t0' -and $missing.states.FirstChild.shadervars -eq '1.00,1.00,0.00,0.00') 'Missing marker must use full-bright native gray shader'
 $missingVisibility = Visibility $missing
 Assert ($missingVisibility.context_function_id.Contains('changeling_cult_tracker_missing_') -and $missingVisibility.context_function_id.Contains('RegionRecordKey')) 'Missing marker must depend on per-region published status'
-Assert ($missingVisibility.context_function_id.Contains('"missing"') -and $missingVisibility.context_function_id.Contains('"all"')) 'Missing marker must follow missing and all modes'
+Assert ($missingVisibility.context_function_id.Contains('"missing"') -and -not $missingVisibility.context_function_id.Contains('"all"')) 'Missing marker must be limited to the missing-only mode'
 foreach ($guid in @('40B475B7-BE32-4A30-A4669DBEB6EA4065', 'E4822C10-7491-4EA0-BC21EB74F655A90A')) {
     $native = $city.SelectSingleNode("/layout/components/*[@this='$guid']")
-    $visible = Visibility $native
+    if($guid -eq '40B475B7-BE32-4A30-A4669DBEB6EA4065'){
+        $visible=$native.SelectSingleNode('callbackwithcontextlist/callback_with_context[@callback_id="ContextOpacitySetter"]')
+        Assert ($null -ne $visible) 'Native icon must use opacity, independent of engine-owned visibility'
+        Assert ($null -ne $visible.SelectSingleNode('child_m_user_properties/property[@name="all_states"]')) 'Opacity must hide every native icon state, including discovered alerts'
+    }else{$visible = Visibility $native}
     Assert ($null -ne $visible -and $visible.context_function_id.Contains('!= "missing"') -and $visible.context_function_id.Contains('PlayersFaction.FactionRecordContext.Key !=')) 'Native blue icon/smoke must be hidden only for deceivers missing mode'
     $events=@($visible.child_m_user_properties.property | ForEach-Object { $_.value })
     Assert ($events -contains 'ScriptObjectValueUpdatedchangeling_cult_tracker_map_mode') 'Cross-context native visibility must subscribe to the keyed map-mode event'

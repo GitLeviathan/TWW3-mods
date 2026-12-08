@@ -131,7 +131,13 @@ function addMapModes(layout, missing) {
     const component = new RegExp(`<${tag}\\s+this="${guid}"\\s+id="${tag}"[\\s\\S]*?<\\/${tag}>`);
     if (!component.test(layout)) throw new Error(`Missing native cult ${tag}`);
     layout = layout.replace(component, (definition) => {
-      const callbacks = callback.split('\n').map(line => '\t\t\t\t' + line).join(newline);
+      // CampaignCityInfoBar controls native icon visibility. Opacity remains
+      // independent of that controller and covers owned/discovered/alert states.
+      const nativeCallback = tag === 'icon' ? callback
+        .replace('ContextVisibilitySetter', 'ContextOpacitySetter')
+        .replace('<child_m_user_properties>', '<child_m_user_properties><property name="all_states" value=""/>')
+        : callback;
+      const callbacks = nativeCallback.split('\n').map(line => '\t\t\t\t' + line).join(newline);
       if (definition.includes('</callbackwithcontextlist>')) {
         return definition.replace('</callbackwithcontextlist>', `${callbacks}${newline}\t\t\t</callbackwithcontextlist>`);
       }

@@ -9,15 +9,15 @@ local refresh_queued = false
 local map_mode, mode_button = "present", nil
 local revision = 0
 local missing_count = 0
-local mode_next = {present="missing", missing="all", all="present"}
-local mode_names = {present="есть культы", missing="нет культов", all="есть и нет культов"}
+local mode_next = {present="missing", missing="present"}
+local mode_names = {present="ВКЛ · есть культы", missing="ВЫКЛ · нет культов"}
 
 local function update_mode()
     common.set_context_value(prefix .. "map_mode", map_mode)
     if not mode_button then return end
     mode_button:SetState("active")
     mode_button:SetTooltipText("На карте: " .. mode_names[map_mode] .. ".\nНажми: " .. mode_names[mode_next[map_mode]] .. ".", true)
-    for _, key in ipairs({"present", "missing", "all"}) do
+    for _, key in ipairs({"present", "missing"}) do
         local glyph = find_uicomponent(mode_button, "glyph_" .. key)
         if glyph then glyph:SetVisible(key == map_mode) end
     end
@@ -113,9 +113,8 @@ local function publish_missing(cult_regions)
     local regions = cm:model():world():region_manager():region_list()
     for i = 0, regions:num_items() - 1 do
         local region = regions:item_at(i)
-        local key, owner = region:name(), region:owning_faction()
-        local missing = not region:is_abandoned() and not owner:is_null_interface()
-            and owner:name() ~= faction_key and not cult_regions[key]
+        local key = region:name()
+        local missing = not cult_regions[key]
         current[key] = not not missing
         if missing then missing_count = missing_count + 1 end
         if published_missing[key] ~= current[key] then
@@ -246,5 +245,5 @@ cm:add_first_tick_callback(function()
         core:add_listener(prefix .. event, event, predicate, queue_refresh, true)
     end
     queue_refresh()
-    if out then out("CULT_TRACKER|ready|test.4|mode=" .. map_mode) end
+    if out then out("CULT_TRACKER|ready|test.5|mode=" .. map_mode) end
 end)
