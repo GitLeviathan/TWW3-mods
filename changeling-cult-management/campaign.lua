@@ -1090,5 +1090,5 @@ cm:add_first_tick_callback(function()
             if not busy then refresh() end
         end, 150)
     end, true)
-    log("ready|test.28")
+    log("ready|test.29")
 end)

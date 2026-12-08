@@ -68,7 +68,7 @@ const links = [];
 const components = [];
 function component(id, x, y, width, height, options = {}) {
   const { color = '#F8E9CFFF', size = 14, text = true, action = false, interactive = action, art = [], position = '', layer = 5,
-    align = action ? 'Center' : 'Left', valign = 'Center', callbacks = '' } = options;
+    align = action ? 'Center' : 'Left', valign = 'Center', callbacks = '', shader = '' } = options;
   const idGuid = guid(id);
   const defaultState = guid(id + 'active');
   const states = action ? ['active', 'selected', 'inactive'] : ['active'];
@@ -93,7 +93,7 @@ function component(id, x, y, width, height, options = {}) {
       font_m_font_name="${size >= 16 ? 'brand_header' : 'body'}" font_m_size="${size}"
       font_m_colour="${ink}" font_m_leading="2" fontcat_name="${size >= 16 ? 'header_16' : 'body_12'}"/>` : '';
     return `<${state} this="${stateGuid}" uniqueguid="${stateGuid}" name="${state}" width="${width}"
-      height="${height}" interactive="${interactive && state !== 'inactive'}">
+      height="${height}" interactive="${interactive && state !== 'inactive'}"${shader ? ` shader_name="${shader}" shadervars="1.00,1.00,0.00,0.00"` : ''}>
       ${metrics ? `<imagemetrics>${metrics}</imagemetrics>` : ''}${content}</${state}>`;
   }).join('');
   components.push(`<${id} this="${idGuid}" id="${id}" uniqueguid="${idGuid}" currentstate="${defaultState}"
@@ -258,13 +258,16 @@ assets.set(entryPath(prefix + '/panel.twui.xml'), Buffer.from(layout(panel)));
 links.length = 0;
 components.length = 0;
 const open = 'cmgr_open';
-const round = skin + 'button_round_small_';
+const round = skin + 'button_round_medium_';
+component('cmgr_open_glyph', 9, 6, 26, 26, {text:false, shader:'brighten_t0', layer:6,
+  art:[['ui/skins/wh3_dlc24_tze_the_deceivers/wh3_dae_cult_building.png']]});
+component('cmgr_open_hammer_glow', 20, 17, 20, 20, {text:false, shader:'brighten_t0', layer:7,
+  art:[[skin + 'icon_build_glow.png']]});
+component('cmgr_open_hammer', 20, 17, 20, 20, {text:false, shader:'brighten_t0', layer:8,
+  art:[[skin + 'icon_build.png']]});
 component(open, 0, 0, 44, 44, {action:true, text:false, position:'visible="false"',
   art:[[round + 'active.png', '', 'active'], [round + 'selected.png', '', 'selected'],
-    [round + 'inactive.png', '', 'inactive'],
-    ['ui/skins/wh3_dlc24_tze_the_deceivers/icon_foreign_slot_small.png', '', '', [26,26,9,6]],
-    [skin + 'icon_build_glow.png', '', '', [16,16,21,21]],
-    [skin + 'icon_build.png', '', '', [16,16,21,21]]]});
+    [round + 'inactive.png', '', 'inactive']]});
 assets.set(entryPath(prefix + '/open.twui.xml'), Buffer.from(layout(open)));
 
 const parts = await Promise.all(['catalog', 'management', 'native'].map(async name =>
