@@ -81,8 +81,8 @@ function component(id, x, y, width, height, options = {}) {
       const image = guid(id + state + 'image' + index);
       const [, inset, , bounds] = asset;
       const margin = inset ? ` margin="${inset}" tile="true"` : '';
-      const [imageWidth, imageHeight] = bounds ?? [width, height];
-      const offset = bounds ? ` offset="${((width - imageWidth) / 2).toFixed(2)},${((height - imageHeight) / 2).toFixed(2)}"` : '';
+      const [imageWidth, imageHeight, imageX = (width - imageWidth) / 2, imageY = (height - imageHeight) / 2] = bounds ?? [width, height];
+      const offset = bounds ? ` offset="${imageX.toFixed(2)},${imageY.toFixed(2)}"` : '';
       return `<image this="${image}" uniqueguid="${image}" componentimage="${guid(id+'asset'+index)}"
         width="${imageWidth}" height="${imageHeight}"${offset}${margin}/>`;
     }).join('');
@@ -259,10 +259,12 @@ links.length = 0;
 components.length = 0;
 const open = 'cmgr_open';
 const round = skin + 'button_round_small_';
-component(open, 0, 0, 34, 34, {action:true, text:false, position:'visible="false"',
+component(open, 0, 0, 44, 44, {action:true, text:false, position:'visible="false"',
   art:[[round + 'active.png', '', 'active'], [round + 'selected.png', '', 'selected'],
     [round + 'inactive.png', '', 'inactive'],
-    ['ui/skins/wh3_dlc24_tze_the_deceivers/icon_foreign_slot_small.png', '', '', [26,26]]]});
+    ['ui/skins/wh3_dlc24_tze_the_deceivers/icon_foreign_slot_small.png', '', '', [26,26,9,6]],
+    [skin + 'icon_build_glow.png', '', '', [16,16,21,21]],
+    [skin + 'icon_build.png', '', '', [16,16,21,21]]]});
 assets.set(entryPath(prefix + '/open.twui.xml'), Buffer.from(layout(open)));
 
 const parts = await Promise.all(['catalog', 'management', 'native'].map(async name =>

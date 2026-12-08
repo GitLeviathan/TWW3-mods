@@ -80,7 +80,7 @@ local provinces = {Visible=function() return true end,
 local header = {Visible=function() return true end, Position=function() return 1550,256 end,
     Dimensions=function() return 345,34 end}
 function open:MoveTo(x, y) self.x, self.y = x, y end
-function open:Dimensions() return 34,34 end
+function open:Dimensions() return 44,44 end
 function open:PropagatePriority(value) self.priority = value end
 local env = setmetatable({catalog=catalog, management=management}, {__index=_G})
 env.out = function() end
@@ -179,7 +179,7 @@ local function neighbors(name,count)
     end
 end
 
-assert(open.parent == root and open.x > 1722 and open.y >= 256)
+assert(open.parent == root and open.x == 1843 and open.y == 251)
 provinces_open = false; env.place_opener()
 assert(not open:Visible())
 click("open"); assert(not panel:Visible(), "A hidden launcher cannot open management")
