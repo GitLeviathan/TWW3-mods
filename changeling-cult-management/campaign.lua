@@ -4,8 +4,9 @@ local building_image_index = 1 -- The tile's first image is the parchment behind
 local saved_key = "changeling_cult_management_preset"
 local inbox_key = "changeling_cult_management_new_cults"
 local per_page = 6
-local tabs = {"gold", "books", "spread", "other", "remove"}
-local tab_names = {gold="Доход", books="Гримуары", spread="Распространение", other="Прочие улучшения", remove="Снос"}
+local tabs = {"gold", "books", "spread", "other"}
+local tab_names = {gold="Доход", books="Гримуары", spread="Распространение", other="Прочее"}
+local spread_mode = "spread"
 local change_type = false
 local lane_groups = {gold={"gold","gold_parasitic"}, books={"books","supplies"}, spread={"spread","spread_parasitic"}}
 local criteria = {
@@ -329,8 +330,8 @@ end
 
 local function fields_for(column)
     if column == "heading_place" then return tab=="other" and other_fields or (tab == "remove" or tab == "conversion") and remove_fields or building_fields end
-    if column == "heading_effect" then return effect_fields[tab] end
-    if column == "heading_cost" and tab ~= "remove" then return cost_fields end
+    if column == "heading_effect" then return tab=="remove" and {} or effect_fields[tab] end
+    if column == "heading_cost" then return tab=="remove" and {} or cost_fields end
 end
 
 local function apply_filters(changed_lane)
@@ -399,6 +400,9 @@ local function draw_filters(active, count)
         button(column, title .. (filtered and " ·" or ""), fields ~= nil and not busy, filter_column == column or filtered)
     end
     local fields = active and fields_for(filter_column)
+    visible("spread_mode", not not fields and (tab=="spread" or tab=="remove"))
+    button("spread_mode", tab=="remove" and "Режим: Снос" or "Режим: Улучшение", not busy and not scanning, tab=="remove")
+    control("spread_mode"):SetTooltipText("Переключить улучшения и снос построек распространения. Выбранные работы сохраняются в общей очереди.",true)
     for i = 1, 3 do
         local field = fields and fields[i]
         visible("filter_label_" .. i, not not field)
@@ -459,7 +463,9 @@ function render()
     write("faction", "Обманщики")
     write("balance", gold .. " золота     ·     " .. supplies .. " ресурсов культа")
     button("close", "×", true)
-    for _, key in ipairs(tabs) do button(key, tab_names[key], not busy, not show_preset and key == tab) end
+    for _, key in ipairs(tabs) do
+        button(key, tab_names[key], not busy, not show_preset and (key==tab or key=="spread" and tab=="remove"))
+    end
     button("preset", "Пресет построек", not busy, show_preset)
     local active = not show_preset
     visible("change_type", active and tab ~= "remove")
@@ -478,15 +484,19 @@ function render()
     local current = rows[tab]
     local count = #current + (lane_groups[tab] and #(rows[lane_groups[tab][2]] or {}) or 0)
     draw_filters(active, count)
-    write("sort", scanning and "Обновляю список работ…" or (count == 0 and
+    local status = scanning and "Обновляю список работ…" or (count == 0 and
         (next(filters[tab]) and "Нет работ по выбранным фильтрам."
             or tab == "gold" and not change_type and "Нет доступных работ. Строящиеся и сносимые ячейки заняты." or "Подходящих работ нет.")
         or next(filters[tab]) and ((tab == "books" and "Вариантов в списках: " or "Работ по фильтрам: ") .. count)
-        or change_type and "Смена типа: выбери перестройки, затем проверь общую очередь"
+        or change_type and tab~="remove" and "Смена типа: выбери перестройки, затем проверь общую очередь"
         or lane_groups[tab] and "Слева только Симбионт · справа только Паразит · улучшения своей ветки"
         or reverse_sort[tab] and ({gold="Сначала дольше окупится", conversion="Выгодные замены симбиоза паразитизмом · сначала дольше окупится",
             spread="Сначала с постройкой, затем по возрастанию числа доступных регионов", other="Дипломатические и военные улучшения · сначала дороже", remove="Постройки распространения без соседних целей · обратный порядок"})[tab]
-        or criteria[tab]))
+        or criteria[tab])
+    if tab=="spread" or tab=="remove" then
+        status=(tab=="remove" and "Режим: Снос" or "Режим: Улучшение").." · "..status
+    end
+    write("sort",status)
     local last_page = math.max(1, math.ceil(#current / per_page))
     page = math.min(page, last_page)
     page_jobs = {}
@@ -900,7 +910,12 @@ local function click(id)
     if busy then return end
     feedback = ""
     if tab_names[action] then
-        tab, page, show_preset, picker_slot, filter_column = action, 1, false, nil, nil
+        tab, page, show_preset, picker_slot, filter_column = action=="spread" and spread_mode or action, 1, false, nil, nil
+        apply_filters()
+    elseif action=="spread_mode" and not show_preset and filter_column
+        and (tab=="spread" or tab=="remove") and not scanning then
+        spread_mode=tab=="remove" and "spread" or "remove"
+        tab,page=spread_mode,1
         apply_filters()
     elseif action == "change_type" and not show_preset and tab ~= "remove" and not scanning then
         change_type = not change_type
@@ -1075,5 +1090,5 @@ cm:add_first_tick_callback(function()
             if not busy then refresh() end
         end, 150)
     end, true)
-    log("ready|test.26")
+    log("ready|test.27")
 end)

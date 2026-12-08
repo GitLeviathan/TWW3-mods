@@ -145,9 +145,8 @@ control('close', 1230, 14, 48, 34);
 control('gold', 18, 67, 118, 31);
 control('books', 143, 67, 130, 31);
 control('spread', 280, 67, 162, 31);
-control('other', 449, 67, 206, 31);
-control('remove', 662, 67, 92, 31);
-control('change_type', 761, 67, 223, 31);
+control('other', 449, 67, 104, 31);
+control('change_type', 560, 67, 223, 31);
 label('toolbar_divider', 1060, 70, 2, 25, {text:false, art:[[palette.line]], layer:1});
 control('sort_direction', 900, 67, 150, 31);
 control('preset', 1080, 67, 198, 31);
@@ -163,6 +162,7 @@ for (let i = 1; i <= 3; i++) {
   }
 }
 control('filter_done', 621, 319, 232, 36);
+control('spread_mode', 31, 319, 280, 36);
 control('filter_reset', 642, 104, 212, 25);
 for (let index = 1; index <= 6; index++) {
   const y = 162 + (index-1) * 66;

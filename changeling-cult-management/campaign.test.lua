@@ -147,6 +147,12 @@ local parasitic = "wh3_dlc24_tze_the_changeling_income_parasitic_1"
 local growth = "wh3_dlc24_tze_the_changeling_growth_"
 local expansion = "wh3_dlc24_tze_the_changeling_expansion_"
 local function ui(id) return buttons["cmgr_"..id] end
+local function open_spread(mode)
+    click("spread")
+    if ui("spread_mode").text ~= (mode=="remove" and "Режим: Снос" or "Режим: Улучшение") then
+        click("heading_place"); click("spread_mode"); click("filter_done")
+    end
+end
 local function rescan()
     click("open"); click("open"); flush()
 end
@@ -338,29 +344,48 @@ neighbors("expand",1); neighbors("wei",0); neighbors("hai",0)
 job("expand",140,expansion.."symbiotic_1")
 job("expand",140,spread)
 add_site("wei",141,spread,"remove")
-rescan(); click("spread")
+rescan(); open_spread("spread")
 assert(ui("books_lane_place1").text=="expand" and ui("supplies_lane_place1").text=="expand")
 assert(ui("books_lane_gain1").text=="1 соседей\nЕсть распространение")
-click("remove")
+click("books_lane_pick1")
+click("heading_effect")
+assert(ui("spread_mode").visible and ui("spread_mode").text=="Режим: Улучшение")
+click("filter_option_1_2")
+click("spread_mode")
+assert(ui("spread_mode").visible and ui("spread_mode").text=="Режим: Снос",
+    "The spread filter stays open when changing to demolition")
+assert(ui("spread").state=="selected" and not ui("remove").visible,
+    "Demolition belongs to the single Spread navigation tab")
+assert(ui("total").text=="Всего   1000 зол. · 10 рес.","Mode changes preserve selected upgrades")
+click("heading_place"); click("filter_option_1_2"); click("filter_done")
+assert(ui("sort").text:find("Режим: Снос",1,true),"The list always identifies the current spread mode")
+click("gold"); click("spread")
+assert(not ui("change_type").visible and ui("place1").text=="wei","Spread remembers its mode after visiting another tab")
+click("heading_place")
+assert(ui("filter_option_1_2").state=="selected","Demolition keeps its own tier filter")
+click("spread_mode"); click("heading_effect")
+assert(ui("filter_option_1_2").state=="selected","Improvement keeps its region-count filter")
+click("filter_reset"); click("filter_done"); click("clear")
+open_spread("remove"); click("filter_reset")
 assert(not ui("change_type").visible and ui("place1").text=="wei")
 click("pick1"); neighbors("wei",1)
 local before_remove=#issued
 click("review"); click("review")
 assert(#issued==before_remove and ui("feedback").text:find("Пропущено",1,true), "New targets invalidate selected demolition")
 click("clear"); neighbors("wei",0)
-rescan(); click("remove"); click("pick1"); click("review")
+rescan(); open_spread("remove"); click("pick1"); click("review")
 neighbors("wei",1); click("review")
 assert(#issued==before_remove and ui("feedback").text:find("Условия изменились",1,true), "Demolition is rechecked at final dispatch")
 flush()
 
 -- Spread construction is checked both at review and at final dispatch.
-click("clear"); click("spread"); click("books_lane_pick1")
+click("clear"); open_spread("spread"); click("books_lane_pick1")
 neighbors("expand",0)
 click("review"); click("review")
 assert(#issued==before_remove and ui("feedback").text:find("Пропущено",1,true), "No-target spread construction cannot pass review")
-click("clear"); rescan(); click("spread")
+click("clear"); rescan(); open_spread("spread")
 assert(not ui("books_lane_pick1").visible and not ui("supplies_lane_pick1").visible)
-neighbors("expand",1); rescan(); click("spread")
+neighbors("expand",1); rescan(); open_spread("spread")
 assert(ui("books_lane_pick1").visible, "A newly available target restores a construction recommendation")
 click("books_lane_pick1")
 env.native.spread_state=function() return true,true end
@@ -374,7 +399,7 @@ assert(#issued==before_remove and ui("feedback").text:find("Условия из�
 
 -- Accepted demolition disappears while the asynchronous refresh runs.
 click("clear"); neighbors("wei",0)
-rescan(); click("remove"); click("pick1"); click("review"); click("review")
+rescan(); open_spread("remove"); click("pick1"); click("review"); click("review")
 assert(#issued==before_remove+1 and issued[#issued].kind=="remove")
 enqueued[141]=true; step()
 assert(not ui("pick1").visible, "Accepted demolition is removed before the rescan completes")
@@ -383,7 +408,7 @@ assert(not ui("pick1").visible)
 
 neighbors("wei",0); neighbors("hai",0)
 add_site("wei",241,spread,"remove"); add_site("hai",242,spread,"remove")
-rescan(); click("remove")
+rescan(); open_spread("remove")
 assert(ui("sort_direction").visible, "Dismantle must retain its sort direction control")
 local first_remove=ui("place1").text
 click("sort_direction")
