@@ -245,5 +245,5 @@ cm:add_first_tick_callback(function()
         core:add_listener(prefix .. event, event, predicate, queue_refresh, true)
     end
     queue_refresh()
-    if out then out("CULT_TRACKER|ready|test.5|mode=" .. map_mode) end
+    if out then out("CULT_TRACKER|ready|test.6|mode=" .. map_mode) end
 end)

@@ -110,11 +110,23 @@ function addMapModes(layout, missing) {
   if (!missingRef || hierarchyEnd < 0 || !foreignEnd.test(hierarchy) || layout.includes(missingRef[1])) {
     throw new Error('Missing native foreign-slot holder anchor');
   }
+  // Schematic zoom has a separate native icon list. Normal icon_holder siblings
+  // are not carried into it by CampaignCityInfoBar's native foreign-slot handling.
+  const schematicList = /(<icons_list this="6B2C1BAF-30F3-487B-A885632254ED8D4E">[\s\S]*?)([\t ]*)<\/icons_list>/;
+  if (!schematicList.test(hierarchy)) throw new Error('Missing native schematic icon list anchor');
+  const schematicMissing = missing.replaceAll(missingRef[1], missingRef[1] + '_schematic')
+    .replace(/[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{16}/g, (guid) => {
+      const hex = createHash('sha256').update('cult_missing_schematic:' + guid).digest('hex').slice(0, 32).toUpperCase();
+      return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16)}`;
+    });
+  const schematicGuid = schematicMissing.match(/\bthis="([^"]+)"/)[1];
   // The engine manages foreign_slot_holder children (smoke first, icon second).
   // A separate sibling in icon_holder participates in its native HorizontalList.
   layout = hierarchy.replace(foreignEnd, (closing, indent) =>
     `${closing}${newline}${indent}<${missingRef[1]} this="${missingRef[2]}"/>`)
-    + appendDefinitions(layout.slice(hierarchyEnd), [missing], newline);
+    .replace(schematicList, (_, content, indent) =>
+      `${content}${indent}\t<${missingRef[1]}_schematic this="${schematicGuid}"/>${newline}${indent}</icons_list>`)
+    + appendDefinitions(layout.slice(hierarchyEnd), [missing, schematicMissing], newline);
   // Cross-context ScriptObject reads need key-suffixed global events, as in the
   // stock nemesis-crown and Khorne UI. The generic event is local to CcoScriptObject.
   const callback = `<callback_with_context callback_id="ContextVisibilitySetter" context_object_id="CcoCampaignSettlement"

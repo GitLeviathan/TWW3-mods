@@ -87,6 +87,16 @@ foreach ($badge in $province.SelectNodes('/layout/components/changeling_cult_pro
 }
 $missingEvents=@($missingVisibility.child_m_user_properties.property | ForEach-Object { $_.value })
 Assert ($missingEvents -contains 'ScriptObjectValueUpdatedchangeling_cult_tracker_map_mode' -and $missingEvents -contains 'ScriptObjectValueUpdatedchangeling_cult_tracker_revision') 'Missing-marker visibility must follow keyed mode and data events'
+$schematicLink = $city.SelectSingleNode('/layout/hierarchy//schematic_1_zoom/icons_list/changeling_cult_missing_schematic')
+Assert ($null -ne $schematicLink) 'Global map must include a gray marker in its native schematic icon list'
+$schematicMissing = Component $city 'changeling_cult_missing_schematic'
+Assert ($null -ne $schematicMissing -and $schematicLink.this -eq $schematicMissing.this) 'Schematic marker reference must resolve to its own definition'
+Assert ($schematicMissing.this -ne $missing.this) 'Normal and schematic markers must not share identity'
+Assert ((Visibility $schematicMissing).OuterXml -eq $missingVisibility.OuterXml) 'Both zooms must use the same settlement absence/mode predicate and notifications'
+Assert ($schematicMissing.states.FirstChild.width -eq '40' -and $schematicMissing.states.FirstChild.height -eq '40') 'Schematic marker must retain the accepted icon dimensions'
+Assert ($schematicMissing.componentimages.FirstChild.imagepath -eq $missing.componentimages.FirstChild.imagepath -and $schematicMissing.states.FirstChild.shader_name -eq 'set_greyscale_t0' -and $schematicMissing.states.FirstChild.shadervars -eq '1.00,1.00,0.00,0.00') 'Schematic marker must retain the accepted full-bright gray artwork'
+$definitionGuids = @($city.SelectNodes('/layout/components//@this') | ForEach-Object { $_.Value })
+Assert (@($definitionGuids | Group-Object | Where-Object Count -gt 1).Count -eq 0) 'Packed city layout must not reuse component/state/image identities'
 $cityBadge=Component $city 'changeling_cult_target_count'
 foreach($callback in $cityBadge.callbackwithcontextlist.ChildNodes){
     $events=@($callback.child_m_user_properties.property | ForEach-Object { $_.value })
