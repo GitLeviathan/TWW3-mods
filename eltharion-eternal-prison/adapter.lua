@@ -1,0 +1,212 @@
+local M={faction="wh2_main_hef_yvresse",action="codex_eltharion_eternal_transfer",turns=1000000}
+local function valid(value) return value and not value:is_null_interface() end
+local function canonical(key)
+    if key then key=key:gsub("^vco_","")end
+    if key and key:match("^wh3_main_dae_daemon_prince_[a-z]+$") and not key:match("_fe$")then
+        return "wh3_main_dae_daemon_prince"
+    end
+    return key
+end
+
+function M.new(cm,core,collection,state,catalog,changed)
+    local self={state=state,catalog=catalog,status="",busy={}}
+    changed=changed or function()end
+    local function log(message)
+        if out then out("ELTHARION_PRISON|"..message) end
+    end
+    local function notify(message)
+        if message then self.status=message;log(message) end
+        changed()
+    end
+    local function warden()return cm:get_faction(M.faction)end
+    local function key_of(character)
+        if valid(character) then return canonical(character:character_details():character_subtype_key()) end
+    end
+    function self.native_prisoners()
+        local result={}
+        local faction=warden()
+        if not valid(faction) then return result end
+        local list=cm:model():prison_system():get_faction_prisoners(faction)
+        for i=0,list:num_items()-1 do
+            local fm=list:item_at(i)
+            if valid(fm) then
+                local character=fm:character()
+                local key=key_of(character)
+                if key then result[key]={fm=fm,character=character} end
+            end
+        end
+        return result
+    end
+    function self.eligible(character)
+        if not valid(character) then return false end
+        local details=character:character_details()
+        local key=canonical(details:character_subtype_key())
+        return key~="wh2_dlc15_hef_eltharion" and catalog[key]~=nil
+            and details:character_type("general") and details:is_unique()
+    end
+    local function snapshot(character,fm)
+        local details=character:character_details()
+        local key=canonical(details:character_subtype_key())
+        local definition=catalog[key]
+        return {key=key,race=definition.race,name=definition.name,unit=definition.unit,
+            portrait=definition.portrait,faction=character:faction():name(),
+            fm=fm:command_queue_index(),cqi=character:command_queue_index(),
+            startpos=details:start_pos_key(),turn=cm:turn_number()}
+    end
+    function self.protect(character)
+        local key=key_of(character)
+        local record=key and state.prisoners[key]
+        if not record then return end
+        local details=character:character_details()
+        local faction=character:faction()
+        local startpos=details:start_pos_key()
+        if valid(faction) and type(startpos)=="string" and startpos~="" then
+            cm:lock_starting_character_recruitment(startpos,faction:name())
+        end
+        local fm=character:family_member()
+        if valid(fm) then record.fm=fm:command_queue_index() end
+        record.cqi=character:command_queue_index()
+        if not record.secured or not character:is_wounded() then
+            record.secured=true
+            cm:wound_character("character_cqi:"..record.cqi,M.turns)
+            log("protected|"..key.."|cqi="..record.cqi)
+        end
+    end
+    local function find_record_character(record)
+        if not record.fm then return nil end
+        local fm=cm:get_family_member_by_cqi(record.fm)
+        if valid(fm) then
+            local character=fm:character()
+            if valid(character) and key_of(character)==record.key then return character end
+        end
+    end
+    local function protect_record(record)
+        -- Reapply the known starting-character lock even if the original
+        -- character/faction has disappeared. Never delete its collection record.
+        if record.startpos and record.startpos~="" and record.faction and record.faction~="" then
+            cm:lock_starting_character_recruitment(record.startpos,record.faction)
+        end
+        local character=find_record_character(record)
+        if character then self.protect(character) end
+    end
+    local function finish(key)
+        self.busy[key]=nil
+        if not state.pending[key] then return end
+        if self.native_prisoners()[key] then
+            collection.abort(state,key)
+            notify("Перевод не подтверждён: лорд остался в обычной тюрьме.")
+            return
+        end
+        collection.commit(state,key)
+        protect_record(state.prisoners[key])
+        notify("Лорд переведён в постоянную камеру.")
+    end
+    function self.transfer(key)
+        if self.busy[key] or state.prisoners[key] or state.pending[key] then return false,"duplicate" end
+        local target=self.native_prisoners()[key]
+        if not target or not self.eligible(target.character) then return false,"ineligible" end
+        local ok,reason=collection.reserve(state,snapshot(target.character,target.fm))
+        if not ok then notify(reason=="full" and "Нет свободной постоянной камеры." or "Перевод недоступен.");return false,reason end
+        self.busy[key]=true
+        -- Persist a reservation before asking the engine to release the native
+        -- slot. Its progress is earned only after the actual list changes.
+        notify()
+        local released,problem=pcall(function()
+            cm:faction_perform_action_on_prisoner(warden(),target.fm,M.action)
+        end)
+        if not released then
+            self.busy[key]=nil
+            collection.abort(state,key)
+            log("transfer_error|"..tostring(problem))
+            notify("Не удалось перевести лорда; обычный плен сохранён.")
+            return false,"release"
+        end
+        cm:callback(function()finish(key)end,0.1)
+        return true
+    end
+    function self.scan_catalog()
+        -- The generated DB catalog is authoritative: is_unique alone would
+        -- mistakenly admit unique heroes and scripted quest characters.
+        for key,definition in pairs(catalog) do
+            if not state.catalog[key] then state.catalog[key]=definition end
+        end
+    end
+    function self.reconcile(faction)
+        local pending={}
+        for key in pairs(state.pending) do pending[#pending+1]=key end
+        for _,key in ipairs(pending) do if not self.busy[key] then finish(key) end end
+        for _,record in pairs(state.prisoners) do protect_record(record) end
+        local function scan(owner)
+            if not valid(owner) then return end
+            local characters=owner:character_list()
+            -- Wounding can replace character objects and mutate the source
+            -- list: collect identities first, then resolve each FM afresh.
+            local members={}
+            for i=0,characters:num_items()-1 do
+                local character=characters:item_at(i)
+                if state.prisoners[key_of(character)] then
+                    local fm=character:family_member()
+                    if valid(fm) then members[#members+1]=fm:command_queue_index() end
+                end
+            end
+            for _,id in ipairs(members) do
+                local fm=cm:get_family_member_by_cqi(id)
+                if valid(fm) then self.protect(fm:character()) end
+            end
+        end
+        if faction then scan(faction)
+        else
+            local factions=cm:model():world():faction_list()
+            for i=0,factions:num_items()-1 do scan(factions:item_at(i)) end
+        end
+        notify()
+    end
+    function self.install_listeners()
+        local function safe(fn)
+            return function(context)
+                local ok,problem=pcall(fn,context)
+                if not ok then log("error|"..tostring(problem)) end
+            end
+        end
+        core:add_listener("codex_ep_capture","ImprisonmentEvent",function(ctx)
+            return ctx:faction():name()==M.faction
+        end,safe(function(ctx)
+            local character=ctx:prisoner_family_member():character()
+            if self.eligible(character) then
+                local key=key_of(character)
+                if not state.prisoners[key] then self.transfer(key) end
+            end
+            notify()
+        end),true)
+        for _,event in ipairs({"CharacterCreated","CharacterRecruited","CharacterFactionChangeEvent","CharacterTurnStart","CharacterConvalescedOrKilled"}) do
+            core:add_listener("codex_ep_"..event,event,true,safe(function(ctx)
+                local character=ctx:character()
+                local key=key_of(character)
+                if key and state.prisoners[key] then
+                    -- The event may occur while the engine is still creating
+                    -- the character. Resolve its stable FM after the event.
+                    local id=character:family_member():command_queue_index()
+                    cm:callback(function()
+                        local fm=cm:get_family_member_by_cqi(id)
+                        if valid(fm) then self.protect(fm:character()) end
+                    end,0)
+                end
+            end),true)
+        end
+        core:add_listener("codex_ep_pool","ScriptEventNewCharacterEnteredRecruitmentPool",true,safe(function(ctx)
+            local details=ctx:character_details()
+            local record=state.prisoners[canonical(details:character_subtype_key())]
+            if record and details:start_pos_key()~="" then
+                cm:lock_starting_character_recruitment(details:start_pos_key(),details:faction():name())
+            end
+        end),true)
+        core:add_listener("codex_ep_turn","FactionTurnStart",true,safe(function(ctx)
+            self.reconcile(ctx:faction())
+        end),true)
+        core:add_listener("codex_ep_battle","BattleCompleted",true,safe(function()
+            cm:callback(function()self.reconcile()end,0.5)
+        end),true)
+    end
+    return self
+end
+return M

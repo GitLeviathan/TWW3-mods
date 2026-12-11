@@ -10,7 +10,7 @@ local function copy_record(record, key)
     if type(record)~="table" or type(key)~="string" or key=="" or key==self_key
         or type(record.race)~="string" or record.race=="" then return nil end
     local result={key=key, race=record.race}
-    for _,field in ipairs({"name","faction","startpos","portrait","unit"}) do
+    for _,field in ipairs({"name","name_key","category","faction","startpos","portrait","unit"}) do
         if type(record[field])=="string" then result[field]=record[field] end
     end
     for _,field in ipairs({"fm","cqi","turn"}) do

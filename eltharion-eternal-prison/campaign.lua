@@ -1,0 +1,23 @@
+local save_key="codex_eltharion_eternal_prison_v1"
+local state,controller,view
+cm:add_first_tick_callback(function()
+    if cm:is_multiplayer() or cm:get_local_faction_name(true)~=adapter.faction then return end
+    local problem
+    state,problem=collection.new(cm:get_saved_value(save_key))
+    if not state then out("ELTHARION_PRISON|disabled|"..tostring(problem));return end
+    -- Preserve the campaign's initial roster so installing/removing another
+    -- mod does not silently change a completed collection's denominator.
+    if next(state.catalog) then catalog=state.catalog
+    else for key,definition in pairs(catalog)do state.catalog[key]=definition end end
+    local function changed()
+        cm:set_saved_value(save_key,state)
+        if view then view.render()end
+    end
+    controller=adapter.new(cm,core,collection,state,catalog,changed)
+    controller.install_listeners()
+    controller.reconcile()
+    view=ui.new(cm,core,collection,state,catalog,controller,changed)
+    view.install()
+    cm:add_saving_game_callback(function(context)cm:save_named_value(save_key,state,context)end)
+    out("ELTHARION_PRISON|ready|test.1|captured="..collection.count(state).."|chambers="..state.chambers)
+end)
