@@ -3,7 +3,7 @@
 /changeling-diplomacy/*.pack
 /changeling-cult-tracker/*.pack
 /talkhammer-slaanesh/*.pack
-/tricksters-staff/*.pack
+/changeling-staff/*.pack
 /changeling-form-preview/*.pack
 **/__pycache__/
 **/.build-cache/
