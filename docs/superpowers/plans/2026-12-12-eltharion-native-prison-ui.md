@@ -53,3 +53,10 @@ Less Forgetful Eltharion (WH2, Workshop 2106136967) confirms an extra menu enter
 ## Execution
 
 User explicitly requested this UI correction. Execute inline in the existing isolated worktree. Actual game rendering remains a manual check.
+
+## Verification record
+
+- RED: strict native-tree test rejected the old root-level launcher before UI changes.
+- GREEN: native parenting, original visibility, close/reopen, full host and own-page rebuild, existing purchase/transfer behavior.
+- Review identified quick reopen without close notification, cached leaf UICs, visibility snapshot identity and 1280×720 overlap. Added regression cases and fixed all four; compact and full page bounds are validated in actual packaged XML.
+- Implementation choices: runtime child components preserve native callbacks; resize swaps only our page and returns to native view; saved collection is unchanged. No new framework dependency or third-party source files.

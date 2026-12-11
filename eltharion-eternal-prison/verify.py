@@ -38,6 +38,19 @@ if "--package" in sys.argv:
             identifiers = [e.get('id') for e in layout.iter() if e.get('id')]
             assert len(identifiers) == len(set(identifiers)), f'Duplicate component IDs: {name}'
             assert 'epr_open' not in identifiers and 'epr_close' not in identifiers
+            if name.endswith(('panel.twui.xml','panel_compact.twui.xml')):
+                elements = [e for e in layout.find('components') if e.get('id')]
+                owner = next(e for e in elements if e.get('id') == 'codex_eltharion_prison')
+                owner_state = next(iter(owner.find('states')))
+                width, height = float(owner_state.get('width')), float(owner_state.get('height'))
+                for element in elements:
+                    if element.get('id') in ('root','codex_eltharion_prison'):
+                        continue
+                    x,y = map(float,element.get('offset').split(','))
+                    state = next(iter(element.find('states')))
+                    assert 0<=x and 0<=y and x+float(state.get('width'))<=width and y+float(state.get('height'))<=height, f'Control outside page: {name} {element.get("id")}'
+                if name.endswith('panel_compact.twui.xml'):
+                    assert (width,height)==(980,552)
             if name.endswith('tabs.twui.xml'):
                 for identifier in ('epr_section_native', 'epr_section_collection'):
                     tab = next(e for e in layout.iter() if e.get('id') == identifier)
@@ -49,4 +62,4 @@ if "--package" in sys.argv:
     native = ET.fromstring((root / '.build-cache/native-prison.twui.xml').read_text(encoding='utf-8'))
     native_ids = {e.get('id') for e in native.iter() if e.get('id')}
     assert {'dungeon_of_athel_tamarha', 'centre_holder', 'out_ring_mask', 'outer_ring_content_holder', 'movie_holder', 'button_close', 'button_info_holder'} <= native_ids
-    print(f"PASS: packaged Lua compiles; 2 XML/GUID layouts; native host and two labelled tabs validated")
+    print(f"PASS: packaged Lua compiles; 3 XML/GUID layouts; page bounds, native host and two labelled tabs validated")

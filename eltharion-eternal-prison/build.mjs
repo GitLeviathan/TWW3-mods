@@ -191,26 +191,36 @@ function layout(owner,w,h,existing=false){
 }
 const label=(id,x,y,w,h,o={})=>component('epr_'+id,x,y,w,h,o);
 const button=(id,x,y,w,h)=>label(id,x,y,w,h,{button:true,align:'Center',images:['active','selected','inactive'].map(s=>skin+'button_square_medium_text_'+s+'.png')});
-label('title',18,12,710,30,{font:20});label('capacity',18,46,720,26);
-button('buy',754,20,328,40);
-button('all',18,87,130,34);button('captured',156,87,214,34);button('native',378,87,214,34);
-button('race_previous',614,87,36,34);label('race',656,87,374,34,{align:'Center'});button('race_next',1040,87,42,34);
-label('progress',18,126,800,26);
-for(let i=1;i<=8;i++){
-  const col=(i-1)%4,row=Math.floor((i-1)/4),x=18+col*174,y=160+row*205;
-  label('card'+i,x,y,166,194,{text:false,button:true,images:[tile,skin+'tooltip_frame.png'],priority:3});
-  label('portrait'+i,x+53,y+8,60,130,{text:false,images:[skin+'build_slot_empty.png']});
-  label('name'+i,x+3,y+141,160,25,{font:12,align:'Center'});
-  label('status'+i,x+3,y+168,160,20,{font:10,align:'Center'});
+for(const compact of [false,true]){
+  const width=compact?980:1100,height=compact?552:672;
+  const gridTop=compact?124:160,navY=compact?63:87,navH=compact?30:34;
+  const right=compact?638:738,rightWidth=compact?324:344,footer=compact?450:580;
+  label('title',18,compact?6:12,compact?620:710,compact?26:30,{font:compact?18:20});
+  label('capacity',18,compact?34:46,compact?620:720,compact?22:26);
+  button('buy',compact?654:754,compact?14:20,compact?308:328,compact?34:40);
+  button('all',18,navY,130,navH);button('captured',156,navY,214,navH);button('native',378,navY,214,navH);
+  button('race_previous',614,navY,36,navH);label('race',656,navY,compact?254:374,navH,{align:'Center'});
+  button('race_next',compact?920:1040,navY,42,navH);
+  label('progress',18,compact?96:126,800,compact?22:26);
+  for(let i=1;i<=8;i++){
+    const col=(i-1)%4,row=Math.floor((i-1)/4),x=18+col*(compact?150:174),y=gridTop+row*(compact?161:205);
+    label('card'+i,x,y,compact?142:166,compact?152:194,{text:false,button:true,images:[tile,skin+'tooltip_frame.png'],priority:3});
+    label('portrait'+i,x+(compact?48:53),y+8,compact?46:60,compact?100:130,{text:false,images:[skin+'build_slot_empty.png']});
+    label('name'+i,x+3,y+(compact?109:141),compact?136:160,compact?22:25,{font:compact?11:12,align:'Center'});
+    label('status'+i,x+3,y+(compact?132:168),compact?136:160,compact?17:20,{font:compact?9:10,align:'Center'});
+  }
+  label('selected_name',right,gridTop,rightWidth,compact?30:34,{font:compact?14:16});
+  label('selected_race',right,compact?158:198,rightWidth,26);
+  label('selected_portrait',right+(compact?137:136),compact?190:238,compact?50:60,compact?108:130,{text:false,images:[skin+'build_slot_empty.png']});
+  label('selected_status',right,compact?312:384,rightWidth,compact?26:28,{font:11});
+  label('selected_rule',right,compact?342:420,rightWidth,compact?26:30,{font:10});
+  label('selected_bonus',right,compact?374:458,rightWidth,compact?26:30,{font:10});
+  button('transfer',right,compact?412:512,rightWidth,compact?36:42);
+  button('previous',18,footer,105,34);label('page',130,footer,120,34,{align:'Center'});button('next',256,footer,105,34);
+  label('feedback',378,footer,compact?584:704,34,{font:12});
+  label('disclosure',18,compact?510:632,width-36,26,{font:12});
+  asset(prefix+(compact?'panel_compact.twui.xml':'panel.twui.xml'),layout('codex_eltharion_prison',width,height));
 }
-label('selected_name',738,160,344,34,{font:16});label('selected_race',738,198,344,26);
-label('selected_portrait',874,238,60,130,{text:false,images:[skin+'build_slot_empty.png']});
-label('selected_status',738,384,344,28,{font:11});
-label('selected_rule',738,420,344,30,{font:10});label('selected_bonus',738,458,344,30,{font:10});
-button('transfer',738,512,344,42);
-button('previous',18,580,105,34);label('page',130,580,120,34,{align:'Center'});button('next',256,580,105,34);
-label('feedback',378,580,704,34,{font:12});label('disclosure',18,632,1064,26,{font:12});
-asset(prefix+'panel.twui.xml',layout('codex_eltharion_prison',1100,672));
 button('section_native',0,0,276,42);
 button('section_collection',284,0,276,42);
 asset(prefix+'tabs.twui.xml',layout('codex_eltharion_prison_tabs',560,42));

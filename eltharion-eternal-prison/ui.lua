@@ -10,10 +10,11 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
     local self={race="",tab="all",page=1,selected=nil,section="native"}
     local panel,tabs,mounted_address
     local page_address,tabs_address
+    local layout_kind
+    local open_epoch=0
     local native_visibility={}
     local per_page=8
     local page_rows={}
-    local controls={}
     local purchase_pending=false
     local races={""}
     local found={}
@@ -29,8 +30,7 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
     local function control(id)
         if not panel then return end
         local parent=id:match("^section_") and tabs or panel
-        if not controls[id] then controls[id]=find_uicomponent(parent,"epr_"..id)end
-        return controls[id]
+        return find_uicomponent(parent,"epr_"..id)
     end
     local function text(id,value)
         local item=control(id);if item then item:SetStateText(value)end
@@ -49,12 +49,17 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
     local function native_window()
         return find_uicomponent(core:get_ui_root(),native_id)
     end
+    local function desired_layout(host)
+        local w,h=host:Dimensions()
+        return (w<1160 or h<840)and "compact"or "full"
+    end
     local function active_host()
         local host=native_window()
         if host and host:Visible() and host:Address()==mounted_address then
             local page=find_uicomponent(host,"codex_eltharion_prison")
             local strip=find_uicomponent(host,"codex_eltharion_prison_tabs")
-            if page and strip and page:Address()==page_address and strip:Address()==tabs_address then return host end
+            if page and strip and page:Address()==page_address and strip:Address()==tabs_address
+                and desired_layout(host)==layout_kind then return host end
         end
     end
     function self.rows()
@@ -133,9 +138,9 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
         button("section_collection","Легендарные узники",true,self.section=="collection")
     end
     local function restore(host)
-        for id,visible in pairs(native_visibility)do
+        for id,snapshot in pairs(native_visibility)do
             local group=find_uicomponent(host,id)
-            if group then group:SetVisible(visible)end
+            if group and group:Address()==snapshot.address then group:SetVisible(snapshot.visible)end
         end
         native_visibility={}
     end
@@ -143,7 +148,10 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
         for _,id in ipairs(native_groups)do
             local group=find_uicomponent(host,id)
             if group then
-                if native_visibility[id]==nil then native_visibility[id]=group:Visible()end
+                local previous=native_visibility[id]
+                if not previous or previous.address~=group:Address()then
+                    native_visibility[id]={address=group:Address(),visible=group:Visible()}
+                end
                 group:SetVisible(false)
             end
         end
@@ -151,7 +159,8 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
     local function place(host)
         local x,y=host:Position()
         local w,h=host:Dimensions()
-        panel:MoveTo(x+math.floor((w-1100)/2),y+math.floor((h-672)/2))
+        local pw,ph=panel:Dimensions()
+        panel:MoveTo(x+math.floor((w-pw)/2),y+math.floor((h-ph)/2))
         tabs:MoveTo(x+math.floor((w-560)/2),y+24)
     end
     function self.detach()
@@ -167,19 +176,27 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
         end
         panel,tabs,mounted_address=nil,nil,nil
         page_address,tabs_address=nil,nil
-        controls,native_visibility={},{}
+        layout_kind=nil
+        native_visibility={}
         self.section="native"
     end
     function self.mount()
         local host=native_window()
         if not host or not host:Visible() then return false end
         if active_host()then return true end
-        if host:Address()==mounted_address then restore(host)end
+        local wanted=desired_layout(host)
+        if host:Address()==mounted_address then
+            restore(host)
+            if layout_kind and layout_kind~=wanted then
+                local previous=find_uicomponent(host,"codex_eltharion_prison")
+                if previous then previous:Destroy()end
+            end
+        end
         panel,tabs=nil,nil
-        controls,native_visibility={},{}
+        native_visibility={}
         for _,id in ipairs(native_groups)do if not find_uicomponent(host,id)then return false end end
         -- Parent explicitly: neither component is allowed on the campaign root.
-        panel=core:get_or_create_component("codex_eltharion_prison",folder.."panel.twui.xml",host)
+        panel=core:get_or_create_component("codex_eltharion_prison",folder..(wanted=="compact"and "panel_compact.twui.xml"or "panel.twui.xml"),host)
         tabs=core:get_or_create_component("codex_eltharion_prison_tabs",folder.."tabs.twui.xml",host)
         if not panel or not tabs then
             if panel then panel:SetVisible(false)end
@@ -188,7 +205,8 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
         end
         mounted_address=host:Address()
         page_address,tabs_address=panel:Address(),tabs:Address()
-        controls,native_visibility={},{}
+        layout_kind=wanted
+        native_visibility={}
         self.section="native"
         panel:SetVisible(false);tabs:SetVisible(true)
         panel:PropagatePriority(50);tabs:PropagatePriority(60)
@@ -256,9 +274,14 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
             end
         end
         core:add_listener("codex_ep_panel_open","PanelOpenedCampaign",function(ctx)return ctx.string==native_id end,
-            guarded(function()cm:real_callback(guarded(self.sync),100)end),true)
+            guarded(function()
+                open_epoch=open_epoch+1
+                local epoch=open_epoch
+                self.detach()
+                cm:real_callback(guarded(function()if epoch==open_epoch then self.sync()end end),100)
+            end),true)
         core:add_listener("codex_ep_panel_close","PanelClosedCampaign",function(ctx)return ctx.string==native_id end,
-            guarded(self.detach),true)
+            guarded(function()open_epoch=open_epoch+1;self.detach()end),true)
         core:add_listener("codex_ep_click","ComponentLClickUp",function(ctx)return ctx.string:sub(1,4)=="epr_"end,
             guarded(function(ctx)self.click(ctx.string)end),true)
         cm:repeat_real_callback(guarded(self.sync),250,"codex_eltharion_prison_host")

@@ -21,6 +21,11 @@ local function component(id,parent,w,h)
     function v:Address()alive(self);return self.address end
     function v:MoveTo(x,y)alive(self);self.x,self.y=x,y end
     function v:PropagatePriority()alive(self)end
+    function v:Destroy()
+        alive(self)
+        local function kill(node)node.valid=false;for _,child in pairs(node.children)do kill(child)end end
+        kill(self);if self.parent then self.parent.children[self.id]=nil end
+    end
     if parent then parent.children[id]=v end
     return v
 end
@@ -47,7 +52,8 @@ local core={get_ui_root=function()return root end,
         if parent.children[id]then return parent.children[id],false end
         created=created+1
         local is_tabs=file:find('tabs.twui.xml',1,true)
-        local panel=component(id,parent,is_tabs and 560 or 1100,is_tabs and 42 or 672)
+        local compact=file:find('panel_compact.twui.xml',1,true)
+        local panel=component(id,parent,is_tabs and 560 or compact and 980 or 1100,is_tabs and 42 or compact and 552 or 672)
         if is_tabs then component('epr_section_native',panel);component('epr_section_collection',panel)
         else
             for _,part in ipairs({'title','capacity','buy','race_previous','race','race_next','all','captured','native','progress','page','previous','next','feedback','disclosure','selected_name','selected_race','selected_status','selected_rule','selected_bonus','transfer','selected_portrait'})do component('epr_'..part,panel)end
@@ -110,4 +116,34 @@ eq(rebuilt.children.codex_eltharion_prison.visible,false)
 ui.click('epr_section_collection');rebuilt.visible=false;repeat_sync()
 eq(rebuilt.children.centre_holder.visible,true)
 eq(rebuilt.children.codex_eltharion_prison.visible,false)
+-- Reopen before the next poll, without a close notification.
+rebuilt.visible=true;fire('PanelOpenedCampaign','dungeon_of_athel_tamarha');flush()
+ui.click('epr_section_collection');rebuilt.visible=false;rebuilt.visible=true
+fire('PanelOpenedCampaign','dungeon_of_athel_tamarha');flush()
+eq(rebuilt.children.codex_eltharion_prison.visible,false)
+eq(rebuilt.children.centre_holder.visible,true)
+ui.click('epr_section_collection')
+-- A delayed open callback cannot reset a selection made after a sync mount.
+fire('PanelOpenedCampaign','dungeon_of_athel_tamarha');repeat_sync()
+ui.click('epr_section_collection');flush()
+eq(rebuilt.children.codex_eltharion_prison.visible,true)
+-- Native groups are restored by identity, not just reused names.
+rebuilt.children.out_ring_mask:Destroy();local replacement=component('out_ring_mask',rebuilt)
+repeat_sync();eq(replacement.visible,false)
+ui.click('epr_section_native');eq(replacement.visible,true)
+ui.click('epr_section_collection')
+local live_page=rebuilt.children.codex_eltharion_prison
+live_page.children.epr_buy:Destroy();component('epr_buy',live_page)
+ui.render();assert(live_page.children.epr_buy.text~='')
+-- Screen-sized native hosts need a compact page at 1280x720 / UI scaling.
+rebuilt.w,rebuilt.h=1280,720;repeat_sync()
+ui.click('epr_section_collection')
+local compact=rebuilt.children.codex_eltharion_prison
+eq(compact.w,980);eq(compact.h,552)
+local nav=rebuilt.children.codex_eltharion_prison_tabs
+assert(compact.y>=nav.y+nav.h+10)
+assert(compact.y+compact.h<=rebuilt.y+rebuilt.h-70)
+rebuilt.w,rebuilt.h=1600,900;repeat_sync()
+eq(rebuilt.children.codex_eltharion_prison.h,672)
+eq(rebuilt.children.centre_holder.visible,true)
 print('ui: native parenting, tabs, visibility restoration, reopen/rebuild and existing actions PASS')

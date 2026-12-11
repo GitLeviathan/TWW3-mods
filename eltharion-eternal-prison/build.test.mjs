@@ -24,6 +24,7 @@ assert(manifest.catalog.some(r=>r.key==='wh3_dlc23_chd_astragoth'));
 assert(manifest.catalog.filter(r=>!r.portrait.includes('build_slot_empty')).length>80,'portraits are not resolved');
 for(const name of ['script\\campaign\\mod\\codex_eltharion_eternal_prison.lua',
     'ui\\campaign ui\\codex_eltharion_prison\\panel.twui.xml',
+    'ui\\campaign ui\\codex_eltharion_prison\\panel_compact.twui.xml',
     'ui\\campaign ui\\codex_eltharion_prison\\tabs.twui.xml',
     'db\\campaign_prison_actions_tables\\codex_eltharion_eternal_transfer']){
     assert(readEntry(file,name).length>20,name);
