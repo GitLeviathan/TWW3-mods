@@ -133,7 +133,7 @@ values[context_prefix.."missing_center"]="1" -- Stale UI context from a previous
 assert(loadfile("changeling_cult_tracker.lua"))()
 startup()
 flush()
-assert(#tracker_logs>0 and tracker_logs[1]:find("CULT_TRACKER|ready|test.6",1,true),"Log startup with the game's callable out table")
+assert(#tracker_logs>0 and tracker_logs[1]:find("CULT_TRACKER|ready|test.7",1,true),"Log startup with the game's callable out table")
 assert(tonumber(values[context_prefix.."revision"])>0,"Publish a keyed revision after the initial map data")
 assert(values[context_prefix.."map_mode"]=="present" and glyphs.glyph_present.visible,"Retire a saved all-mode by reverting to existing cults")
 assert(mode_button.visible and mode_button.x==1791 and mode_button.y==251,"The round mode button sits left of the enlarged management opener")
