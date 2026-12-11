@@ -185,12 +185,14 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
         if not host or not host:Visible() then return false end
         if active_host()then return true end
         local wanted=desired_layout(host)
-        if host:Address()==mounted_address then
-            restore(host)
-            if layout_kind and layout_kind~=wanted then
-                local previous=find_uicomponent(host,"codex_eltharion_prison")
-                if previous then previous:Destroy()end
-            end
+        if host:Address()==mounted_address then restore(host)end
+        -- detach forgets runtime handles, but the engine may retain hidden
+        -- children. Validate the actual page, including resize while closed.
+        local previous=find_uicomponent(host,"codex_eltharion_prison")
+        if previous then
+            local pw,ph=previous:Dimensions()
+            local expected_w,expected_h=wanted=="compact"and 980 or 1100,wanted=="compact"and 552 or 672
+            if pw~=expected_w or ph~=expected_h then previous:Destroy()end
         end
         panel,tabs=nil,nil
         native_visibility={}

@@ -47,7 +47,7 @@ Less Forgetful Eltharion (WH2, Workshop 2106136967) confirms an extra menu enter
 
 - [x] Run failing package checks for absent HUD opener, labelled sections, valid IDs/GUIDs and native-close preservation.
 - [x] Generate embedded page and active/selected tab art; bump test.2; document findings and game test steps.
-- [ ] Build/test and obtain independent read-only review; fix material issues and re-test.
+- [x] Build/test and obtain independent read-only review; fix material issues and re-test.
 - [ ] Commit/tag with SHA; publish approved branch/tag; export and install if game/managers are closed, with backup/hash verification.
 
 ## Execution
@@ -59,4 +59,6 @@ User explicitly requested this UI correction. Execute inline in the existing iso
 - RED: strict native-tree test rejected the old root-level launcher before UI changes.
 - GREEN: native parenting, original visibility, close/reopen, full host and own-page rebuild, existing purchase/transfer behavior.
 - Review identified quick reopen without close notification, cached leaf UICs, visibility snapshot identity and 1280×720 overlap. Added regression cases and fixed all four; compact and full page bounds are validated in actual packaged XML.
+- Fix verification identified resize-while-closed reusing a retained page with the wrong dimensions. The actual existing page dimensions are now checked before reuse; both compact-to-full and full-to-compact closed-window cases pass.
+- Final checks: 4 Lua 5.1 suites, Node package/catalog/action checks and 3 XML/GUID/page-bounds validations PASS; 112 legendary lords and 25 races. Actual in-game rendering and Escape remain unverified.
 - Implementation choices: runtime child components preserve native callbacks; resize swaps only our page and returns to native view; saved collection is unchanged. No new framework dependency or third-party source files.

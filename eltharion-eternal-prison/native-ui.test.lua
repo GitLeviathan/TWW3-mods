@@ -146,4 +146,13 @@ assert(compact.y+compact.h<=rebuilt.y+rebuilt.h-70)
 rebuilt.w,rebuilt.h=1600,900;repeat_sync()
 eq(rebuilt.children.codex_eltharion_prison.h,672)
 eq(rebuilt.children.centre_holder.visible,true)
+-- Retained hidden pages must be revalidated after resizing while closed.
+fire('PanelClosedCampaign','dungeon_of_athel_tamarha');rebuilt.visible=false
+rebuilt.w,rebuilt.h=1280,720;rebuilt.visible=true
+fire('PanelOpenedCampaign','dungeon_of_athel_tamarha');flush();ui.click('epr_section_collection')
+eq(rebuilt.children.codex_eltharion_prison.h,552)
+fire('PanelClosedCampaign','dungeon_of_athel_tamarha');rebuilt.visible=false
+rebuilt.w,rebuilt.h=1600,900;rebuilt.visible=true
+fire('PanelOpenedCampaign','dungeon_of_athel_tamarha');flush();ui.click('epr_section_collection')
+eq(rebuilt.children.codex_eltharion_prison.h,672)
 print('ui: native parenting, tabs, visibility restoration, reopen/rebuild and existing actions PASS')
