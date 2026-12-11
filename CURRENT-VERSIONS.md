@@ -11,7 +11,6 @@
 | `tricksters-staff` | `tricksters-staff-v0.1.0-test.1` | `7feaf5972ea7b1f33ffc771e94efaaae57f2300728e4901b65f452ff25a66640` |
 | `changeling-form-preview` | `changeling-form-preview-v0.1.0-test.2` | `4529e20a3fbb28fe449e5738c8fdd03233e73d8790738a86954e64e4a1908c18` |
 | `khaine-confederation-fix` | `khaine-confederation-fix-v0.1.0-test.1` | `e24e59dcd8dc7a9a7c87842ac44dc169e5d78a4ad6868443fb056e48a558cd74` |
-| `turn75-corruption-events` | `turn75-corruption-events-v0.1.0-test.1` | `c2a277cc80ddc37449f3b26ce22d243212d991a59dc5940e5d1620f5218e7672` |
 | `changeling-chaos-cult-construction` | `changeling-chaos-cult-construction-v0.1.0-test.1` | `3952285c34b5bb83f1935daf358e4de65cf7a9124196f9b4f3ca2804a9c63cae` |
 
 3D-просмотр имеет подтверждённый игровой дефект: подпись и выбор формы работают, модель остаётся невидимой. Состояние и ограничения остальных модов описаны в их README. Пакеты, сохранения, исходные сторонние моды и локальные инструменты ремонта в этот снимок Git не входят.
