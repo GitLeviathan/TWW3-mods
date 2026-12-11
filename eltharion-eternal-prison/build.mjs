@@ -1,0 +1,204 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import {fileURLToPath} from 'node:url';
+import {crc32,deflateSync} from 'node:zlib';
+import {modPack,readEntry} from '../mod-tools/pack.mjs';
+import {index,decode} from './data.mjs';
+
+const here=path.dirname(fileURLToPath(import.meta.url));
+const game=process.argv[2]??'D:/Steam/steamapps/common/Total War WARHAMMER III/data';
+const cache=path.join(here,'.build-cache');fs.mkdirSync(cache,{recursive:true});
+const assets=new Map();
+const asset=(name,data)=>assets.set(name.replaceAll('/','\\'),Buffer.isBuffer(data)?data:Buffer.from(data));
+const warnings=[];
+const tables=['agent_subtypes','faction_agent_permitted_subtypes','factions','main_units','campaign_character_art_sets'];
+const data=Object.fromEntries(tables.map(t=>[t,new Map()]));
+const log=path.join(process.env.APPDATA??'C:/Users/moroz/AppData/Roaming','The Creative Assembly/Warhammer3/logs/modified.log');
+const active=fs.existsSync(log)?[...fs.readFileSync(log,'utf8').matchAll(/^Mod: (.+)$/gm)].map(m=>m[1].trim()):[];
+const workshop=process.env.TWW3_WORKSHOP??'D:/Steam/steamapps/workshop/content/1142710';
+const lookup=new Map(fs.readdirSync(game).filter(n=>n.endsWith('.pack')).map(n=>[n,path.join(game,n)]));
+function walk(folder){
+  if(!fs.existsSync(folder))return;
+  for(const entry of fs.readdirSync(folder,{withFileTypes:true})){
+    const file=path.join(folder,entry.name);
+    if(entry.isDirectory())walk(file);
+    else if(entry.name.endsWith('.pack')&&!lookup.has(entry.name))lookup.set(entry.name,file);
+  }
+}
+if(active.some(n=>!lookup.has(n)))walk(workshop);
+const sources=[path.join(game,'db.pack'),...active.toReversed().map(n=>lookup.get(n)).filter(Boolean)];
+for(const file of [...new Set(sources)]){
+  for(const entry of index(file)){
+    const table=tables.find(t=>entry.name.startsWith(`db\\${t}_tables\\`));
+    if(!table)continue;
+    try{
+      for(const row of decode(entry,table)){
+        const key=table==='main_units'?row.unit:table==='faction_agent_permitted_subtypes'?`${row.faction}:${row.agent}:${row.subtype}`:table==='campaign_character_art_sets'?row.art_set_id:row.key;
+        data[table].set(key,row);
+      }
+    }catch(error){
+      if(file===sources[0])throw error;
+      warnings.push(`${path.basename(file)} ${entry.name}: ${error.message}`);
+    }
+  }
+}
+const votes=new Map();
+for(const row of data.faction_agent_permitted_subtypes.values()){
+  const faction=data.factions.get(row.faction);
+  if(row.agent!=='general'||row.mod_disabled||!faction||faction.is_quest_faction||/prologue|_qb\d*$|chaos_invasion_confederation_owner/.test(row.faction))continue;
+  if(!votes.has(row.subtype))votes.set(row.subtype,new Map());
+  const race=faction.subculture;
+  votes.get(row.subtype).set(race,(votes.get(row.subtype).get(race)??0)+1);
+}
+const iconPaths=new Set();
+for(const file of fs.readdirSync(game).filter(n=>/^ui\d*\.pack$/.test(n))){
+  for(const entry of index(path.join(game,file)))if(entry.name.startsWith('ui\\portraits\\')||entry.name.startsWith('ui\\units\\icons\\'))iconPaths.add(entry.name.replaceAll('\\','/'));
+}
+const catalog=[];
+const seen=new Set();
+const racesByCode=new Map();
+for(const row of data.factions.values()){
+  const code=row.subculture?.match(/_sc_([a-z]+)_/)?.[1];
+  if(code&&!/_pro_|prologue|rogue/.test(row.subculture)){
+    const previous=racesByCode.get(code);
+    if(!previous||row.subculture.length<previous.length)racesByCode.set(code,row.subculture);
+  }
+}
+const warriors=new Set(['wh3_dlc20_kho_valkia','wh3_dlc20_nur_festus','wh3_dlc20_sla_azazel','wh3_dlc20_tze_vilitch','wh3_main_dae_belakor']);
+const raceOverrides={'wh3_dlc29_chs_glottkin':'wh3_main_sc_nur_nurgle'};
+const portraitOverrides={
+  wh_main_dwf_thorgrim_grudgebearer:'dwf_throne_of_power_0',
+  wh_main_emp_karl_franz:'emp_ch_karl_2h_hammer_0',
+  wh3_dlc24_cth_yuan_bo:'cth_jade_dragon_human_0',
+  wh3_main_cth_miao_ying:'cth_storm_dragon_human_0',
+  wh3_main_cth_zhao_ming:'cth_iron_dragon_human_0',
+};
+const leaders=[...iconPaths].filter(p=>p.startsWith('ui/portraits/faction_leaders/'));
+function scoredPortrait(key,suffix){
+  const ignored=new Set(['main','dlc','prince','lord','the','von','con','cha','chs','high','dark','great','king','wh']);
+  const tokens=[...new Set((key+'_'+suffix).split('_').filter(t=>t.length>=4&&!ignored.has(t)&&!/^dlc\d+$/.test(t)))];
+  const ranked=leaders.map(file=>{
+    const words=path.posix.basename(file,'.png').split('_');
+    const matched=tokens.filter(t=>words.includes(t));
+    return {file,score:matched.reduce((n,t)=>n+t.length*t.length,0)-words.length};
+  }).filter(r=>r.score>10).sort((a,b)=>b.score-a.score||a.file.localeCompare(b.file));
+  return ranked[0]?.file;
+}
+const artsets=new Map();
+for(const row of data.campaign_character_art_sets.values()){
+  if(row.agent_subtype&&!row.faction)artsets.set(row.agent_subtype,row.art_set_id);
+}
+for(const subtype of data.agent_subtypes.values()){
+  if(subtype.key==='wh2_dlc15_hef_eltharion'||subtype.recruitment_category!=='legendary_lords'||!subtype.show_in_ui)continue;
+  const unit=data.main_units.get(subtype.associated_unit_override);
+  const races=votes.get(subtype.key);
+  if(!unit||unit.caste!=='lord'||/_(?:fe|qb\d*)$/.test(subtype.key))continue;
+  const isDaniel=/^wh3_main_dae_daemon_prince(?:_(?:khorne|nurgle|slaanesh|tzeentch))?$/.test(subtype.key);
+  const sourceKey=subtype.key.replace(/^vco_/,'');
+  const key=isDaniel?'wh3_main_dae_daemon_prince':sourceKey;
+  if(key==='wh2_dlc15_hef_eltharion')continue;
+  if(seen.has(key))continue;seen.add(key);
+  const code=sourceKey.match(/^wh\d?_(?:main|dlc\d+|pro\d+)_([a-z]+)_/)?.[1];
+  if(!racesByCode.has(code)&&!races?.size&&!isDaniel)continue;
+  const race=raceOverrides[sourceKey]??(isDaniel?'wh3_main_sc_dae_daemons':warriors.has(sourceKey)?'wh_main_sc_chs_chaos':
+    racesByCode.get(code)??[...races].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))[0][0]);
+  const unitSuffix=unit.unit.replace(/^wh\d?_(?:main|dlc\d+|pro\d+)_/,'').replace('_cha_','_');
+  const artSuffix=(artsets.get(subtype.key)??'').replace(/^.*art_set_/,'');
+  const candidates=[`ui/portraits/faction_leaders/${portraitOverrides[sourceKey]}.png`,
+    `ui/portraits/faction_leaders/${artSuffix}_0.png`,`ui/portraits/units/no_culture/${artSuffix}_0.png`,
+    `ui/portraits/faction_leaders/${unitSuffix}.png`,`ui/portraits/units/no_culture/${unitSuffix}.png`,`ui/units/icons/${unit.unit}.png`];
+  const portrait=candidates.find(p=>iconPaths.has(p))??scoredPortrait(sourceKey,artSuffix);
+  catalog.push({key,race,unit:unit.unit,category:'legendary_lords',
+    name:subtype.key.replace(/^wh\d?_(?:main|dlc\d+|pro\d+)_\w+?_/,'').replaceAll('_',' '),
+    name_key:`land_units_onscreen_name_${unit.land_unit}`,
+    portrait:portrait??'ui/skins/default/build_slot_empty.png'});
+}
+catalog.sort((a,b)=>a.key.localeCompare(b.key));
+if(catalog.length<50)throw Error(`Incomplete catalog (${catalog.length})`);
+function lua(value){
+  if(typeof value==='string')return '"'+value.replaceAll('\\','\\\\').replaceAll('"','\\"').replaceAll('\n','\\n').replaceAll('\r','\\r')+'"';
+  if(value&&typeof value==='object')return '{'+Object.entries(value).map(([k,v])=>`[${lua(k)}]=${lua(v)}`).join(',')+'}';
+  return String(value);
+}
+const definitions=Object.fromEntries(catalog.map(r=>[r.key,r]));
+const modules=['collection','adapter','ui'].map(name=>`local ${name}=(function()\n${fs.readFileSync(path.join(here,name+'.lua'),'utf8')}\nend)()\n`);
+modules.push('local catalog='+lua(definitions)+'\n',fs.readFileSync(path.join(here,'campaign.lua'),'utf8'));
+asset('script/campaign/mod/codex_eltharion_eternal_prison.lua',modules.join('\n'));
+
+// A private native action only releases the ordinary slot: no execution,
+// indoctrination rewards, faction effects or audio from those vanilla actions.
+function u32(n){const b=Buffer.alloc(4);b.writeUInt32LE(n);return b;}
+function str(s){const data=Buffer.from(s),h=Buffer.alloc(2);h.writeUInt16LE(data.length);return Buffer.concat([h,data]);}
+asset('db/campaign_prison_actions_tables/codex_eltharion_eternal_transfer',Buffer.concat([
+  u32(0xfffefdfc),u32(1),Buffer.from([1]),u32(1),str('codex_eltharion_eternal_transfer'),str('RELEASE'),
+  Buffer.from([0,0]),u32(9999999),Buffer.from([0]),
+]));
+
+const prefix='ui/campaign ui/codex_eltharion_prison/';
+const skin='ui/skins/default/';
+function pixel(name,color){
+  function chunk(type,data){const value=Buffer.concat([Buffer.from(type),data]);return Buffer.concat([u32be(data.length),value,u32be(crc32(value))]);}
+  function u32be(n){const b=Buffer.alloc(4);b.writeUInt32BE(n);return b;}
+  const header=Buffer.alloc(13);header.writeUInt32BE(1);header.writeUInt32BE(1,4);header[8]=8;header[9]=6;
+  const file=prefix+name+'.png';
+  asset(file,Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),chunk('IHDR',header),chunk('IDAT',deflateSync(Buffer.from('00'+color+'ff','hex'))),chunk('IEND',Buffer.alloc(0))]));
+  return file;
+}
+const background=pixel('background','122c33'),tile=pixel('tile','24444b');
+const guid=key=>{const h=crypto.createHash('sha256').update('codex-eltharion-prison:'+key).digest('hex').toUpperCase();return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16)}`;};
+let components=[],links=[];
+function component(id,x,y,w,h,options={}){
+  const {text=true,button=false,images=[],font=14,align='Left',priority=5}=options;
+  const states=button?['active','selected','inactive']:['active'];
+  const imageList=images.map((image,i)=>`<component_image this="${guid(id+'image'+i)}" uniqueguid="${guid(id+'image'+i)}" imagepath="${image}"/>`).join('');
+  const stateList=states.map(state=>{
+    const art=images.map((_,i)=>`<image this="${guid(id+state+'metric'+i)}" uniqueguid="${guid(id+state+'metric'+i)}" componentimage="${guid(id+'image'+i)}" width="${w}" height="${h}"/>`).join('');
+    const content=text?`<component_text textvalign="Center" texthalign="${align}" texthbehaviour="Never split" textxoffset="4.00,4.00" textyoffset="0.00,0.00" font_m_font_name="body" font_m_size="${font}" font_m_colour="${state==='inactive'?'#899C9EFF':'#F3E9CBFF'}" font_m_leading="2" fontcat_name="body_12"/>`:'';
+    return `<${state} this="${guid(id+state)}" uniqueguid="${guid(id+state)}" name="${state}" width="${w}" height="${h}" interactive="${button&&state!=='inactive'}">${art?'<imagemetrics>'+art+'</imagemetrics>':''}${content}</${state}>`;
+  }).join('');
+  components.push(`<${id} this="${guid(id)}" id="${id}" uniqueguid="${guid(id)}" currentstate="${guid(id+'active')}" defaultstate="${guid(id+'active')}" offset="${x}.00,${y}.00" priority="${priority}" tooltipslocalised="false" allowhorizontalresize="false" allowverticalresize="false">${imageList?'<componentimages>'+imageList+'</componentimages>':''}<states>${stateList}</states></${id}>`);
+  links.push(`<${id} this="${guid(id)}"/>`);
+}
+function layout(owner,w,h,existing=false){
+  const root=guid(owner+'root'),rootState=guid(owner+'rootstate');
+  const hierarchy=existing?'':links.join('');
+  if(!existing)component(owner,0,0,w,h,{text:false,images:[background,skin+'tooltip_frame.png'],priority:250});
+  const ownerLink=existing?links.pop():links.pop().replace('/>',`>${hierarchy}</${owner}>`);
+  const xml=`<?xml version="1.0"?><layout version="142"><hierarchy><root this="${root}">${ownerLink}</root></hierarchy><components><root this="${root}" id="root" uniqueguid="${root}" currentstate="${rootState}" defaultstate="${rootState}"><states><active this="${rootState}" uniqueguid="${rootState}" name="active" width="${w}" height="${h}"/></states></root>${components.join('')}</components></layout>`;
+  components=[];links=[];return xml;
+}
+const label=(id,x,y,w,h,o={})=>component('epr_'+id,x,y,w,h,o);
+const button=(id,x,y,w,h)=>label(id,x,y,w,h,{button:true,align:'Center',images:[skin+'button_square_medium_text_active.png']});
+label('title',18,12,710,30,{font:20});label('capacity',18,46,720,26);
+button('buy',754,20,274,40);button('close',1040,20,42,36);
+button('all',18,87,130,34);button('captured',156,87,214,34);button('native',378,87,214,34);
+button('race_previous',614,87,36,34);label('race',656,87,374,34,{align:'Center'});button('race_next',1040,87,42,34);
+label('progress',18,126,800,26);
+for(let i=1;i<=8;i++){
+  const col=(i-1)%4,row=Math.floor((i-1)/4),x=18+col*174,y=160+row*205;
+  label('card'+i,x,y,166,194,{text:false,button:true,images:[tile,skin+'tooltip_frame.png'],priority:3});
+  label('portrait'+i,x+53,y+8,60,130,{text:false,images:[skin+'build_slot_empty.png']});
+  label('name'+i,x+3,y+141,160,25,{font:12,align:'Center'});
+  label('status'+i,x+3,y+168,160,20,{font:10,align:'Center'});
+}
+label('selected_name',738,160,344,34,{font:16});label('selected_race',738,198,344,26);
+label('selected_portrait',874,238,60,130,{text:false,images:[skin+'build_slot_empty.png']});
+label('selected_status',738,384,344,28,{font:11});
+label('selected_rule',738,420,344,30,{font:10});label('selected_bonus',738,458,344,30,{font:10});
+button('transfer',738,512,344,42);
+button('previous',18,580,105,34);label('page',130,580,120,34,{align:'Center'});button('next',256,580,105,34);
+label('feedback',378,580,704,34,{font:12});label('disclosure',18,632,1064,26,{font:12});
+asset(prefix+'panel.twui.xml',layout('codex_eltharion_prison',1100,672));
+component('epr_open',0,0,172,36,{button:true,align:'Center',images:[skin+'button_square_medium_text_active.png']});
+asset(prefix+'open.twui.xml',layout('epr_open',172,36,true));
+
+const output=path.join(here,'eltharion_eternal_prison.pack');
+const pack=modPack(assets);fs.writeFileSync(output,pack);
+for(const [name,data]of assets)if(!readEntry(output,name).equals(data))throw Error('Roundtrip failed: '+name);
+const sha256=crypto.createHash('sha256').update(pack).digest('hex');
+const manifest={version:'0.1.0-test.1',sha256,catalog,warnings,activeMods:active,entries:[...assets.keys()]};
+fs.writeFileSync(path.join(cache,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
+fs.writeFileSync(path.join(cache,'entries.json'),JSON.stringify(Object.fromEntries([...assets].filter(([n])=>/\.(lua|xml)$/.test(n)).map(([n,b])=>[n,b.toString('utf8')]))));
+console.log(`Built ${output}\nSHA256 ${sha256}\nCatalog: ${catalog.length} legendary lords, ${new Set(catalog.map(r=>r.race)).size} races; ${warnings.length} warnings`);
+for(const warning of warnings)console.log('WARNING',warning);
