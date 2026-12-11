@@ -10,7 +10,7 @@ local function component(id)
     local v={text='',enabled=true,visible=true}
     function v:SetStateText(t)self.text=t end
     function v:SetState(s)self.state=s end
-    function v:SetInteractive(e)self.enabled=e end
+    function v:SetInteractive(e)assert(type(e)=='boolean','SetInteractive requires a boolean');self.enabled=e end
     function v:SetVisible(e)self.visible=e end
     function v:Visible()return self.visible end
     function v:SetImagePath(p)self.image=p end
@@ -48,6 +48,9 @@ ui.click('epr_card1');ui.click('epr_transfer');eq(transferred,'a')
 ui.click('epr_race_next');assert(ui.race~='')
 local rows=ui.rows();for _,r in ipairs(rows)do eq(r.race,ui.race)end
 eq(c.count(state),0)
+state.pending.a={key='a',race='r1',fm=17};ui.selected='a';ui.render()
+eq(components.epr_transfer.enabled,true)
+state.pending.a=nil
 assert(c.reserve(state,{key='a',race='r1'}));assert(c.commit(state,'a'))
 ui.click('epr_all');ui.race='';ui.click('epr_captured')
 eq(components.epr_progress.text,'Поймано: 1 / 2')

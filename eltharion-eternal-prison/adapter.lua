@@ -9,7 +9,7 @@ local function canonical(key)
 end
 
 function M.new(cm,core,collection,state,catalog,changed)
-    local self={state=state,catalog=catalog,status="",busy={}}
+    local self={state=state,catalog=catalog,status="",busy={},wounding={}}
     changed=changed or function()end
     local function log(message)
         if out then out("ELTHARION_PRISON|"..message) end
@@ -74,11 +74,31 @@ function M.new(cm,core,collection,state,catalog,changed)
             cm:lock_starting_character_recruitment(startpos,faction:name())
         end
         local fm=character:family_member()
+        local previous_fm,previous_cqi=record.fm,record.cqi
         if valid(fm) then record.fm=fm:command_queue_index() end
         record.cqi=character:command_queue_index()
-        if not record.secured or not character:is_wounded() then
+        local new_identity=previous_fm~=record.fm or previous_cqi~=record.cqi
+        if not self.wounding[key] and (not record.secured or new_identity or not character:is_wounded()) then
+            -- A recreated character can already be briefly wounded. Its old
+            -- incarnation's secured flag must not skip the long hold. An own
+            -- wound can also recreate the CQI, so suppress the resulting event
+            -- chain until the post-wound identity has been recorded.
+            self.wounding[key]=true
             record.secured=true
-            cm:wound_character("character_cqi:"..record.cqi,M.turns)
+            local ok,problem=pcall(function()cm:wound_character("character_cqi:"..record.cqi,M.turns)end)
+            if not ok then
+                self.wounding[key]=nil;record.secured=false
+                log("wound_error|"..key.."|"..tostring(problem));return
+            end
+            cm:callback(function()
+                self.wounding[key]=nil
+                local current_fm=record.fm and cm:get_family_member_by_cqi(record.fm)
+                if valid(current_fm)then
+                    local current=current_fm:character()
+                    if valid(current) and key_of(current)==key then record.cqi=current:command_queue_index()end
+                end
+                notify()
+            end,0.2)
             log("protected|"..key.."|cqi="..record.cqi)
         end
     end

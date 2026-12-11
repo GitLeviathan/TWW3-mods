@@ -10,6 +10,7 @@ local function fixture(mode)
     local world,held,callbacks,events,locks,wounds={},{},{},{},{},{}
     local now=0
     local inside_creation=false
+    local current_cqi=41
     local faction={name=function()return 'enemy'end,is_null_interface=function()return false end,
         character_list=function()return list(world)end,subculture=function()return 'dark_elves'end}
     local warden={name=function()return 'wh2_main_hef_yvresse'end,is_null_interface=function()return false end,
@@ -20,7 +21,7 @@ local function fixture(mode)
         get_forename=function()return 'Malekith'end,get_surname=function()return ''end}
     local wounded=mode=='wounded'
     char={is_null_interface=function()return false end,character_details=function()return details end,
-        command_queue_index=function()return 41 end,faction=function()return faction end,
+        command_queue_index=function()return current_cqi end,faction=function()return faction end,
         family_member=function()return fm end,is_wounded=function()return wounded end}
     fm={is_null_interface=function()return false end,character=function()return char end,
         command_queue_index=function()return 17 end,character_details=function()return details end}
@@ -42,7 +43,13 @@ local function fixture(mode)
             elseif mode~='refuse' then release()end
         end,
         lock_starting_character_recruitment=function(_,id,key)locks[#locks+1]={id,key}end,
-        wound_character=function(_,lookup,turns) assert(not inside_creation,'Wounding inside creation event');wounds[#wounds+1]={lookup,turns};wounded=true end,
+        wound_character=function(_,lookup,turns)
+            assert(not inside_creation,'Wounding inside creation event');wounds[#wounds+1]={lookup,turns};wounded=true
+            if mode=='recreate_on_wound' then
+                current_cqi=current_cqi+1
+                events.CharacterCreated[2]({character=function()return char end})
+            end
+        end,
         model=function()return {prison_system=function()return {get_faction_prisoners=function()return list(held)end}end,
             world=function()return {faction_list=function()return list({faction})end}end}end}
     local core={add_listener=function(_,name,event,cond,fn)events[event]={cond,fn}end}
@@ -113,4 +120,8 @@ f=fixture();f.control.install_listeners();f.control.transfer('malekith');f.flush
 f.char.command_queue_index=function()return 123 end;f.char.is_wounded=function()return false end
 f.fire_creation();f.flush()
 eq(f.wounds[#f.wounds][1],'character_cqi:123')
+f=fixture();f.control.transfer('malekith');f.flush()
+f.char.command_queue_index=function()return 199 end;f.char.is_wounded=function()return true end
+f.control.protect(f.char);f.flush();eq(f.wounds[#f.wounds][1],'character_cqi:199')
+f=fixture('recreate_on_wound');f.control.transfer('malekith');f.flush();eq(#f.wounds,1)
 print('adapter: transfer confirmation, custody, respawn, capacity and exclusions PASS')

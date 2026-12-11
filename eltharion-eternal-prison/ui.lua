@@ -102,7 +102,7 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
         end
         local selected=self.selected and catalog[self.selected]
         local can_transfer=selected and native[selected.key] and not state.prisoners[selected.key]
-            and (state.pending[selected.key]or collection.occupied(state)<state.chambers)
+            and (state.pending[selected.key]~=nil or collection.occupied(state)<state.chambers)
         text("selected_name",selected and name(selected) or "Выбери легендарного лорда")
         text("selected_race",selected and race_name(selected.race) or "")
         text("selected_status",selected and (state.prisoners[selected.key] and "Постоянный узник"
