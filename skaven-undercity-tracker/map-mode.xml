@@ -1,0 +1,55 @@
+<?xml version="1.0"?>
+<layout version="142">
+  <hierarchy>
+    <root this="5B95910B-4CE4-EE86-F5D3F4B4F97DC69A">
+    <skaven_undercity_tracker_map_mode this="33922172-6CFF-1489-5CBC140D11AB6AFD">
+      <glyph_present this="FE61DDF5-5816-2466-74D0C8A0352CC4B7"/>
+      <glyph_missing this="A1A80406-88A5-4F1D-582A4C262FF03E5C"/>
+    </skaven_undercity_tracker_map_mode>
+    </root>
+  </hierarchy>
+  <components>
+    <root this="5B95910B-4CE4-EE86-F5D3F4B4F97DC69A" uniqueguid="5B95910B-4CE4-EE86-F5D3F4B4F97DC69A" id="root"
+        currentstate="89E5F7BE-9773-EBBC-C17DEC123FAD94B4" defaultstate="89E5F7BE-9773-EBBC-C17DEC123FAD94B4">
+      <states><default this="89E5F7BE-9773-EBBC-C17DEC123FAD94B4" uniqueguid="89E5F7BE-9773-EBBC-C17DEC123FAD94B4" name="default" width="1600" height="900"/></states>
+    </root>
+    <skaven_undercity_tracker_map_mode this="33922172-6CFF-1489-5CBC140D11AB6AFD"
+        id="skaven_undercity_tracker_map_mode" uniqueguid="33922172-6CFF-1489-5CBC140D11AB6AFD"
+        allowhorizontalresize="false" allowverticalresize="false" tooltipslocalised="false"
+        soundcategory="UI_GBL_TMP_Round_Small_Button"
+        currentstate="085ECE26-9F80-B313-929A1D179F0A6BCF" defaultstate="085ECE26-9F80-B313-929A1D179F0A6BCF">
+      <componentimages>
+        <component_image this="04731667-6E2B-86EE-8FA104CDA9DD11E3" uniqueguid="04731667-6E2B-86EE-8FA104CDA9DD11E3" imagepath="ui/skins/default/button_round_medium_active.png"/>
+        <component_image this="85D2F46D-535E-7B08-D66F4DEE1714D1BF" uniqueguid="85D2F46D-535E-7B08-D66F4DEE1714D1BF" imagepath="ui/skins/default/button_round_medium_selected.png"/>
+        <component_image this="8397A4A0-D79C-F563-6EDBA1B656E035A6" uniqueguid="8397A4A0-D79C-F563-6EDBA1B656E035A6" imagepath="ui/skins/default/button_round_medium_inactive.png"/>
+      </componentimages>
+      <states>
+        <active this="085ECE26-9F80-B313-929A1D179F0A6BCF" uniqueguid="085ECE26-9F80-B313-929A1D179F0A6BCF" name="active" width="44" height="44" interactive="true">
+          <imagemetrics><image this="61E4A6F1-C410-0F2B-607D85AE53C93B29" uniqueguid="61E4A6F1-C410-0F2B-607D85AE53C93B29" componentimage="04731667-6E2B-86EE-8FA104CDA9DD11E3" width="44" height="44"/></imagemetrics>
+        </active>
+        <selected this="8AB98F23-C3DD-1FB2-237C414E60A4C120" uniqueguid="8AB98F23-C3DD-1FB2-237C414E60A4C120" name="selected" width="44" height="44" interactive="true">
+          <imagemetrics><image this="40676CD6-0753-6A3C-4B47014AA9EE14DE" uniqueguid="40676CD6-0753-6A3C-4B47014AA9EE14DE" componentimage="85D2F46D-535E-7B08-D66F4DEE1714D1BF" width="44" height="44"/></imagemetrics>
+        </selected>
+        <inactive this="101060C3-9367-0E20-E9E9AB45602E1CE9" uniqueguid="101060C3-9367-0E20-E9E9AB45602E1CE9" name="inactive" width="44" height="44" interactive="true" disabled="true">
+          <imagemetrics><image this="ED919B8E-3D21-1F87-94AE18545BC21700" uniqueguid="ED919B8E-3D21-1F87-94AE18545BC21700" componentimage="8397A4A0-D79C-F563-6EDBA1B656E035A6" width="44" height="44"/></imagemetrics>
+        </inactive>
+      </states>
+    </skaven_undercity_tracker_map_mode>
+    <glyph_present this="FE61DDF5-5816-2466-74D0C8A0352CC4B7" uniqueguid="FE61DDF5-5816-2466-74D0C8A0352CC4B7" id="glyph_present"
+        offset="9.00,6.00" allowhorizontalresize="false" allowverticalresize="false"
+        currentstate="C6500F1B-57E0-BF40-17AE5C9F9A3243E4" defaultstate="C6500F1B-57E0-BF40-17AE5C9F9A3243E4">
+      <componentimages><component_image this="7CFB96DD-E33C-7F85-FDA6135D04A71C98" uniqueguid="7CFB96DD-E33C-7F85-FDA6135D04A71C98" imagepath="ui/skins/default/icon_under_empire_discovered_large.png"/></componentimages>
+      <states><default this="C6500F1B-57E0-BF40-17AE5C9F9A3243E4" uniqueguid="C6500F1B-57E0-BF40-17AE5C9F9A3243E4" name="default" width="26" height="26" interactive="false" shader_name="brighten_t0" shadervars="1.00,1.00,0.00,0.00">
+        <imagemetrics><image this="DF9ADDD3-185E-E67F-C09F68AC7C9E126F" uniqueguid="DF9ADDD3-185E-E67F-C09F68AC7C9E126F" componentimage="7CFB96DD-E33C-7F85-FDA6135D04A71C98" width="26" height="26"/></imagemetrics>
+      </default></states>
+    </glyph_present>
+    <glyph_missing this="A1A80406-88A5-4F1D-582A4C262FF03E5C" uniqueguid="A1A80406-88A5-4F1D-582A4C262FF03E5C" id="glyph_missing"
+        offset="9.00,6.00" visible="false" allowhorizontalresize="false" allowverticalresize="false"
+        currentstate="527D54A3-96BA-D033-E97DCAC2DC5A491D" defaultstate="527D54A3-96BA-D033-E97DCAC2DC5A491D">
+      <componentimages><component_image this="277A93EF-B487-AE1E-183283C9881F9F78" uniqueguid="277A93EF-B487-AE1E-183283C9881F9F78" imagepath="ui/skins/default/icon_under_empire_discovered_large.png"/></componentimages>
+      <states><default this="527D54A3-96BA-D033-E97DCAC2DC5A491D" uniqueguid="527D54A3-96BA-D033-E97DCAC2DC5A491D" name="default" width="26" height="26" interactive="false" shader_name="set_greyscale_t0" shadervars="1.00,1.00,0.00,0.00">
+        <imagemetrics><image this="13382128-973F-C722-5024E46E8C031019" uniqueguid="13382128-973F-C722-5024E46E8C031019" componentimage="277A93EF-B487-AE1E-183283C9881F9F78" width="26" height="26"/></imagemetrics>
+      </default></states>
+    </glyph_missing>
+  </components>
+</layout>

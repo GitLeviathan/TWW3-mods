@@ -1,0 +1,37 @@
+<skaven_undercity_missing
+    this="C437E726-FCC3-A197-61A65223BEF6B0F3"
+    id="skaven_undercity_missing"
+    visible="false"
+    allowhorizontalresize="false"
+    allowverticalresize="false"
+    tooltipslocalised="false"
+    componentleveltooltip="Моего подземного города нет. Это не означает пригодность для естественного распространения."
+    uniqueguid="C437E726-FCC3-A197-61A65223BEF6B0F3"
+    currentstate="B0412309-7C0E-520B-C25202E455A6EC4D"
+    defaultstate="B0412309-7C0E-520B-C25202E455A6EC4D">
+    <callbackwithcontextlist>
+        <callback_with_context callback_id="ContextVisibilitySetter" context_object_id="CcoCampaignSettlement"
+            context_function_id="ScriptObjectContext(&quot;skaven_undercity_tracker_enabled&quot;).StringValue == &quot;1&quot; &amp;&amp; ScriptObjectContext(&quot;skaven_undercity_tracker_map_mode&quot;).StringValue == &quot;missing&quot; &amp;&amp; ScriptObjectContext(&quot;skaven_undercity_tracker_missing_&quot; + RegionRecordKey).StringValue == &quot;1&quot;">
+            <child_m_user_properties>
+                <property name="event0" value="ScriptObjectValueUpdatedskaven_undercity_tracker_map_mode"/>
+                <property name="event1" value="ScriptObjectValueUpdatedskaven_undercity_tracker_revision"/>
+            </child_m_user_properties>
+        </callback_with_context>
+        <callback_with_context callback_id="ContextTooltipSetter" context_object_id="CcoCampaignSettlement"
+            context_function_id="ScriptObjectContext(&quot;skaven_undercity_tracker_tooltip_&quot; + RegionRecordKey).StringValue">
+            <child_m_user_properties><property name="event0" value="ScriptObjectValueUpdatedskaven_undercity_tracker_revision"/></child_m_user_properties>
+        </callback_with_context>
+    </callbackwithcontextlist>
+    <componentimages>
+        <component_image this="E7C882AE-296B-DB28-B91FAE9FDB72C0BA" uniqueguid="E7C882AE-296B-DB28-B91FAE9FDB72C0BA"
+            imagepath="ui/skins/default/icon_under_empire_discovered_large.png"/>
+    </componentimages>
+    <states>
+        <default this="B0412309-7C0E-520B-C25202E455A6EC4D" uniqueguid="B0412309-7C0E-520B-C25202E455A6EC4D"
+            name="default" width="40" height="40" interactive="true" disabled="true"
+            shader_name="set_greyscale_t0" shadervars="1.00,1.00,0.00,0.00">
+            <imagemetrics><image this="249B2981-6348-0E34-1E3802B6C1ECBE68" uniqueguid="249B2981-6348-0E34-1E3802B6C1ECBE68"
+                componentimage="E7C882AE-296B-DB28-B91FAE9FDB72C0BA" width="40" height="40"/></imagemetrics>
+        </default>
+    </states>
+</skaven_undercity_missing>

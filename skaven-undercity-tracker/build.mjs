@@ -1,0 +1,16 @@
+import { createHash } from 'node:crypto';
+import { readFile,writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { combinedLayouts } from '../mod-tools/foreign-tracker-layout.mjs';
+import { modPack,readEntry } from '../mod-tools/pack.mjs';
+const gameData=process.argv[2] ?? 'D:/Steam/steamapps/common/Total War WARHAMMER III/data';
+const entries=await combinedLayouts(gameData);
+const common=await readFile(new URL('../skaven-undercity-common/undercity.lua',import.meta.url),'utf8');
+const source=(await readFile(new URL('./tracker.lua',import.meta.url),'utf8')).replace('local undercity = require("skaven_undercity_common")','local undercity = (function()\n'+common+'\nend)()');
+entries.set('script\\campaign\\mod\\skaven_undercity_tracker.lua',Buffer.from(source.replaceAll('\r\n','\n')));
+entries.set('ui\\campaign ui\\skaven_undercity_tracker\\map_mode.twui.xml',await readFile(new URL('./map-mode.xml',import.meta.url)));
+const output=new URL('./skaven_undercity_tracker.pack',import.meta.url);
+await writeFile(output,modPack(entries));
+for(const [name,data] of entries) if(!readEntry(fileURLToPath(output),name).equals(data)) throw Error('Readback differs: '+name);
+console.log(fileURLToPath(output));
+console.log(`Read back ${entries.size} entries; SHA-256 ${createHash('sha256').update(await readFile(output)).digest('hex')}`);
