@@ -1,0 +1,96 @@
+local M = {}
+local self_key = "wh2_dlc15_hef_eltharion"
+
+local function integer(value, minimum)
+    return type(value)=="number" and value==value and value<math.huge
+        and value==math.floor(value) and value>=minimum
+end
+
+local function copy_record(record, key)
+    if type(record)~="table" or type(key)~="string" or key=="" or key==self_key
+        or type(record.race)~="string" or record.race=="" then return nil end
+    local result={key=key, race=record.race}
+    for _,field in ipairs({"name","faction","startpos","portrait","unit"}) do
+        if type(record[field])=="string" then result[field]=record[field] end
+    end
+    for _,field in ipairs({"fm","cqi","turn"}) do
+        if integer(record[field],0) then result[field]=record[field] end
+    end
+    return result
+end
+
+local function size(values)
+    local count=0
+    for _ in pairs(values) do count=count+1 end
+    return count
+end
+
+function M.count(state) return size(state.prisoners) end
+function M.occupied(state) return M.count(state)+size(state.pending) end
+
+function M.new(saved)
+    if type(saved)=="table" and type(saved.version)=="number" and saved.version>1 then
+        return nil,"unsupported_version"
+    end
+    local state={version=1,chambers=1,prisoners={},pending={},catalog={}}
+    if type(saved)~="table" then return state end
+    if integer(saved.chambers,1) then state.chambers=saved.chambers end
+    for _,group in ipairs({"prisoners","pending","catalog"}) do
+        if type(saved[group])=="table" then
+            for key,record in pairs(saved[group]) do
+                local clean=copy_record(record,key)
+                if clean and not (group=="pending" and state.prisoners[key]) then state[group][key]=clean end
+            end
+        end
+    end
+    state.chambers=math.max(state.chambers,M.occupied(state))
+    return state
+end
+
+function M.next_price(state) return 500*state.chambers end
+
+function M.buy(state,treasury,debit)
+    local price=M.next_price(state)
+    if type(treasury)~="number" or treasury<price then return false,"funds" end
+    local ok,paid=pcall(debit,price)
+    if not ok or paid~=true then return false,"debit" end
+    state.chambers=state.chambers+1
+    return true,price
+end
+
+function M.reserve(state,record)
+    local clean=copy_record(record,type(record)=="table" and record.key or nil)
+    if not clean then return false,"invalid" end
+    if state.prisoners[clean.key] or state.pending[clean.key] then return false,"duplicate" end
+    if M.occupied(state)>=state.chambers then return false,"full" end
+    state.pending[clean.key]=clean
+    return true
+end
+
+function M.commit(state,key)
+    if not state.pending[key] or state.prisoners[key] then return false end
+    state.prisoners[key],state.pending[key]=state.pending[key],nil
+    return true
+end
+
+function M.abort(state,key) state.pending[key]=nil end
+
+function M.progress(state,catalog,race)
+    local captured,total=0,0
+    for key,record in pairs(catalog) do
+        if key~=self_key and record.race==race then
+            total=total+1
+            if state.prisoners[key] then captured=captured+1 end
+        end
+    end
+    return captured,total,total>0 and captured==total
+end
+
+function M.interpolate(k,total,first,last)
+    if total<=0 or k<=0 then return 0 end
+    if total==1 then return last end
+    k=math.min(k,total)
+    return first+(last-first)*(k-1)/(total-1)
+end
+
+return M
