@@ -30,7 +30,9 @@ env.native={scan=function()full_scans=full_scans+1;return jobs,sites end,
  validate=function(job)return valid and 'native_slot' or false end,
  issue=function(job)if job.slot==fail_slot then return false,'fixture_rejection' end;issued[#issued+1]=job;return true end,queued=function()return true end}
 local expected_ui_error,ui_errors=false,{}
+local render_logs={}
 env.out=function(message)
+ if message:find('|ui_render|',1,true) then render_logs[#render_logs+1]=message;return end
  if message:find('|ui_click|',1,true) or message:find('|ui_probe|',1,true) then return end
  if expected_ui_error then ui_errors[#ui_errors+1]=message;return end
  if not message:find("ready|",1,true) then error("Unexpected campaign error: "..message) end
@@ -127,4 +129,13 @@ controls.skaven_undercity_management.stale=true;click('open')
 assert(ui_errors[#ui_errors]:find('Панель подземных городов недоступна',1,true),'An unrecoverable native panel produces an actionable error instead of successful partial render')
 expected_ui_error=false;factory_unavailable=false;controls.root.find_failure=false;click('open')
 assert(controls.umgr_queue_items.text~='','A later valid root can recover the panel')
+jobs[4].level=p..'annexation_war_camp_1'
+render_logs={};click('projects')
+assert(controls.umgr_all.text=='Только ручной выбор','Actual war-camp project must finish rendering its navigation/footer')
+local stages=table.concat(render_logs,'\n')
+local warning=assert(stages:find('|row1_warning_ready|',1,true))
+local tooltip=assert(stages:find('|row1_tooltip_ready',1,true))
+assert(warning<tooltip and stages:find('|all_ready',1,true) and stages:find('|end',1,true),'Diagnostic stages distinguish warning computation, native tooltip and footer completion')
+assert(#render_logs<=64,'Rendering diagnostics have a fixed per-click budget')
+click('preset');assert(controls.umgr_preset_heading.visible,'Direct preset transition remains available after actual war-camp rendering')
 print('Skaven campaign: cross-tab queue, review/submit, stale jobs, partial acceptance, explicit projects, fixed presets and safe auto mode passed')

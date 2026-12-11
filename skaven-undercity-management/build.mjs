@@ -15,7 +15,7 @@ function texture(name,width,height,pixels){
 }
 const pixel=(name,color)=>texture(name,1,1,Buffer.from('00'+color+'ff','hex'));
 function symbolTexture(symbol,inactive){
- const width=symbol==='close'?20:26,height=symbol==='close'?20:14,stride=1+width*4;
+ const width=symbol==='close'?12:26,height=symbol==='close'?12:14,stride=1+width*4;
  const pixels=Buffer.alloc(stride*height),ink=inactive?[154,167,138,255]:[238,231,207,255];
  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
   const fromCenter=Math.abs(y-(height-1)/2),fromTip=symbol==='left'?x:width-1-x;
@@ -42,7 +42,7 @@ function component(id,x,y,w,h,{text=true,action=false,interactive=action,art=[],
 const frames=['active','selected','inactive'].map(s=>[skin+'button_square_medium_text_'+s+'.png','0.00,25.00,0.00,25.00',s]);
 const label=(id,x,y,w,h,opts={})=>component('umgr_'+id,x,y,w,h,opts);
 const button=(id,x,y,w,h)=>label(id,x,y,w,h,{action:true,art:frames});
-const iconButton=(id,x,y,w,h,symbol)=>label(id,x,y,w,h,{action:true,text:false,art:[...frames,...['active','selected','inactive'].map(state=>[symbols[symbol][state==='inactive'?1:0],'',state,symbol==='close'?[20,20]:[26,14]])]});
+const iconButton=(id,x,y,w,h,symbol)=>label(id,x,y,w,h,{action:true,text:false,art:[...frames,...['active','selected','inactive'].map(state=>[symbols[symbol][state==='inactive'?1:0],'',state,symbol==='close'?[12,12]:[26,14]])]});
 const tile=(id,x,y)=>label(id,x,y,72,72,{text:false,action:true,art:[[skin+'building_frame.png'],[skin+'build_slot_empty.png','','',[60,60,6,6]],[skin+'building_frame_selected.png','','selected']]});
 function layout(owner){const group=links.pop(),r=guid(owner+'root'),s=guid(owner+'rootstate');return `<?xml version="1.0"?><layout version="142"><hierarchy><root this="${r}">${group.replace('/>',`>${links.join('')}</${owner}>`)}</root></hierarchy><components><root this="${r}" id="root" uniqueguid="${r}" currentstate="${s}" defaultstate="${s}"><states><default this="${s}" uniqueguid="${s}" name="default" width="1600" height="900"/></states></root>${components.join('\n')}</components></layout>`;}
 

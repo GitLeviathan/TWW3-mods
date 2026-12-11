@@ -31,6 +31,12 @@ local reviewing,busy,refresh_queued=false,false,false
 local feedback=''
 local render,refresh,drain_presets
 local function log(text) out('UNDERCITY_MANAGEMENT|'..tostring(text)) end
+local render_probe,render_probe_budget=nil,0
+local function trace_render(stage,detail)
+ if not render_probe or render_probe_budget<=0 then return end
+ render_probe_budget=render_probe_budget-1
+ log('ui_render|'..render_probe..'|'..stage..(detail and '|'..detail or ''))
+end
 local function text(key,fallback)
  local value=common.get_localised_string(key)
  return value and value~='' and value~=key and value or fallback
@@ -211,6 +217,7 @@ render=function()
  if not panel then return end
  local current,reason=acquire_panel(false);if not current then error(reason) end
  if not current:Visible() then return end
+ trace_render('begin','tab='..tab..'|preset='..tostring(show_preset))
  icon_button('close','Закрыть',true)
  for _,key in ipairs(tabs) do button(key,names[key],not busy and (key~='warp' or balances.warp_available),not show_preset and (tab==key or key=='spread' and tab=='remove')) end
  button('preset','Пресет',not busy,show_preset)
@@ -235,11 +242,20 @@ render=function()
   if job then
    write('place'..i,job.site.name);write('building'..i,(job.kind=='remove' and 'Снос · ' or '')..label(job.level))
    write('effect'..i,effect_text(job));write('price'..i,price_text(job));button('pick'..i,selected(job) and 'Убрать' or 'Выбрать',not busy,selected(job))
-   control('pick'..i):SetTooltipText(job.building.project and project_warning(job.building) or effect_text(job),true)
+   trace_render('row'..i..'_warning_begin','chain_type='..type(job.building.chain)..'|chain='..tostring(job.building.chain))
+   local tooltip=job.building.project and project_warning(job.building) or effect_text(job)
+   trace_render('row'..i..'_warning_ready','length='..tostring(type(tooltip)=='string' and #tooltip or '?'))
+   local pick_control=control('pick'..i)
+   trace_render('row'..i..'_tooltip_begin')
+   pick_control:SetTooltipText(tooltip,true)
+   trace_render('row'..i..'_tooltip_ready')
   end
  end
+ trace_render('rows_ready')
  icon_button('previous','Предыдущая страница',not busy and page>1);icon_button('next','Следующая страница',not busy and page<pages);write('page',page..' / '..pages)
+ trace_render('navigation_ready')
  button('all',tab=='projects' and 'Только ручной выбор' or 'Выбрать страницу',not busy and tab~='projects' and #rows>0)
+ trace_render('all_ready')
  local mpages=math.max(1,math.ceil(#missing/5));preset_page=math.min(preset_page,mpages)
  for i=1,5 do
   local entry=missing[(preset_page-1)*5+i]
@@ -262,10 +278,12 @@ render=function()
   visible('preset_slot'..i,show_preset);visible('preset_label'..i,show_preset)
   if show_preset then
    local key=draft.levels[i];local b=catalog.builds[key];local v=b and b.variants and b.variants[faction_key]
-   button('preset_slot'..i,nil,not busy,picker==i);control('preset_slot'..i):SetImagePath(b and (v and v.icon or b.icon) or 'ui/skins/default/build_slot_empty.png',1)
+   button('preset_slot'..i,nil,not busy,picker==i)
+   trace_render('slot'..i..'_image_begin');control('preset_slot'..i):SetImagePath(b and (v and v.icon or b.icon) or 'ui/skins/default/build_slot_empty.png',1);trace_render('slot'..i..'_image_ready')
    write('preset_label'..i,i..' · '..(b and label(key) or 'Пусто'));control('preset_slot'..i):SetTooltipText(b and label(key) or 'Пропустить эту ячейку',true)
   end
  end
+ trace_render('slots_ready')
  for _,id in ipairs({'picker_hint','picker_clear','picker_cancel','picker_previous','picker_next'}) do visible(id,show_preset and picker~=nil) end
  if picker then write('picker_hint','Выбери первое здание · ячейка '..picker);button('picker_clear','Оставить пустой',true);button('picker_cancel','Назад',true)
   icon_button('picker_previous','Предыдущая страница построек',picker_page>1);icon_button('picker_next','Следующая страница построек',picker_page*16<#starter_options)
@@ -276,6 +294,7 @@ render=function()
  end
  write('disclosure','Прогноз постоянных эффектов. Недоступные данные отмечены явно. Особые проекты выбираются вручную; правила игры сохраняются.')
  queue_summary()
+ trace_render('end')
 end
 local function schedule_refresh()
  if refresh_queued then return end;refresh_queued=true
@@ -438,6 +457,8 @@ cm:add_first_tick_callback(function()
   local action=actions[ctx.string];if not action then return end
   log('ui_click|'..action..'|begin')
   local indexed=action_indices[action]
+  render_probe=(action=='projects' or action=='preset' or indexed and indexed.kind=='preset_slot') and action or nil
+  render_probe_budget=64
   local probe=action=='preset' or indexed and indexed.kind=='preset_slot'
   if probe then
    local ok,detail=pcall(function()
@@ -446,7 +467,7 @@ cm:add_first_tick_callback(function()
    end)
    log('ui_probe|'..action..'|'..(ok and detail or tostring(detail)))
   end
-  local ok,err=pcall(click,action);if not ok then
+  local ok,err=pcall(click,action);render_probe=nil;render_probe_budget=0;if not ok then
    feedback='Ошибка интерфейса. Закрой и открой окно заново; подробности в журнале.';log('ui_error|'..tostring(err))
    local notice=undercity.find_ui(panel,prefix..'feedback');if notice then notice:SetStateText(feedback) end
   else log('ui_click|'..action..'|end|preset='..tostring(show_preset)..'|picker='..tostring(picker)) end
@@ -461,5 +482,5 @@ cm:add_first_tick_callback(function()
   core:add_listener('skaven_undercity_management_'..event,event,true,schedule_refresh,true)
  end
  if preset.mode=='auto' then cm:real_callback(drain_presets,500) end
- log('ready|test.3|'..faction_key)
+ log('ready|test.4|'..faction_key)
 end)
