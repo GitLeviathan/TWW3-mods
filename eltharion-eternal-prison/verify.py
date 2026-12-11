@@ -37,8 +37,16 @@ if "--package" in sys.argv:
                         assert re.fullmatch(r'[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{16}', value), f'Invalid TWUI GUID: {name} {value}'
             identifiers = [e.get('id') for e in layout.iter() if e.get('id')]
             assert len(identifiers) == len(set(identifiers)), f'Duplicate component IDs: {name}'
-            if name.endswith('open.twui.xml'):
-                opener = next(e for e in layout.iter() if e.get('id') == 'epr_open')
-                assert next(opener.iter('component_text')) is not None
-                assert next(e for e in opener.iter() if e.get('name') == 'active').get('interactive') == 'true'
-    print(f"PASS: packaged Lua compiles; {len(entries)-1} XML layouts parse; opener is interactive")
+            assert 'epr_open' not in identifiers and 'epr_close' not in identifiers
+            if name.endswith('tabs.twui.xml'):
+                for identifier in ('epr_section_native', 'epr_section_collection'):
+                    tab = next(e for e in layout.iter() if e.get('id') == identifier)
+                    assert next(tab.iter('component_text')) is not None
+                    assert next(e for e in tab.iter() if e.get('name') == 'active').get('interactive') == 'true'
+                    art = {e.get('imagepath') for e in tab.iter('component_image')}
+                    assert any(p.endswith('_active.png') for p in art)
+                    assert any(p.endswith('_selected.png') for p in art)
+    native = ET.fromstring((root / '.build-cache/native-prison.twui.xml').read_text(encoding='utf-8'))
+    native_ids = {e.get('id') for e in native.iter() if e.get('id')}
+    assert {'dungeon_of_athel_tamarha', 'centre_holder', 'out_ring_mask', 'outer_ring_content_holder', 'movie_holder', 'button_close', 'button_info_holder'} <= native_ids
+    print(f"PASS: packaged Lua compiles; 2 XML/GUID layouts; native host and two labelled tabs validated")

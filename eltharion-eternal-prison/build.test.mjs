@@ -6,6 +6,9 @@ import {readEntry} from '../mod-tools/pack.mjs';
 const root=new URL('./',import.meta.url);
 const file=new URL('eltharion_eternal_prison.pack',root);
 const manifest=JSON.parse(readFileSync(new URL('.build-cache/manifest.json',root)));
+assert.equal(manifest.version,'0.1.0-test.2');
+assert(!manifest.entries.some(n=>n.endsWith('\\open.twui.xml')),'standalone launcher must be absent');
+assert(!manifest.entries.includes('ui\\campaign ui\\dungeon_of_athel_tamarha.twui.xml'),'native prison layout must not be overwritten');
 assert(manifest.catalog.length>50,'full legendary-lord catalog missing');
 assert(manifest.catalog.some(r=>r.key==='wh2_main_def_malekith'));
 assert(!manifest.catalog.some(r=>['wh2_dlc15_hef_eltharion','wh2_dlc16_wef_ariel','wh3_dlc29_vmp_krell'].includes(r.key)));
@@ -21,7 +24,7 @@ assert(manifest.catalog.some(r=>r.key==='wh3_dlc23_chd_astragoth'));
 assert(manifest.catalog.filter(r=>!r.portrait.includes('build_slot_empty')).length>80,'portraits are not resolved');
 for(const name of ['script\\campaign\\mod\\codex_eltharion_eternal_prison.lua',
     'ui\\campaign ui\\codex_eltharion_prison\\panel.twui.xml',
-    'ui\\campaign ui\\codex_eltharion_prison\\open.twui.xml',
+    'ui\\campaign ui\\codex_eltharion_prison\\tabs.twui.xml',
     'db\\campaign_prison_actions_tables\\codex_eltharion_eternal_transfer']){
     assert(readEntry(file,name).length>20,name);
 }

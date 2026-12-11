@@ -1,0 +1,113 @@
+-- Strict UI tree: missing children are not invented, destroyed handles fail.
+local U=dofile('ui.lua')
+local c=dofile('collection.lua')
+local function eq(a,b)assert(a==b,tostring(a)..' ~= '..tostring(b))end
+local state=c.new()
+local cat={a={key='a',race='r1',name='A'},b={key='b',race='r2',name='B'}}
+local sequence=0
+local function component(id,parent,w,h)
+    sequence=sequence+1
+    local v={id=id,parent=parent,children={},text='',enabled=true,visible=true,valid=true,address=sequence,w=w or 100,h=h or 30,x=0,y=0}
+    local function alive(self)assert(self.valid,'Using a destroyed UIC')end
+    function v:SetStateText(t)alive(self);self.text=t end
+    function v:SetState(s)alive(self);self.state=s end
+    function v:SetInteractive(e)alive(self);assert(type(e)=='boolean');self.enabled=e end
+    function v:SetVisible(e)alive(self);self.visible=e end
+    function v:Visible()alive(self);return self.visible end
+    function v:SetImagePath(p)alive(self);self.image=p end
+    function v:SetTooltipText(t)alive(self);self.tip=t end
+    function v:Dimensions()alive(self);return self.w,self.h end
+    function v:Position()alive(self);return self.x,self.y end
+    function v:Address()alive(self);return self.address end
+    function v:MoveTo(x,y)alive(self);self.x,self.y=x,y end
+    function v:PropagatePriority()alive(self)end
+    if parent then parent.children[id]=v end
+    return v
+end
+local root=component('root',nil,1920,1080)
+function find_uicomponent(parent,id)
+    if not parent or not parent.valid then return end
+    if parent.children[id]then return parent.children[id]end
+    for _,child in pairs(parent.children)do local found=find_uicomponent(child,id);if found then return found end end
+end
+common={get_localised_string=function(key)return key end}
+local paid,turn,treasury=0,true,2000
+local callbacks,listeners,created={}, {},0
+local repeat_sync
+local function flush()local queue=callbacks;callbacks={};for _,fn in ipairs(queue)do fn()end end
+local cm={get_local_faction_name=function()return 'wh2_main_hef_yvresse'end,
+    is_local_players_turn=function()return turn end,
+    get_faction=function()return {treasury=function()return treasury end}end,
+    treasury_mod=function(_,key,amount)eq(key,'wh2_main_hef_yvresse');paid=paid-amount;treasury=treasury+amount end,
+    repeat_real_callback=function(_,fn)repeat_sync=fn end,
+    real_callback=function(_,fn)callbacks[#callbacks+1]=fn end}
+local core={get_ui_root=function()return root end,
+    get_or_create_component=function(_,id,file,parent)
+        assert(parent and parent.id=='dungeon_of_athel_tamarha','New UI must be a child of the native prison')
+        if parent.children[id]then return parent.children[id],false end
+        created=created+1
+        local is_tabs=file:find('tabs.twui.xml',1,true)
+        local panel=component(id,parent,is_tabs and 560 or 1100,is_tabs and 42 or 672)
+        if is_tabs then component('epr_section_native',panel);component('epr_section_collection',panel)
+        else
+            for _,part in ipairs({'title','capacity','buy','race_previous','race','race_next','all','captured','native','progress','page','previous','next','feedback','disclosure','selected_name','selected_race','selected_status','selected_rule','selected_bonus','transfer','selected_portrait'})do component('epr_'..part,panel)end
+            for i=1,8 do for _,part in ipairs({'card','portrait','name','status'})do component('epr_'..part..i,panel)end end
+        end
+        return panel,true
+    end,
+    add_listener=function(_,name,event,condition,fn)listeners[name]={event=event,condition=condition,fn=fn}end}
+local function fire(event,id)
+    for _,listener in pairs(listeners)do local ctx={string=id}
+        if listener.event==event and (listener.condition==true or listener.condition(ctx))then listener.fn(ctx)end
+    end
+end
+local function native_window()
+    local host=component('dungeon_of_athel_tamarha',root,1600,900);host.x,host.y=50,40
+    for _,id in ipairs({'centre_holder','out_ring_mask','outer_ring_content_holder','movie_holder','button_close','button_info_holder'})do component(id,host)end
+    host.children.out_ring_mask.visible=false
+    return host
+end
+local transferred
+local controller={status='',native_prisoners=function()return {a={}}end,transfer=function(key)transferred=key;return true end}
+local ui=U.new(cm,core,c,state,cat,controller,function()end)
+ui.install();eq(created,0);ui.click('epr_buy');eq(paid,0)
+local host=native_window();fire('PanelOpenedCampaign','dungeon_of_athel_tamarha');flush();eq(created,2)
+local page=host.children.codex_eltharion_prison
+local tabs=host.children.codex_eltharion_prison_tabs
+assert(page and tabs);eq(page.visible,false);eq(tabs.children.epr_section_native.text,'Атель Тамара')
+ui.click('epr_section_collection')
+eq(page.visible,true);eq(host.children.centre_holder.visible,false);eq(host.children.outer_ring_content_holder.visible,false)
+eq(host.children.movie_holder.visible,true);eq(host.children.button_close.visible,true)
+assert(page.x>=host.x and page.x+page.w<=host.x+host.w)
+assert(page.y>=host.y+70 and page.y+page.h<=host.y+host.h-70)
+ui.click('epr_buy');eq(state.chambers,2);eq(paid,500)
+ui.click('epr_buy');eq(state.chambers,2);eq(paid,500)
+flush();treasury=0;ui.click('epr_buy');eq(state.chambers,2)
+turn=false;treasury=10000;ui.click('epr_buy');ui.click('epr_transfer');eq(transferred,nil)
+turn=true;ui.click('epr_card1');ui.click('epr_transfer');eq(transferred,'a')
+ui.click('epr_race_next');assert(ui.race~='');for _,row in ipairs(ui.rows())do eq(row.race,ui.race)end
+state.pending.a={key='a',race='r1',fm=17};ui.selected='a';ui.render();eq(page.children.epr_transfer.enabled,true);state.pending.a=nil
+assert(c.reserve(state,{key='a',race='r1'}));assert(c.commit(state,'a'))
+ui.race='';ui.click('epr_captured');eq(page.children.epr_progress.text,'Поймано: 1 / 2')
+ui.click('epr_native');eq(page.children.epr_progress.text,'Поймано: 1 / 2')
+host.children.centre_holder.visible=true;repeat_sync();eq(host.children.centre_holder.visible,false)
+ui.click('epr_section_native');eq(page.visible,false);eq(host.children.centre_holder.visible,true);eq(host.children.out_ring_mask.visible,false)
+ui.click('epr_section_collection');fire('PanelClosedCampaign','dungeon_of_athel_tamarha')
+eq(host.children.centre_holder.visible,true);eq(page.visible,false)
+host.visible=false;ui.click('epr_buy');eq(paid,500)
+host.visible=true;fire('PanelOpenedCampaign','dungeon_of_athel_tamarha');flush();eq(created,2);eq(page.visible,false)
+local function destroy(node)node.valid=false;for _,child in pairs(node.children)do destroy(child)end end
+destroy(host);root.children.dungeon_of_athel_tamarha=nil
+local rebuilt=native_window();fire('PanelOpenedCampaign','dungeon_of_athel_tamarha');flush();eq(created,4)
+ui.click('epr_section_collection');eq(rebuilt.children.codex_eltharion_prison.visible,true);eq(rebuilt.children.button_close.visible,true)
+eq(c.count(state),1);eq(state.chambers,2)
+-- A UI refresh can remove just our page while retaining the native host.
+destroy(rebuilt.children.codex_eltharion_prison)
+rebuilt.children.codex_eltharion_prison=nil
+repeat_sync();eq(created,5)
+eq(rebuilt.children.centre_holder.visible,true)
+eq(rebuilt.children.codex_eltharion_prison.visible,false)
+ui.click('epr_section_collection');rebuilt.visible=false;repeat_sync()
+eq(rebuilt.children.centre_holder.visible,true)
+eq(rebuilt.children.codex_eltharion_prison.visible,false)
+print('ui: native parenting, tabs, visibility restoration, reopen/rebuild and existing actions PASS')

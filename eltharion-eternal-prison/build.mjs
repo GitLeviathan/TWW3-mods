@@ -9,6 +9,8 @@ import {index,decode} from './data.mjs';
 const here=path.dirname(fileURLToPath(import.meta.url));
 const game=process.argv[2]??'D:/Steam/steamapps/common/Total War WARHAMMER III/data';
 const cache=path.join(here,'.build-cache');fs.mkdirSync(cache,{recursive:true});
+// For structural verification only; vanilla layout is never shipped/replaced.
+fs.writeFileSync(path.join(cache,'native-prison.twui.xml'),readEntry(path.join(game,'ui3.pack'),'ui\\campaign ui\\dungeon_of_athel_tamarha.twui.xml'));
 const assets=new Map();
 const asset=(name,data)=>assets.set(name.replaceAll('/','\\'),Buffer.isBuffer(data)?data:Buffer.from(data));
 const warnings=[];
@@ -168,7 +170,11 @@ function component(id,x,y,w,h,options={}){
   const states=button?['active','selected','inactive']:['active'];
   const imageList=images.map((image,i)=>`<component_image this="${guid(id+'image'+i)}" uniqueguid="${guid(id+'image'+i)}" imagepath="${image}"/>`).join('');
   const stateList=states.map(state=>{
-    const art=images.map((_,i)=>`<image this="${guid(id+state+'metric'+i)}" uniqueguid="${guid(id+state+'metric'+i)}" componentimage="${guid(id+'image'+i)}" width="${w}" height="${h}"/>`).join('');
+    const art=images.map((image,i)=>{
+      const skinState=image.match(/_(active|selected|inactive)\.png$/)?.[1];
+      if(button&&skinState&&skinState!==state)return '';
+      return `<image this="${guid(id+state+'metric'+i)}" uniqueguid="${guid(id+state+'metric'+i)}" componentimage="${guid(id+'image'+i)}" width="${w}" height="${h}"/>`;
+    }).join('');
     const content=text?`<component_text textvalign="Center" texthalign="${align}" texthbehaviour="Never split" textxoffset="4.00,4.00" textyoffset="0.00,0.00" font_m_font_name="body" font_m_size="${font}" font_m_colour="${state==='inactive'?'#899C9EFF':'#F3E9CBFF'}" font_m_leading="2" fontcat_name="body_12"/>`:'';
     return `<${state} this="${guid(id+state)}" uniqueguid="${guid(id+state)}" name="${state}" width="${w}" height="${h}" interactive="${button&&state!=='inactive'}">${art?'<imagemetrics>'+art+'</imagemetrics>':''}${content}</${state}>`;
   }).join('');
@@ -178,15 +184,15 @@ function component(id,x,y,w,h,options={}){
 function layout(owner,w,h,existing=false){
   const root=guid(owner+'root'),rootState=guid(owner+'rootstate');
   const hierarchy=existing?'':links.join('');
-  if(!existing)component(owner,0,0,w,h,{text:false,images:[background,skin+'tooltip_frame.png'],priority:250});
+  if(!existing)component(owner,0,0,w,h,{text:false,images:owner==='codex_eltharion_prison'?[background]:[],priority:50});
   const ownerLink=existing?links.pop():links.pop().replace('/>',`>${hierarchy}</${owner}>`);
   const xml=`<?xml version="1.0"?><layout version="142"><hierarchy><root this="${root}">${ownerLink}</root></hierarchy><components><root this="${root}" id="root" uniqueguid="${root}" currentstate="${rootState}" defaultstate="${rootState}"><states><active this="${rootState}" uniqueguid="${rootState}" name="active" width="${w}" height="${h}"/></states></root>${components.join('')}</components></layout>`;
   components=[];links=[];return xml;
 }
 const label=(id,x,y,w,h,o={})=>component('epr_'+id,x,y,w,h,o);
-const button=(id,x,y,w,h)=>label(id,x,y,w,h,{button:true,align:'Center',images:[skin+'button_square_medium_text_active.png']});
+const button=(id,x,y,w,h)=>label(id,x,y,w,h,{button:true,align:'Center',images:['active','selected','inactive'].map(s=>skin+'button_square_medium_text_'+s+'.png')});
 label('title',18,12,710,30,{font:20});label('capacity',18,46,720,26);
-button('buy',754,20,274,40);button('close',1040,20,42,36);
+button('buy',754,20,328,40);
 button('all',18,87,130,34);button('captured',156,87,214,34);button('native',378,87,214,34);
 button('race_previous',614,87,36,34);label('race',656,87,374,34,{align:'Center'});button('race_next',1040,87,42,34);
 label('progress',18,126,800,26);
@@ -205,14 +211,15 @@ button('transfer',738,512,344,42);
 button('previous',18,580,105,34);label('page',130,580,120,34,{align:'Center'});button('next',256,580,105,34);
 label('feedback',378,580,704,34,{font:12});label('disclosure',18,632,1064,26,{font:12});
 asset(prefix+'panel.twui.xml',layout('codex_eltharion_prison',1100,672));
-component('epr_open',0,0,172,36,{button:true,align:'Center',images:[skin+'button_square_medium_text_active.png']});
-asset(prefix+'open.twui.xml',layout('epr_open',172,36,true));
+button('section_native',0,0,276,42);
+button('section_collection',284,0,276,42);
+asset(prefix+'tabs.twui.xml',layout('codex_eltharion_prison_tabs',560,42));
 
 const output=path.join(here,'eltharion_eternal_prison.pack');
 const pack=modPack(assets);fs.writeFileSync(output,pack);
 for(const [name,data]of assets)if(!readEntry(output,name).equals(data))throw Error('Roundtrip failed: '+name);
 const sha256=crypto.createHash('sha256').update(pack).digest('hex');
-const manifest={version:'0.1.0-test.1',sha256,catalog,warnings,activeMods:active,entries:[...assets.keys()]};
+const manifest={version:'0.1.0-test.2',sha256,catalog,warnings,activeMods:active,entries:[...assets.keys()]};
 fs.writeFileSync(path.join(cache,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
 fs.writeFileSync(path.join(cache,'entries.json'),JSON.stringify(Object.fromEntries([...assets].filter(([n])=>/\.(lua|xml)$/.test(n)).map(([n,b])=>[n,b.toString('utf8')]))));
 console.log(`Built ${output}\nSHA256 ${sha256}\nCatalog: ${catalog.length} legendary lords, ${new Set(catalog.map(r=>r.race)).size} races; ${warnings.length} warnings`);

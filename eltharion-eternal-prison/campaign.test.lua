@@ -11,6 +11,7 @@ local function boot(multiplayer,faction)
     for _,name in ipairs({'SetStateText','SetTooltipText','PropagatePriority','MoveTo'})do object[name]=function()end end
     object.Dimensions=function()return 1920,1080 end
     common={get_localised_string=function(key)return key end}
+    find_uicomponent=function()return nil end
     out=function()end
     cm={
         add_first_tick_callback=function(_,fn)first=fn end,
@@ -21,6 +22,7 @@ local function boot(multiplayer,faction)
         get_faction=function()return {is_null_interface=function()return false end}end,
         model=function()return {world=function()return {faction_list=list}end}end,
         repeat_real_callback=function()end,
+        real_callback=function()end,
         add_saving_game_callback=function()end,
     }
     core={add_listener=function(_,name,event)listeners[name]=event end,
@@ -30,7 +32,7 @@ local function boot(multiplayer,faction)
 end
 boot(false,'wh2_main_hef_yvresse')
 assert(saved and saved.version==1 and saved.chambers==1)
-assert(created==1 and listeners.codex_ep_capture=='ImprisonmentEvent')
+assert(created==0 and listeners.codex_ep_capture=='ImprisonmentEvent')
 assert(saved.catalog.wh2_main_def_malekith.name_key)
 assert(not saved.catalog.wh2_dlc15_hef_eltharion)
 saved.chambers=5
