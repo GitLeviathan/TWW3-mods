@@ -5,10 +5,22 @@ import {packIndex,decode} from '../changeling-form-preview/game-data.mjs';
 const labels={money_crafting:'Мастерские',money_thieves:'Доход от поселения',food_kidnappers:'Производство пищи',food_raiding_camp:'Лагерь налётчиков',warpstone_mine:'Шахты распространения',warpstone_refinery:'Переработка варп-камня',warpstone_strip_mine:'Добыча варп-камня',discovery_assassins:'Скрытность · убийцы',discovery_deeper_tunnels:'Глубокие туннели',settlement_stronghold:'Подземная крепость',settlement_warren:'Подземное логово',annexation_doomsday:'Сфера Рока',annexation_war_camp:'Военный лагерь',annexation_plague_cauldron:'Чумной котёл'};
 export function createCatalog(gameData='D:/Steam/steamapps/common/Total War WARHAMMER III/data'){
  const index=packIndex(gameData+'/db.pack');
- const table=t=>index.filter(e=>e.name.startsWith(`db\\${t}_tables\\`)).flatMap(decode);
+ const tables={};
+ for(const t of ['building_levels','building_effects_junction','campaign_building_level_factorial_effect_junctions','building_culture_variants','building_chains','building_chain_sets','building_chain_set_items','slot_template_permitted_building_chains'])tables[t]=index.filter(e=>e.name.startsWith(`db\\${t}_tables\\`)).flatMap(decode);
+ return buildCatalog(tables);
+}
+export function buildCatalog(tables){
+ const table=t=>tables[t]??[];
  const effects=table('building_effects_junction'),factors=table('campaign_building_level_factorial_effect_junctions'),variants=table('building_culture_variants');
+ const permitted=table('slot_template_permitted_building_chains').filter(r=>['wh2_dlc12_underempire','wh2_dlc12_underempire_laboratory'].includes(r.slot_template)&&!r.remove);
+ const sets=new Set(permitted.map(r=>r.chain_set).filter(Boolean));
+ let changed=true;while(changed){changed=false;for(const r of table('building_chain_sets'))if(sets.has(r.key)&&r.parent_set&&!sets.has(r.parent_set)){sets.add(r.parent_set);changed=true;}}
+ const refs=[...permitted,...table('building_chain_set_items').filter(r=>sets.has(r.set)&&!r.remove)];
+ const chains=new Set(refs.map(r=>r.chain).filter(Boolean)),supers=new Set(refs.map(r=>r.super_chain).filter(Boolean));
+ for(const r of table('building_chains'))if(supers.has(r.building_superchain))chains.add(r.key);
+ const skaven=new Set(variants.filter(v=>v.culture==='wh2_main_skv_skaven'&&!v.disables).map(v=>v.building));
  const builds={};
- for(const r of table('building_levels').filter(r=>/^wh2_dlc(12|14)_under_empire_/.test(r.level_name)||r.level_name==='wh2_dlc12_special_warlock_lab_1')){
+ for(const r of table('building_levels').filter(r=>chains.has(r.chain)&&skaven.has(r.level_name)&&!r.level_name.includes('endgame_under_empire'))){
   const key=r.level_name,family=r.chain.replace(/^wh2_dlc(12|14)_under_empire_/,'');
   const b={chain:r.chain,tier:r.level+1,flat_gold:0,share:0,upkeep:r.upkeep_cost,food:0,warp:0,spread:0,discovery:0,label:labels[family]??'Лаборатория колдуна',project:family.startsWith('annexation_'),protected:key.includes('special_warlock_lab'),effects:[]};
   for(const e of effects.filter(e=>e.building===key)){
@@ -20,7 +32,11 @@ export function createCatalog(gameData='D:/Steam/steamapps/common/Total War WARH
    if(e.effect==='wh2_dlc12_effect_under_empire_expansion')b.spread+=e.value;
   }
   for(const f of factors.filter(f=>f.building_level===key&&f.factorial_effect==='skaven_discoverability_buildings'))b.discovery+=f.value;
-  const v=variants.find(v=>v.building===key&&v.culture==='wh2_main_skv_skaven'&&!v.faction)??variants.find(v=>v.building===key);
+  const all=variants.filter(v=>v.building===key&&v.culture==='wh2_main_skv_skaven');
+  const v=all.find(v=>!v.faction&&!v.disables)??all.find(v=>!v.disables);
+  b.generic_variant=all.some(v=>!v.faction&&!v.disables);
+  b.label_key=v?.short_description??key;
+  b.variants=Object.fromEntries(all.filter(v=>v.faction).map(v=>[v.faction,{icon:'ui/buildings/icons/'+v.icon+'.png',label_key:v.short_description,disabled:v.disables}]));
   b.icon='ui/buildings/icons/'+(v?.icon??'skaven_under_empire_warren')+'.png';
   b.categories=[];
   if(!b.project&&!b.protected){
