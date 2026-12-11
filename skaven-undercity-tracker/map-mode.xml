@@ -36,7 +36,7 @@
       </states>
     </skaven_undercity_tracker_map_mode>
     <glyph_present this="FE61DDF5-5816-2466-74D0C8A0352CC4B7" uniqueguid="FE61DDF5-5816-2466-74D0C8A0352CC4B7" id="glyph_present"
-        offset="9.00,6.00" allowhorizontalresize="false" allowverticalresize="false"
+        offset="10.00,10.00" allowhorizontalresize="false" allowverticalresize="false"
         currentstate="C6500F1B-57E0-BF40-17AE5C9F9A3243E4" defaultstate="C6500F1B-57E0-BF40-17AE5C9F9A3243E4">
       <componentimages><component_image this="7CFB96DD-E33C-7F85-FDA6135D04A71C98" uniqueguid="7CFB96DD-E33C-7F85-FDA6135D04A71C98" imagepath="ui/skins/default/icon_under_empire_discovered_large.png"/></componentimages>
       <states><default this="C6500F1B-57E0-BF40-17AE5C9F9A3243E4" uniqueguid="C6500F1B-57E0-BF40-17AE5C9F9A3243E4" name="default" width="26" height="26" interactive="false" shader_name="brighten_t0" shadervars="1.00,1.00,0.00,0.00">
@@ -44,7 +44,7 @@
       </default></states>
     </glyph_present>
     <glyph_missing this="A1A80406-88A5-4F1D-582A4C262FF03E5C" uniqueguid="A1A80406-88A5-4F1D-582A4C262FF03E5C" id="glyph_missing"
-        offset="9.00,6.00" visible="false" allowhorizontalresize="false" allowverticalresize="false"
+        offset="10.00,10.00" visible="false" allowhorizontalresize="false" allowverticalresize="false"
         currentstate="527D54A3-96BA-D033-E97DCAC2DC5A491D" defaultstate="527D54A3-96BA-D033-E97DCAC2DC5A491D">
       <componentimages><component_image this="277A93EF-B487-AE1E-183283C9881F9F78" uniqueguid="277A93EF-B487-AE1E-183283C9881F9F78" imagepath="ui/skins/default/icon_under_empire_discovered_large.png"/></componentimages>
       <states><default this="527D54A3-96BA-D033-E97DCAC2DC5A491D" uniqueguid="527D54A3-96BA-D033-E97DCAC2DC5A491D" name="default" width="26" height="26" interactive="false" shader_name="set_greyscale_t0" shadervars="1.00,1.00,0.00,0.00">

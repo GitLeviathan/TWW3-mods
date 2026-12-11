@@ -72,23 +72,50 @@ local revision_snapshots={}
 local tracker_logs={}
 out=setmetatable({}, {__call=function(_,value) tracker_logs[#tracker_logs+1]=value end})
 local saved_mode="all"
-local mode_button={visible=false,SetState=function(self,v) self.state=v end,
-    SetTooltipText=function(self,v) self.tooltip=v end,SetInteractive=function() end,
-    SetVisible=function(self,v) self.visible=v end,MoveTo=function(self,x,y) self.x,self.y=x,y end,
+local mode_button={visible=false,SetState=function(self,v) assert(not self.stale,"stale native mode button"); self.state=v end,
+    SetTooltipText=function(self,v) self.tooltip=v end,SetInteractive=function(_,v) assert(type(v)=="boolean") end,
+    SetVisible=function(self,v) assert(not self.stale,"stale native component"); assert(type(v)=="boolean"); self.visible=v end,MoveTo=function(self,x,y) self.x,self.y=x,y end,
     Dimensions=function() return 44,44 end,PropagatePriority=function() end}
 local glyphs={}
-for _,name in ipairs({"present","missing"}) do glyphs["glyph_"..name]={SetVisible=function(self,v) self.visible=v end} end
+for _,name in ipairs({"present","missing"}) do glyphs["glyph_"..name]={SetVisible=function(self,v) assert(not self.stale,"stale native component"); assert(type(v)=="boolean"); self.visible=v end} end
 local provinces_open=true
 local ui_root={}
 local dropdown={Visible=function() return true end}
 local header={Visible=function() return true end,Position=function() return 1550,256 end,Dimensions=function() return 345,34 end}
 local manager_present = true
-function find_uicomponent(parent,id)
+local function native_lookup(parent,id)
     if parent==mode_button then return glyphs[id] end
     if parent==ui_root and id=="umgr_open" and manager_present then return {Dimensions=function() return 44,44 end} end
     if parent==ui_root and id=="tab_regions" then return {Visible=function() return true end,CurrentState=function() return provinces_open and "selected" or "active" end} end
     if parent==ui_root and id=="dropdown_regions" then return dropdown end
     if parent==dropdown then return header end
+end
+local stock_lookup_calls=0
+function is_uicomponent(value) return false end
+function find_uicomponent(parent,...)
+ stock_lookup_calls=stock_lookup_calls+1
+ -- lib_common would reject this real native parent through its global predicate.
+ if not is_uicomponent(parent) then return false end
+ return native_lookup(parent,...)
+end
+local function wrap_component(value)
+ if not value then return nil end
+ value.IsValid=function(self)return not self.stale end
+ value.Find=function(self,name,recursive)
+  assert(recursive==false);assert(not self.stale,'stale native parent')
+  local child=native_lookup(self,name)
+  return child and {component=child} or nil
+ end
+ return value
+end
+UIComponent=function(pointer) assert(pointer.component,'Expected Pointer<Component>');return wrap_component(pointer.component) end
+for _,value in ipairs({ui_root,dropdown,header,mode_button,glyphs.glyph_present,glyphs.glyph_missing})do wrap_component(value)end
+-- The real dropdown has an explicit panel/panel_clip/header path.
+local original_lookup=native_lookup
+native_lookup=function(parent,id)
+ if parent==ui_root and id==context_prefix..'map_mode' then return mode_button end
+ if parent==header and (id=='panel_clip' or id=='header') then return header end
+ return original_lookup(parent,id)
 end
 local localized = {
     regions_onscreen_adjacent = "Альтдорф",
@@ -139,8 +166,9 @@ values[context_prefix.."missing_center"]="1" -- Stale UI context from a previous
 assert(loadfile("tracker.lua"))()
 startup()
 flush()
-assert(#tracker_logs>0 and tracker_logs[1]:find("SKAVEN_UNDERCITY_TRACKER|ready|test.1",1,true),"Log startup with the game's callable out table")
+assert(#tracker_logs>0 and tracker_logs[1]:find("SKAVEN_UNDERCITY_TRACKER|ready|test.2",1,true),"Log startup with the game's callable out table")
 assert(tonumber(values[context_prefix.."revision"])>0,"Publish a keyed revision after the initial map data")
+assert(stock_lookup_calls==0,"Tracker must not use globally rejected UI helper")
 assert(values[context_prefix.."map_mode"]=="present" and glyphs.glyph_present.visible,"Retire a saved all-mode by reverting to existing cults")
 assert(mode_button.visible and mode_button.x==1791 and mode_button.y==251,"The round mode button sits left of the enlarged management opener")
 assert(values[context_prefix.."missing_adjacent"]=="1" and values[context_prefix.."missing_center"]~="1","Mark settlements without an actual cult")
@@ -239,6 +267,14 @@ assert(values[context_prefix.."missing_center"]=="1", "Endgame city is not a pla
 center.slot_set=nil
 listeners.PanelOpenedCampaign();flush()
 assert(values[context_prefix.."missing_center"]=="", "Panel opening refreshes a supported city")
+local old_mode_button=mode_button;old_mode_button.stale=true
+cycle_mode() -- The stored mode changes while its old native button waits for timer recovery.
+local replacement={};for key,value in pairs(old_mode_button)do replacement[key]=value end;replacement.stale=nil;mode_button=wrap_component(replacement)
+cm.place_mode_button();assert(mode_button.visible and mode_button.state=='active','Tracker timer must reacquire a stale native mode button')
+local before_errors=#tracker_logs;ui_root.stale=true
+cm.place_mode_button();cm.place_mode_button()
+assert(#tracker_logs==before_errors+1 and tracker_logs[#tracker_logs]:find('ui_unavailable',1,true),'Tracker timer reports an invalid root once per failure period')
+ui_root.stale=false;cm.place_mode_button();assert(mode_button.visible)
 local_faction_key = "other"
 local prior_writes = writes
 listeners.RegionFactionChangeEvent()

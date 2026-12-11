@@ -14,27 +14,37 @@ local mode_names = {present="ВКЛ · есть города", missing="ВЫКЛ
 
 local function update_mode()
     common.set_context_value(prefix .. "map_mode", map_mode)
-    if not mode_button then return end
+    if not undercity.ui_valid(mode_button) then return end
     mode_button:SetState("active")
     mode_button:SetTooltipText("На карте: " .. mode_names[map_mode] .. ".\nНажми: " .. mode_names[mode_next[map_mode]] .. ".", true)
     for _, key in ipairs({"present", "missing"}) do
-        local glyph = find_uicomponent(mode_button, "glyph_" .. key)
+        local glyph = undercity.find_ui(mode_button, "glyph_" .. key)
         if glyph then glyph:SetVisible(key == map_mode) end
     end
 end
 
-local function place_mode_button()
-    if not mode_button then return end
+local ui_failure=false
+local function place_mode_button_native()
     local root = core:get_ui_root()
-    local provinces = find_uicomponent(root, "tab_regions")
+    if not undercity.ui_valid(root) then return false,"invalid_root" end
+    if not undercity.ui_valid(mode_button) then
+        mode_button=undercity.find_ui(root,prefix.."map_mode")
+        if not mode_button then
+            local ok,value=pcall(core.get_or_create_component,core,prefix.."map_mode","ui/campaign ui/skaven_undercity_tracker/map_mode.twui.xml")
+            if ok and undercity.ui_valid(value) then mode_button=value end
+        end
+        if not mode_button then return false,"invalid_mode_button" end
+        mode_button:PropagatePriority(80);mode_button:SetInteractive(true);update_mode()
+    end
+    local provinces = undercity.find_ui(root, "tab_regions")
     if not (provinces and provinces:Visible() and provinces:CurrentState():match("^selected")) then
         mode_button:SetVisible(false)
-        return
+        return true
     end
-    local dropdown = find_uicomponent(root, "dropdown_regions")
-    local header = dropdown and dropdown:Visible() and find_uicomponent(dropdown, "panel", "panel_clip", "header")
-    if not (header and header:Visible()) then mode_button:SetVisible(false); return end
-    local manager = find_uicomponent(root, "umgr_open")
+    local dropdown = undercity.find_ui(root, "dropdown_regions")
+    local header = dropdown and dropdown:Visible() and undercity.find_ui(dropdown, "panel", "panel_clip", "header")
+    if not (header and header:Visible()) then mode_button:SetVisible(false); return true end
+    local manager = undercity.find_ui(root, "umgr_open")
     local manager_width = 0
     if manager then manager_width = manager:Dimensions() end
     local width, height = mode_button:Dimensions()
@@ -42,6 +52,14 @@ local function place_mode_button()
     local header_width, header_height = header:Dimensions()
     mode_button:MoveTo(x + header_width - manager_width - width - 16, math.floor(y + (header_height - height) / 2))
     mode_button:SetVisible(true)
+    return true
+end
+local function place_mode_button()
+    local ok,placed,reason=pcall(place_mode_button_native)
+    if not ok or not placed then
+        if not ui_failure and out then out("SKAVEN_UNDERCITY_TRACKER|ui_unavailable|"..tostring(ok and reason or placed)) end
+        ui_failure=true
+    else ui_failure=false end
 end
 
 local function settlement_name(region)
@@ -248,5 +266,5 @@ cm:add_first_tick_callback(function()
         core:add_listener(prefix .. event, event, predicate, queue_refresh, true)
     end
     queue_refresh()
-    if out then out("SKAVEN_UNDERCITY_TRACKER|ready|test.1|mode=" .. map_mode) end
+    if out then out("SKAVEN_UNDERCITY_TRACKER|ready|test.2|mode=" .. map_mode) end
 end)
