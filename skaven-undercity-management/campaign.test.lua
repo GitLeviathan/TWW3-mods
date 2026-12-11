@@ -12,14 +12,15 @@ local sites={nuln={region='nuln',name='Nuln',gdp=1500,targets=2,discovery=20,thr
 local listeners,scheduled,saved,issued={},{},{},{}
 local controls={}
 local function element(id)
- if not controls[id] then controls[id]={visible=true,text='',state='active',SetVisible=function(self,v)self.visible=v end,Visible=function(self)return self.visible end,SetState=function(self,v)self.state=v end,SetStateText=function(self,v)self.text=v end,SetInteractive=function(self,v)self.enabled=v end,SetTooltipText=function(self,v)self.tooltip=v end,SetImagePath=function()end,PropagatePriority=function()end,MoveTo=function(self,x,y)self.x,self.y=x,y end,Position=function(self)return self.x or 0,self.y or 0 end,Dimensions=function()return 1280,760 end,SetDockingPoint=function()end,SetMoveable=function()end} end
+ if not controls[id] or controls[id].stale then controls[id]={visible=true,text='',state='active',SetVisible=function(self,v)assert(type(v)=="boolean","SetVisible requires a boolean for "..id);self.visible=v end,Visible=function(self)assert(not self.stale,"stale native Visible");return self.visible end,SetState=function(self,v)self.state=v end,SetStateText=function(self,v)self.text=v end,SetInteractive=function(self,v)assert(type(v)=="boolean","SetInteractive requires a boolean for "..id);self.enabled=v end,SetTooltipText=function(self,v)self.tooltip=v end,SetImagePath=function()end,PropagatePriority=function()end,MoveTo=function(self,x,y)self.x,self.y=x,y end,Position=function(self)return self.x or 0,self.y or 0 end,Dimensions=function()return 1280,760 end,SetDockingPoint=function()end,SetMoveable=function()end,IsValid=function(self)return not self.stale end,CurrentState=function(self)return id=='tab_regions' and 'selected' or self.state end,Find=function(self,name,recursive)assert(recursive==false);assert(not self.stale,'stale native parent');if self.find_failure then error('native Find unavailable') end;return {component=element(name)} end} end
  return controls[id]
 end
 local faction={name=function()return key end,is_null_interface=function()return false end,command_queue_index=function()return 10 end}
 local valid=true
 local fail_slot
 local full_scans=0
-local first
+local first,placement_callback
+local factory_unavailable=false
 local env=setmetatable({catalog=catalog,management=management}, {__index=_G})
 env.undercity={player=function()return faction end,is_city=function()return true end}
 env.native={scan=function()full_scans=full_scans+1;return jobs,sites end,
@@ -27,18 +28,28 @@ env.native={scan=function()full_scans=full_scans+1;return jobs,sites end,
  balances=function()return {gold=20000,food_net=10,gold_net=500,resources={},warp_available=true} end,
  validate=function(job)return valid and 'native_slot' or false end,
  issue=function(job)if job.slot==fail_slot then return false,'fixture_rejection' end;issued[#issued+1]=job;return true end,queued=function()return true end}
-env.out=function()end
+local expected_ui_error,ui_errors=false,{}
+env.out=function(message) if expected_ui_error then ui_errors[#ui_errors+1]=message;return end; if not message:find("ready|",1,true) then error("Unexpected campaign error: "..message) end end
 env.common={get_localised_string=function(k)return k end}
-env.find_uicomponent=function(_,id)
- if id=='tab_regions' then return {Visible=function()return true end,CurrentState=function()return 'selected' end} end
- return element(id)
+env.UIComponent=function(pointer) assert(pointer.component,'Expected Pointer<Component>');return pointer.component end
+env.is_uicomponent=function(value)return false end -- Reproduce the reported global predicate failure.
+local stock_errors=0
+env.find_single_uicomponent=function(parent,name)
+ if not env.is_uicomponent(parent) then stock_errors=stock_errors+1;return false end
+ local pointer=parent:Find(name,false);return pointer and env.UIComponent(pointer) or false
 end
-env.core={get_ui_root=function()return element('root') end,get_or_create_component=function(_,id)return element(id) end,
+env.find_uicomponent=function(parent,...)
+ if not env.is_uicomponent(parent) then return env.find_single_uicomponent(env.core:get_ui_root(),parent) end
+ for _,name in ipairs({...})do parent=env.find_single_uicomponent(parent,name);if not parent then return false end end;return parent
+end
+local real_undercity=setfenv(assert(loadfile('../skaven-undercity-common/undercity.lua')),env)()
+env.undercity.find_ui,env.undercity.ui_valid=real_undercity.find_ui,real_undercity.ui_valid
+env.core={get_ui_root=function()return element('root') end,get_or_create_component=function(_,id)if factory_unavailable then return false end;return element(id) end,
  add_listener=function(_,name,event,filter,action)listeners[name]={filter=filter,action=action,event=event} end}
 env.cm={add_first_tick_callback=function(_,fn)first=fn end,is_multiplayer=function()return false end,is_local_players_turn=function()return true end,
  get_local_faction_name=function()return key end,get_saved_value=function(_,k)return saved[k] end,set_saved_value=function(_,k,v)saved[k]=v end,
  get_region=function(_,key)return {foreign_slot_managers=function()return {num_items=function()return 1 end,item_at=function()return {key=key} end} end} end,
- real_callback=function(_,fn)scheduled[#scheduled+1]=fn end,repeat_real_callback=function()end}
+ real_callback=function(_,fn)scheduled[#scheduled+1]=fn end,repeat_real_callback=function(_,fn)placement_callback=fn end}
 setfenv(assert(loadfile('campaign.lua')),env)()
 first()
 local function drain() local budget=100;while #scheduled>0 do budget=budget-1;assert(budget>0);table.remove(scheduled,1)() end end
@@ -47,6 +58,10 @@ local function click(action)
  local ctx={string='umgr_'..action};assert(l.filter(ctx));l.action(ctx);drain()
 end
 click('open');assert(controls.umgr_pick1.enabled)
+assert(stock_errors==0,'Manager must not invoke fragile global lookup helpers')
+assert(controls.umgr_place1.text=='Nuln' and controls.umgr_price1.text~='' and controls.umgr_queue_items.text~='','Opening must render rows, prices and queue completely')
+assert(controls.umgr_row_selection1.visible==false,'An unselected row requires an explicit false boolean')
+assert(not controls.umgr_preset_heading.visible and not controls.umgr_preset_slot1.visible and not controls.umgr_picker_hint.visible,'Preset controls stay hidden on normal tabs')
 assert(controls.umgr_close.text~='','Close control must have a visible label')
 click('pick1');assert(controls.umgr_queue_title.text:find('1',1,true))
 click('food');click('pick1');assert(controls.umgr_queue_title.text:find('2',1,true))
@@ -57,7 +72,7 @@ assert(full_scans-before_execute<=2,'Batch submission must not scan every city f
 click('gold');click('pick1');valid=false;click('review');assert(#issued==2,'Stale job must not be sent')
 valid=true;click('clear');click('projects');click('all');click('review');click('review');assert(#issued==2,'Special projects excluded from mass selection')
 click('pick1');click('review');click('review');assert(#issued==3 and issued[3].level==p..'annexation_doomsday_1')
-click('preset');click('preset_slot1')
+click('preset');assert(controls.umgr_preset_heading.visible and not controls.umgr_place1.visible,'Preset hides ordinary rows');click('preset_slot1');assert(controls.umgr_picker_hint.visible and not controls.umgr_preset_heading.visible,'Picker hides preset list controls')
 -- Choose the actual first-level food building through its visible option.
 local index;for i,k in ipairs(catalog.starters) do if k==p..'food_kidnappers_1' then index=i end end
 assert(index and index<=16);click('preset_option'..index);click('preset_save')
@@ -75,4 +90,22 @@ fail_slot=nil
 for _,event in ipairs({'ForeignSlotBuildingCompleteEvent','ForeignSlotBuildingDismantledEvent','ForeignSlotManagerDiscoveredEvent'}) do
  assert(listeners['skaven_undercity_management_'..event],'Manager must refresh after '..event)
 end
+local stale_panel=controls.skaven_undercity_management;stale_panel.stale=true
+click('open')
+assert(controls.skaven_undercity_management~=stale_panel and controls.skaven_undercity_management.visible and controls.umgr_queue_items.text~='','Reopen safely reacquires a native panel after invalidation')
+local stale_control=controls.umgr_pick1;stale_control.stale=true;click('gold')
+assert(controls.umgr_pick1~=stale_control and controls.umgr_pick1.enabled,'Invalidated controls are looked up again instead of reused')
+local stale_refresh_panel=controls.skaven_undercity_management;stale_refresh_panel.stale=true
+listeners.skaven_undercity_management_ForeignSlotBuildingCompleteEvent.action();drain()
+assert(controls.skaven_undercity_management~=stale_refresh_panel and controls.umgr_queue_items.text~='','Deferred refresh reacquires the panel before calling native Visible')
+local stale_opener=controls.umgr_open;stale_opener.stale=true
+placement_callback();assert(controls.umgr_open~=stale_opener and controls.umgr_open.visible,'Timer reacquires an invalidated native launcher')
+controls.root.find_failure=true;factory_unavailable=true;controls.umgr_open.stale=true
+expected_ui_error=true;local error_count=#ui_errors
+placement_callback();placement_callback()
+assert(#ui_errors==error_count+1 and ui_errors[#ui_errors]:find('launcher_unavailable',1,true),'Unavailable launcher logs once instead of flooding each timer tick')
+controls.skaven_undercity_management.stale=true;click('open')
+assert(ui_errors[#ui_errors]:find('Панель подземных городов недоступна',1,true),'An unrecoverable native panel produces an actionable error instead of successful partial render')
+expected_ui_error=false;factory_unavailable=false;controls.root.find_failure=false;click('open')
+assert(controls.umgr_queue_items.text~='','A later valid root can recover the panel')
 print('Skaven campaign: cross-tab queue, review/submit, stale jobs, partial acceptance, explicit projects, fixed presets and safe auto mode passed')

@@ -37,11 +37,29 @@ local function signed(n)
  local rounded=math.floor(n+.5)
  return (rounded>0 and '+' or '')..rounded
 end
+local function acquire_panel(create)
+ if undercity.ui_valid(panel) then return panel end
+ panel=nil;controls={}
+ local root=core:get_ui_root()
+ local recovered,reason=undercity.find_ui(root,'skaven_undercity_management')
+ if not recovered and create then
+  local ok,value=pcall(core.get_or_create_component,core,'skaven_undercity_management',layout..'panel.twui.xml')
+  if ok and undercity.ui_valid(value) then recovered=value else reason=ok and 'invalid_created_panel' or tostring(value) end
+ end
+ if recovered then panel=recovered;return panel end
+ return nil,'Панель подземных городов недоступна: '..tostring(reason)..'. Закрой и открой окно заново.'
+end
 local function control(id)
- if not controls[id] then controls[id]=find_uicomponent(panel,prefix..id) end
+ local current,reason=acquire_panel(false)
+ if not current then error(reason) end
+ if not undercity.ui_valid(controls[id]) then
+  local found,why=undercity.find_ui(current,prefix..id)
+  if not found then error('Элемент '..prefix..id..' недоступен: '..tostring(why)) end
+  controls[id]=found
+ end
  return controls[id]
 end
-local function visible(id,value) local c=control(id);if c then c:SetVisible(value) end end
+local function visible(id,value) local c=control(id);if c then c:SetVisible(not not value) end end
 local function write(id,value) local c=control(id);if c then c:SetStateText(value or '') end end
 local function button(id,value,enabled,selected)
  local c=control(id);if not c then return end
@@ -53,14 +71,33 @@ local function player_turn()
  local faction=undercity.player()
  return faction and faction:name()==faction_key and cm:is_local_players_turn()
 end
-local function place_opener()
- if not opener then return end
- local root=core:get_ui_root();local provinces=find_uicomponent(root,'tab_regions')
- local drop=find_uicomponent(root,'dropdown_regions')
- local header=drop and find_uicomponent(drop,'panel','panel_clip','header')
- if not (provinces and provinces:Visible() and provinces:CurrentState():match('^selected') and drop and drop:Visible() and header and header:Visible()) then opener:SetVisible(false);return end
+local launcher_failure=false
+local function place_opener_native()
+ local root=core:get_ui_root()
+ if not undercity.ui_valid(root) then return false,'invalid_root' end
+ if not undercity.ui_valid(opener) then
+  opener=undercity.find_ui(root,'umgr_open')
+  if not opener then
+   local ok,value=pcall(core.get_or_create_component,core,'umgr_open',layout..'open.twui.xml')
+   if ok and undercity.ui_valid(value) then opener=value end
+  end
+  if not opener then return false,'invalid_launcher' end
+  opener:PropagatePriority(80);opener:SetInteractive(true);opener:SetTooltipText('Управление своими подземными городами',true)
+ end
+ local provinces=undercity.find_ui(root,'tab_regions')
+ local drop=undercity.find_ui(root,'dropdown_regions')
+ local header=drop and undercity.find_ui(drop,'panel','panel_clip','header')
+ if not (provinces and provinces:Visible() and provinces:CurrentState():match('^selected') and drop and drop:Visible() and header and header:Visible()) then opener:SetVisible(false);return true end
  local x,y=header:Position();local w,h=header:Dimensions();local ow,oh=opener:Dimensions()
  opener:MoveTo(x+w-ow-8,math.floor(y+(h-oh)/2));opener:SetVisible(true)
+ return true
+end
+local function place_opener()
+ local ok,placed,reason=pcall(place_opener_native)
+ if not ok or not placed then
+  if not launcher_failure then log('launcher_unavailable|'..tostring(ok and reason or placed)) end
+  launcher_failure=true
+ else launcher_failure=false end
 end
 local function find_selected(slot) for i,job in ipairs(selection) do if job.slot==slot then return i,job end end end
 local function choose(job,enabled)
@@ -70,7 +107,7 @@ local function choose(job,enabled)
 end
 local function selected(job)
  local _,old=find_selected(job.slot)
- return old and old.level==job.level and old.kind==job.kind
+ return not not (old and old.level==job.level and old.kind==job.kind)
 end
 local function update_missing()
  missing={}
@@ -157,7 +194,9 @@ local function queue_summary()
  button('clear','Очистить',not busy and #selection>0)
 end
 render=function()
- if not panel or not panel:Visible() then return end
+ if not panel then return end
+ local current,reason=acquire_panel(false);if not current then error(reason) end
+ if not current:Visible() then return end
  button('close','×',true)
  for _,key in ipairs(tabs) do button(key,names[key],not busy and (key~='warp' or balances.warp_available),not show_preset and (tab==key or key=='spread' and tab=='remove')) end
  button('preset','Пресет',not busy,show_preset)
@@ -226,7 +265,12 @@ render=function()
 end
 local function schedule_refresh()
  if refresh_queued then return end;refresh_queued=true
- cm:real_callback(function() refresh_queued=false;if busy then return end;reviewing=false;if panel and panel:Visible() then refresh();render() end end,200)
+ cm:real_callback(function()
+  refresh_queued=false;if busy or not panel then return end;reviewing=false
+  local current,reason=acquire_panel(false)
+  if not current then feedback=reason;log('ui_error|'..reason);return end
+  if current:Visible() then refresh();render() end
+ end,200)
 end
 local function valid_selection(job)
  local site=sites[job.region];local b=catalog.builds[job.level]
@@ -283,17 +327,20 @@ drain_presets=function()
  next_city(1)
 end
 local function open_management()
- if not panel then
-  panel=core:get_or_create_component('skaven_undercity_management',layout..'panel.twui.xml')
-  if not panel then log('panel failed');return end
-  local root=core:get_ui_root();local x,y=root:Position();local w,h=root:Dimensions();local pw,ph=panel:Dimensions()
-  panel:SetDockingPoint(0);panel:SetMoveable(true);panel:SetInteractive(true);panel:MoveTo(x+math.max(0,math.floor((w-pw)/2)),y+math.max(0,math.floor((h-ph)/2)))
+ local was_valid=undercity.ui_valid(panel)
+ local current,reason=acquire_panel(true)
+ if not current then error(reason) end
+ if not was_valid then
+  local root=core:get_ui_root();local x,y=root:Position();local w,h=root:Dimensions();local pw,ph=current:Dimensions()
+  current:SetDockingPoint(0);current:SetMoveable(true);current:SetInteractive(true);current:MoveTo(x+math.max(0,math.floor((w-pw)/2)),y+math.max(0,math.floor((h-ph)/2)))
  end
- panel:SetVisible(true);refresh();render()
+ current:SetVisible(true);refresh();render()
 end
 local function click(action)
- if action=='open' then if panel and panel:Visible() then panel:SetVisible(false) else open_management() end;return end
- if not panel or not panel:Visible() then return end
+ if action=='open' then if undercity.ui_valid(panel) and panel:Visible() then panel:SetVisible(false) else open_management() end;return end
+ if not panel then return end
+ local current,reason=acquire_panel(false);if not current then error(reason) end
+ if not current:Visible() then return end
  if action=='close' then panel:SetVisible(false);return end
  if busy then return end
  feedback=''
@@ -373,7 +420,10 @@ cm:add_first_tick_callback(function()
  opener:PropagatePriority(80);opener:SetInteractive(true);opener:SetTooltipText('Управление своими подземными городами',true);place_opener()
  cm:repeat_real_callback(place_opener,150,'skaven_undercity_management_launcher')
  core:add_listener('skaven_undercity_management_click','ComponentLClickUp',function(ctx)return ctx.string:sub(1,5)==prefix end,function(ctx)
-  local ok,err=pcall(click,ctx.string:sub(6));if not ok then feedback='Ошибка чтения данных; подробности в журнале';log(err);if panel and panel:Visible() then pcall(render) end end
+  local ok,err=pcall(click,ctx.string:sub(6));if not ok then
+   feedback='Ошибка интерфейса. Закрой и открой окно заново; подробности в журнале.';log('ui_error|'..tostring(err))
+   local notice=undercity.find_ui(panel,prefix..'feedback');if notice then notice:SetStateText(feedback) end
+  end
  end,true)
  core:add_listener('skaven_undercity_management_created','ForeignSlotManagerCreatedEvent',function(ctx)return ctx:requesting_faction():name()==faction_key end,function(ctx)
   pending[ctx:region():name()]=true;save_inbox();schedule_refresh();if preset.mode=='auto' then cm:real_callback(drain_presets,350) end
@@ -385,5 +435,5 @@ cm:add_first_tick_callback(function()
   core:add_listener('skaven_undercity_management_'..event,event,true,schedule_refresh,true)
  end
  if preset.mode=='auto' then cm:real_callback(drain_presets,500) end
- log('ready|test.1|'..faction_key)
+ log('ready|test.2|'..faction_key)
 end)

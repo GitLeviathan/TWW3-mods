@@ -33,4 +33,27 @@ function undercity.targets(region,faction_key)
  end
  return targets
 end
+-- lib_common uses a global string-based is_uicomponent predicate. Keep lookup
+-- local and use the same native Find -> Pointer<Component> -> UIComponent contract.
+function undercity.ui_valid(component)
+ if not component then return false end
+ local ok,valid=pcall(function() return component:IsValid() end)
+ return ok and valid==true
+end
+function undercity.find_ui(parent,...)
+ if not undercity.ui_valid(parent) then return nil,'invalid_parent' end
+ local current=parent
+ for index=1,select("#",...) do
+  local name=select(index,...)
+  if type(name)~='string' and type(name)~='number' then return nil,'invalid_name' end
+  local ok,pointer=pcall(function() return current:Find(name,false) end)
+  if not ok then return nil,'find_failed: '..tostring(pointer) end
+  if not pointer then return nil,'not_found' end
+  local wrapped,child=pcall(UIComponent,pointer)
+  if not wrapped then return nil,'wrap_failed: '..tostring(child) end
+  if not undercity.ui_valid(child) then return nil,'invalid_child' end
+  current=child
+ end
+ return current
+end
 return undercity
