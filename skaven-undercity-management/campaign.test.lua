@@ -11,8 +11,9 @@ local jobs={
 local sites={nuln={region='nuln',name='Nuln',gdp=1500,targets=2,discovery=20,threshold=100,pending={},slots={[0]={current=jobs[1].current},[1]={current=jobs[2].current},[2]={},[3]={}}},new={region='new',name='New city',gdp=1000,targets=1,discovery=0,threshold=100,pending={},slots={[0]={},[1]={},[2]={},[3]={}}}}
 local listeners,scheduled,saved,issued={},{},{},{}
 local controls={}
+local icon_controls={umgr_close=true,umgr_previous=true,umgr_next=true,umgr_queue_previous=true,umgr_queue_next=true,umgr_preset_previous=true,umgr_preset_next=true,umgr_picker_previous=true,umgr_picker_next=true}
 local function element(id)
- if not controls[id] or controls[id].stale then controls[id]={visible=true,text='',state='active',SetVisible=function(self,v)assert(type(v)=="boolean","SetVisible requires a boolean for "..id);self.visible=v end,Visible=function(self)assert(not self.stale,"stale native Visible");return self.visible end,SetState=function(self,v)self.state=v end,SetStateText=function(self,v)self.text=v end,SetInteractive=function(self,v)assert(type(v)=="boolean","SetInteractive requires a boolean for "..id);self.enabled=v end,SetTooltipText=function(self,v)self.tooltip=v end,SetImagePath=function()end,PropagatePriority=function()end,MoveTo=function(self,x,y)self.x,self.y=x,y end,Position=function(self)return self.x or 0,self.y or 0 end,Dimensions=function()return 1280,760 end,SetDockingPoint=function()end,SetMoveable=function()end,IsValid=function(self)return not self.stale end,CurrentState=function(self)return id=='tab_regions' and 'selected' or self.state end,Find=function(self,name,recursive)assert(recursive==false);assert(not self.stale,'stale native parent');if self.find_failure then error('native Find unavailable') end;return {component=element(name)} end} end
+ if not controls[id] or controls[id].stale then controls[id]={visible=true,text='',state='active',SetVisible=function(self,v)assert(type(v)=="boolean","SetVisible requires a boolean for "..id);self.visible=v end,Visible=function(self)assert(not self.stale,"stale native Visible");return self.visible end,SetState=function(self,v)self.state=v end,SetStateText=function(self,v)assert(not icon_controls[id],"Icon-only control has no text state: "..id);self.text=v end,SetInteractive=function(self,v)assert(type(v)=="boolean","SetInteractive requires a boolean for "..id);self.enabled=v end,SetTooltipText=function(self,v)self.tooltip=v end,SetImagePath=function()end,PropagatePriority=function()end,MoveTo=function(self,x,y)self.x,self.y=x,y end,Position=function(self)return self.x or 0,self.y or 0 end,Dimensions=function()return 1280,760 end,SetDockingPoint=function()end,SetMoveable=function()end,IsValid=function(self)return not self.stale end,CurrentState=function(self)return id=='tab_regions' and 'selected' or self.state end,Find=function(self,name,recursive)assert(recursive==false);assert(not self.stale,'stale native parent');if self.find_failure then error('native Find unavailable') end;return {component=element(name)} end} end
  return controls[id]
 end
 local faction={name=function()return key end,is_null_interface=function()return false end,command_queue_index=function()return 10 end}
@@ -29,7 +30,11 @@ env.native={scan=function()full_scans=full_scans+1;return jobs,sites end,
  validate=function(job)return valid and 'native_slot' or false end,
  issue=function(job)if job.slot==fail_slot then return false,'fixture_rejection' end;issued[#issued+1]=job;return true end,queued=function()return true end}
 local expected_ui_error,ui_errors=false,{}
-env.out=function(message) if expected_ui_error then ui_errors[#ui_errors+1]=message;return end; if not message:find("ready|",1,true) then error("Unexpected campaign error: "..message) end end
+env.out=function(message)
+ if message:find('|ui_click|',1,true) or message:find('|ui_probe|',1,true) then return end
+ if expected_ui_error then ui_errors[#ui_errors+1]=message;return end
+ if not message:find("ready|",1,true) then error("Unexpected campaign error: "..message) end
+end
 env.common={get_localised_string=function(k)return k end}
 env.UIComponent=function(pointer) assert(pointer.component,'Expected Pointer<Component>');return pointer.component end
 env.is_uicomponent=function(value)return false end -- Reproduce the reported global predicate failure.
@@ -57,12 +62,14 @@ local function click(action)
  local l=assert(listeners.skaven_undercity_management_click)
  local ctx={string='umgr_'..action};assert(l.filter(ctx));l.action(ctx);drain()
 end
+local click_listener=listeners.skaven_undercity_management_click
+assert(not click_listener.filter({string='cmgr_preset'}) and not click_listener.filter({string='umgr_unknown'}) and not click_listener.filter({string='umgr_row_bg1'}),'Only registered interactive controls belong to the manager dispatcher')
 click('open');assert(controls.umgr_pick1.enabled)
 assert(stock_errors==0,'Manager must not invoke fragile global lookup helpers')
 assert(controls.umgr_place1.text=='Nuln' and controls.umgr_price1.text~='' and controls.umgr_queue_items.text~='','Opening must render rows, prices and queue completely')
 assert(controls.umgr_row_selection1.visible==false,'An unselected row requires an explicit false boolean')
 assert(not controls.umgr_preset_heading.visible and not controls.umgr_preset_slot1.visible and not controls.umgr_picker_hint.visible,'Preset controls stay hidden on normal tabs')
-assert(controls.umgr_close.text~='','Close control must have a visible label')
+assert(controls.umgr_close.text=='' and controls.umgr_close.tooltip=='Закрыть','Graphical close button keeps its tooltip without text baseline')
 click('pick1');assert(controls.umgr_queue_title.text:find('1',1,true))
 click('food');click('pick1');assert(controls.umgr_queue_title.text:find('2',1,true))
 click('review');assert(#issued==0,'Review must not issue stock commands')
@@ -72,7 +79,19 @@ assert(full_scans-before_execute<=2,'Batch submission must not scan every city f
 click('gold');click('pick1');valid=false;click('review');assert(#issued==2,'Stale job must not be sent')
 valid=true;click('clear');click('projects');click('all');click('review');click('review');assert(#issued==2,'Special projects excluded from mass selection')
 click('pick1');click('review');click('review');assert(#issued==3 and issued[3].level==p..'annexation_doomsday_1')
-click('preset');assert(controls.umgr_preset_heading.visible and not controls.umgr_place1.visible,'Preset hides ordinary rows');click('preset_slot1');assert(controls.umgr_picker_hint.visible and not controls.umgr_preset_heading.visible,'Picker hides preset list controls')
+-- Reproduce the input failure when prefix/pattern helpers stop recognizing IDs.
+-- Live UI type-check rejection motivates this fault injection; its origin is unknown.
+local raw_sub,raw_match=string.sub,string.match
+string.sub=function(value,first,last)if first==1 then return '' end;return raw_sub(value,first,last)end
+string.match=function(value,pattern)if pattern=='^filter_' or pattern:find('^preset_',1,true) or pattern=='^pick(%d+)$' then return nil end;return raw_match(value,pattern)end
+local switched,switch_error=pcall(function()
+ click('preset');assert(controls.umgr_preset_heading.visible and not controls.umgr_place1.visible,'Preset hides ordinary rows')
+ click('preset_slot1');assert(controls.umgr_picker_hint.visible and not controls.umgr_preset_heading.visible,'Picker hides preset list controls')
+ click('picker_cancel');click('projects');assert(controls.umgr_place1.visible,'Normal tabs must remain responsive after leaving preset')
+ click('preset');click('preset_slot1')
+end)
+string.sub,string.match=raw_sub,raw_match
+assert(switched,switch_error)
 -- Choose the actual first-level food building through its visible option.
 local index;for i,k in ipairs(catalog.starters) do if k==p..'food_kidnappers_1' then index=i end end
 assert(index and index<=16);click('preset_option'..index);click('preset_save')

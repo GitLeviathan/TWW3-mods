@@ -43,4 +43,22 @@ for i in range(1,17):
 assert panel.find('.//callback_with_context[@callback_id="StoredPositionCallback"]') is not None
 assert 'script\\campaign\\mod\\skaven_undercity_management.lua' in entries
 assert not any('changeling_cult_management' in name for name in entries)
-print(f'Skaven manager packed layout: {len(entries)} entries, linked controls, distinct GUIDs, movable panel and Lua 5.1 syntax passed')
+# Icon controls must stay legible in every state without the engine's text baseline.
+for name in ['previous','next','queue_previous','queue_next','preset_previous','preset_next','picker_previous','picker_next','close']:
+    control=panel.find(f"components/umgr_{name}")
+    images={image.attrib['this']:image.attrib['imagepath'].replace('/','\\') for image in control.find('componentimages')}
+    for state in ['active','selected','inactive']:
+        element=control.find(f'states/{state}')
+        assert element.find('component_text') is None,(name,state,'text baseline on icon button')
+        icons=[image for image in element.find('imagemetrics') if images[image.attrib['componentimage']] in entries]
+        assert len(icons)==1,(name,state,'missing or duplicate icon')
+        icon=icons[0]
+        texture=entries[images[icon.attrib['componentimage']]]
+        assert texture[:8]==b'\x89PNG\r\n\x1a\n',(name,state)
+        width,height=struct.unpack_from('>II',texture,16)
+        assert (width,height)==(int(icon.attrib['width']),int(icon.attrib['height'])),(name,state,'stretched icon')
+        x,y=map(float,icon.attrib['offset'].split(','))
+        bw,bh=int(element.attrib['width']),int(element.attrib['height'])
+        assert x>=0 and y>=0 and x+width<=bw and y+height<=bh,(name,state,'icon outside button')
+        assert x*2+width==bw and y*2+height==bh,(name,state,'icon is not centered')
+print(f'Skaven manager packed layout: {len(entries)} entries, linked controls, distinct GUIDs, movable panel, centered stateful icons and Lua 5.1 syntax passed')

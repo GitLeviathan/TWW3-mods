@@ -9,6 +9,16 @@ local modes={'off','offer','auto'}
 local mode_names={off='Вручную',offer='Предложить для новых городов',auto='Автоматически при основании'}
 local filter_values={tier={false,1,2,3,4,5},min_gain={false,1,2,5,20,100},max_cost={false,1000,2000,3000,5000},max_turns={false,1,3,5,10},min_targets={false,1,2,3,5},max_discovery={false,20,40,60,80},max_payback={false,5,10,20,40}}
 local filter_labels={tier='Уровень',min_gain='Прирост от',max_cost='Цена до',max_turns='Ходов до',min_targets='Соседей от',max_discovery='Обнаруж. до',max_payback='Окупаемость до'}
+-- Resolve only our concrete control IDs. Input must remain usable when the
+-- shared string-prefix helpers reject otherwise valid UI components.
+local actions,action_filters,action_indices={},{},{}
+local function register_action(action) actions[prefix..action]=action end
+for action in pairs(names) do register_action(action) end
+for _,action in ipairs({'open','close','preset','change_type','spread_mode','sort_direction','filter_reset','previous','next','queue_previous','queue_next','all','clear','mode','preset_save','picker_clear','picker_cancel','picker_previous','picker_next','preset_previous','preset_next','preset_all','review'}) do register_action(action) end
+for key in pairs(filter_values) do local action='filter_'..key;register_action(action);action_filters[action]=key end
+for kind,count in pairs({pick=5,preset_slot=4,preset_option=16,preset_pick=5}) do
+ for index=1,count do local action=kind..index;register_action(action);action_indices[action]={kind=kind,index=index} end
+end
 local faction_key,opener,panel
 local controls,jobs,sites,balances,rows,selection={},{},{},{},{},{}
 local filters,reverse,pending={},{},{}
@@ -65,6 +75,10 @@ local function button(id,value,enabled,selected)
  local c=control(id);if not c then return end
  c:SetState(enabled and (selected and 'selected' or 'active') or 'inactive');c:SetInteractive(not not enabled)
  if value then c:SetStateText(value) end
+end
+local function icon_button(id,tooltip,enabled)
+ button(id,nil,enabled)
+ control(id):SetTooltipText(tooltip,true)
 end
 local function save_inbox() cm:set_saved_value(inbox_key,pending) end
 local function player_turn()
@@ -178,7 +192,7 @@ local function queue_summary()
  end
  write('queue_title','Общая очередь · '..#selection)
  write('queue_items',#list>0 and table.concat(list,'\n\n') or 'Выбери работы в списке слева.\nВыбор сохраняется между вкладками.')
- write('queue_page',queue_page..' / '..pages);button('queue_previous','←',not busy and queue_page>1);button('queue_next','→',not busy and queue_page<pages)
+ write('queue_page',queue_page..' / '..pages);icon_button('queue_previous','Предыдущая страница очереди',not busy and queue_page>1);icon_button('queue_next','Следующая страница очереди',not busy and queue_page<pages)
  local changes=f.unknown and 'Эффекты: оценка недоступна' or 'Золото '..signed(f.gold)..' · пища '..signed(f.food)..'\nВарп-камень '..(balances.warp_available and signed(f.warp) or 'недоступен клану')..'\nСодержание '..signed(f.upkeep)..' золота/ход'
  local discovery_lines={};for key,city in pairs(f.cities) do discovery_lines[#discovery_lines+1]=sites[key].name..': обнаруж. '..tostring(city.before or '?')..' → '..tostring(city.after or '?')..' / '..tostring(city.threshold or '?') end
  table.sort(discovery_lines)
@@ -197,7 +211,7 @@ render=function()
  if not panel then return end
  local current,reason=acquire_panel(false);if not current then error(reason) end
  if not current:Visible() then return end
- button('close','×',true)
+ icon_button('close','Закрыть',true)
  for _,key in ipairs(tabs) do button(key,names[key],not busy and (key~='warp' or balances.warp_available),not show_preset and (tab==key or key=='spread' and tab=='remove')) end
  button('preset','Пресет',not busy,show_preset)
  write('title','Управление подземными городами');write('faction',text('factions_screen_name_'..faction_key,'Скавены')..' · '..(function()local n=0;for _ in pairs(sites) do n=n+1 end;return n end)()..' городов')
@@ -224,7 +238,7 @@ render=function()
    control('pick'..i):SetTooltipText(job.building.project and project_warning(job.building) or effect_text(job),true)
   end
  end
- button('previous','←',not busy and page>1);button('next','→',not busy and page<pages);write('page',page..' / '..pages)
+ icon_button('previous','Предыдущая страница',not busy and page>1);icon_button('next','Следующая страница',not busy and page<pages);write('page',page..' / '..pages)
  button('all',tab=='projects' and 'Только ручной выбор' or 'Выбрать страницу',not busy and tab~='projects' and #rows>0)
  local mpages=math.max(1,math.ceil(#missing/5));preset_page=math.min(preset_page,mpages)
  for i=1,5 do
@@ -241,7 +255,7 @@ render=function()
   button('mode',mode_names[draft.mode],not busy);button('preset_save','Сохранить пресет',not busy)
   local n=0;for _ in pairs(pending) do n=n+1 end
   write('preset_offer','Новых городов: '..n..'\nНеполный пресет: '..#missing..'\nАвтоматика проверяет пищу, содержание и обнаруживаемость.')
-  button('preset_previous','←',not busy and preset_page>1);button('preset_next','→',not busy and preset_page<mpages);write('preset_page',preset_page..' / '..mpages)
+  icon_button('preset_previous','Предыдущая страница городов',not busy and preset_page>1);icon_button('preset_next','Следующая страница городов',not busy and preset_page<mpages);write('preset_page',preset_page..' / '..mpages)
   button('preset_all','Выбрать страницу',not busy and #missing>0)
  end
  for i=1,4 do
@@ -254,7 +268,7 @@ render=function()
  end
  for _,id in ipairs({'picker_hint','picker_clear','picker_cancel','picker_previous','picker_next'}) do visible(id,show_preset and picker~=nil) end
  if picker then write('picker_hint','Выбери первое здание · ячейка '..picker);button('picker_clear','Оставить пустой',true);button('picker_cancel','Назад',true)
-  button('picker_previous','←',picker_page>1);button('picker_next','→',picker_page*16<#starter_options)
+  icon_button('picker_previous','Предыдущая страница построек',picker_page>1);icon_button('picker_next','Следующая страница построек',picker_page*16<#starter_options)
  end
  for i=1,16 do
   local key=starter_options[(picker_page-1)*16+i];visible('preset_option'..i,show_preset and picker~=nil and key~=nil)
@@ -349,8 +363,8 @@ local function click(action)
  elseif action=='spread_mode' then tab=tab=='remove' and 'spread' or 'remove';page=1;apply_filters()
  elseif action=='sort_direction' then reverse[tab]=not reverse[tab];page=1;apply_filters()
  elseif action=='filter_reset' then filters[tab]={};page=1;apply_filters()
- elseif action:match('^filter_') then
-  local key=action:sub(8);local options=filter_values[key]
+ elseif action_filters[action] then
+  local key=action_filters[action];local options=filter_values[key]
   if options then filters[tab]=filters[tab] or {};local old=filters[tab][key] or false;for i,v in ipairs(options) do if v==old then filters[tab][key]=options[i%#options+1];break end end;page=1;apply_filters() end
  elseif action=='previous' then page=math.max(1,page-1)
  elseif action=='next' then page=page+1
@@ -383,13 +397,14 @@ local function click(action)
    if not reviewing then feedback=invalid and 'Условия изменились. Убери устаревшие работы и выбери их заново.' or table.concat(forecast.warnings,'\n') end
   end
  else
-  local index=tonumber(action:match('^pick(%d+)$'))
+  local indexed=action_indices[action]
+  local index=indexed and indexed.kind=='pick' and indexed.index
   if index and visible_rows[index] and not show_preset then local job=visible_rows[index];choose(job,not selected(job)) end
-  local slot=tonumber(action:match('^preset_slot(%d+)$'))
+  local slot=indexed and indexed.kind=='preset_slot' and indexed.index
   if slot and slot<=4 then picker,picker_page=slot,1 end
-  local option=tonumber(action:match('^preset_option(%d+)$'))
+  local option=indexed and indexed.kind=='preset_option' and indexed.index
   if option and picker then local key=starter_options[(picker_page-1)*16+option];if key then draft.levels[picker]=key;picker=nil;update_missing() end end
-  local pick=tonumber(action:match('^preset_pick(%d+)$'))
+  local pick=indexed and indexed.kind=='preset_pick' and indexed.index
   if pick then
    local entry=missing[(preset_page-1)*5+pick]
    if entry then
@@ -419,11 +434,22 @@ cm:add_first_tick_callback(function()
  opener=core:get_or_create_component('umgr_open',layout..'open.twui.xml');if not opener then log('launcher failed');return end
  opener:PropagatePriority(80);opener:SetInteractive(true);opener:SetTooltipText('Управление своими подземными городами',true);place_opener()
  cm:repeat_real_callback(place_opener,150,'skaven_undercity_management_launcher')
- core:add_listener('skaven_undercity_management_click','ComponentLClickUp',function(ctx)return ctx.string:sub(1,5)==prefix end,function(ctx)
-  local ok,err=pcall(click,ctx.string:sub(6));if not ok then
+ core:add_listener('skaven_undercity_management_click','ComponentLClickUp',function(ctx)return actions[ctx.string]~=nil end,function(ctx)
+  local action=actions[ctx.string];if not action then return end
+  log('ui_click|'..action..'|begin')
+  local indexed=action_indices[action]
+  local probe=action=='preset' or indexed and indexed.kind=='preset_slot'
+  if probe then
+   local ok,detail=pcall(function()
+    local root=core:get_ui_root()
+    return 'prefix='..tostring(string.sub('umgr_preset',1,5))..'|stock_ui='..tostring(is_uicomponent(root))..'|native_ui='..tostring(undercity.ui_valid(root))..'|preset='..tostring(show_preset)
+   end)
+   log('ui_probe|'..action..'|'..(ok and detail or tostring(detail)))
+  end
+  local ok,err=pcall(click,action);if not ok then
    feedback='Ошибка интерфейса. Закрой и открой окно заново; подробности в журнале.';log('ui_error|'..tostring(err))
    local notice=undercity.find_ui(panel,prefix..'feedback');if notice then notice:SetStateText(feedback) end
-  end
+  else log('ui_click|'..action..'|end|preset='..tostring(show_preset)..'|picker='..tostring(picker)) end
  end,true)
  core:add_listener('skaven_undercity_management_created','ForeignSlotManagerCreatedEvent',function(ctx)return ctx:requesting_faction():name()==faction_key end,function(ctx)
   pending[ctx:region():name()]=true;save_inbox();schedule_refresh();if preset.mode=='auto' then cm:real_callback(drain_presets,350) end
@@ -435,5 +461,5 @@ cm:add_first_tick_callback(function()
   core:add_listener('skaven_undercity_management_'..event,event,true,schedule_refresh,true)
  end
  if preset.mode=='auto' then cm:real_callback(drain_presets,500) end
- log('ready|test.2|'..faction_key)
+ log('ready|test.3|'..faction_key)
 end)
