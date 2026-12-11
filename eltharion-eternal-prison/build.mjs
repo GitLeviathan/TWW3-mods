@@ -14,6 +14,7 @@ const asset=(name,data)=>assets.set(name.replaceAll('/','\\'),Buffer.isBuffer(da
 const warnings=[];
 const tables=['agent_subtypes','faction_agent_permitted_subtypes','factions','main_units','campaign_character_art_sets'];
 const data=Object.fromEntries(tables.map(t=>[t,new Map()]));
+const nativeAgentTypes=new Map();
 const log=path.join(process.env.APPDATA??'C:/Users/moroz/AppData/Roaming','The Creative Assembly/Warhammer3/logs/modified.log');
 const active=fs.existsSync(log)?[...fs.readFileSync(log,'utf8').matchAll(/^Mod: (.+)$/gm)].map(m=>m[1].trim()):[];
 const workshop=process.env.TWW3_WORKSHOP??'D:/Steam/steamapps/workshop/content/1142710';
@@ -34,6 +35,10 @@ for(const file of [...new Set(sources)]){
     if(!table)continue;
     try{
       for(const row of decode(entry,table)){
+        if(file===sources[0]&&table==='campaign_character_art_sets'&&row.agent_subtype&&row.agent_type){
+          if(!nativeAgentTypes.has(row.agent_subtype))nativeAgentTypes.set(row.agent_subtype,new Set());
+          nativeAgentTypes.get(row.agent_subtype).add(row.agent_type);
+        }
         const key=table==='main_units'?row.unit:table==='faction_agent_permitted_subtypes'?`${row.faction}:${row.agent}:${row.subtype}`:table==='campaign_character_art_sets'?row.art_set_id:row.key;
         data[table].set(key,row);
       }
@@ -86,14 +91,24 @@ function scoredPortrait(key,suffix){
   return ranked[0]?.file;
 }
 const artsets=new Map();
+const agentTypes=new Map();
 for(const row of data.campaign_character_art_sets.values()){
   if(row.agent_subtype&&!row.faction)artsets.set(row.agent_subtype,row.art_set_id);
+  if(row.agent_subtype&&row.agent_type){
+    if(!agentTypes.has(row.agent_subtype))agentTypes.set(row.agent_subtype,new Set());
+    agentTypes.get(row.agent_subtype).add(row.agent_type);
+  }
 }
 for(const subtype of data.agent_subtypes.values()){
   if(subtype.key==='wh2_dlc15_hef_eltharion'||subtype.recruitment_category!=='legendary_lords'||!subtype.show_in_ui)continue;
   const unit=data.main_units.get(subtype.associated_unit_override);
   const races=votes.get(subtype.key);
-  if(!unit||unit.caste!=='lord'||/_(?:fe|qb\d*)$/.test(subtype.key))continue;
+  // Reskins can replace an art-set row without repeating its subtype. Keep
+  // vanilla agent identity as evidence; effective art is only a fallback for
+  // new modded characters, not a way to turn a named hero into a lord.
+  const types=nativeAgentTypes.get(subtype.key)??agentTypes.get(subtype.key);
+  const isGeneral=types?.has('general')||(!types?.size&&races?.size);
+  if(!unit||unit.caste!=='lord'||!isGeneral||/_(?:fe|mp|qb\d*|quest_battle)$/.test(subtype.key))continue;
   const isDaniel=/^wh3_main_dae_daemon_prince(?:_(?:khorne|nurgle|slaanesh|tzeentch))?$/.test(subtype.key);
   const sourceKey=subtype.key.replace(/^vco_/,'');
   const key=isDaniel?'wh3_main_dae_daemon_prince':sourceKey;
@@ -146,7 +161,7 @@ function pixel(name,color){
   return file;
 }
 const background=pixel('background','122c33'),tile=pixel('tile','24444b');
-const guid=key=>{const h=crypto.createHash('sha256').update('codex-eltharion-prison:'+key).digest('hex').toUpperCase();return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16)}`;};
+const guid=key=>{const h=crypto.createHash('sha256').update('codex-eltharion-prison:'+key).digest('hex').toUpperCase();return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,32)}`;};
 let components=[],links=[];
 function component(id,x,y,w,h,options={}){
   const {text=true,button=false,images=[],font=14,align='Left',priority=5}=options;

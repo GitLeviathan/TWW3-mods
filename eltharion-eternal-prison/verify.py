@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import json
 import xml.etree.ElementTree as ET
+import re
 
 sys.path.insert(0, os.environ.get("TWW3_LUPA_PATH", "D:/ChatGPT/TWW3/tools/lua313"))
 from lupa.lua51 import LuaRuntime
@@ -29,6 +30,11 @@ if "--package" in sys.argv:
             LuaRuntime().eval('function(s,n) local f,e=loadstring(s,n); assert(f,e) end')(source, name)
         elif name.endswith('.xml'):
             layout = ET.fromstring(source)
+            for element in layout.iter():
+                for attribute in ('this', 'uniqueguid', 'currentstate', 'defaultstate', 'componentimage'):
+                    value = element.get(attribute)
+                    if value:
+                        assert re.fullmatch(r'[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{16}', value), f'Invalid TWUI GUID: {name} {value}'
             identifiers = [e.get('id') for e in layout.iter() if e.get('id')]
             assert len(identifiers) == len(set(identifiers)), f'Duplicate component IDs: {name}'
             if name.endswith('open.twui.xml'):

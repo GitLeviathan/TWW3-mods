@@ -10,6 +10,7 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
     local per_page=8
     local page_rows={}
     local controls={}
+    local purchase_pending=false
     local races={""}
     local found={}
     for _,record in pairs(catalog)do found[record.race]=true end
@@ -63,7 +64,10 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
         local active=player_turn()
         text("title","Атель Тамара · Легендарные узники")
         text("capacity",string.format("Камеры: %d / %d занято  ·  Казна: %d",collection.occupied(state),state.chambers,treasury))
-        button("buy","Новая камера: "..collection.next_price(state),active and treasury>=collection.next_price(state))
+        button("buy","Новая камера: "..collection.next_price(state),active and not purchase_pending and treasury>=collection.next_price(state))
+        button("close","×",true)
+        button("race_previous","‹",true)
+        button("race_next","›",true)
         text("race",race_name(self.race))
         button("all","Все",true,self.tab=="all")
         button("captured","Постоянные узники",true,self.tab=="captured")
@@ -76,7 +80,10 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
         if self.race~="" then
             local k,n,complete=collection.progress(state,catalog,self.race)
             text("progress",string.format("Коллекция расы: %d / %d%s",k,n,complete and " · Собрана!" or ""))
-        else text("progress","Поймано: "..collection.count(state).." / "..#rows)end
+        else
+            local total=0;for _ in pairs(catalog)do total=total+1 end
+            text("progress","Поймано: "..collection.count(state).." / "..total)
+        end
         page_rows={}
         for i=1,per_page do
             local row=rows[(self.page-1)*per_page+i]
@@ -95,14 +102,14 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
         end
         local selected=self.selected and catalog[self.selected]
         local can_transfer=selected and native[selected.key] and not state.prisoners[selected.key]
-            and not state.pending[selected.key] and collection.occupied(state)<state.chambers
+            and (state.pending[selected.key]or collection.occupied(state)<state.chambers)
         text("selected_name",selected and name(selected) or "Выбери легендарного лорда")
         text("selected_race",selected and race_name(selected.race) or "")
         text("selected_status",selected and (state.prisoners[selected.key] and "Постоянный узник"
             or native[selected.key] and "Доступен перевод из обычной тюрьмы" or "Лорд ещё не пойман") or "")
         text("selected_rule","Уничтожение фракции не отменяет заточение.")
         text("selected_bonus","Персональный и расовый бонусы ещё не назначены.")
-        button("transfer","В постоянную камеру",active and can_transfer or false)
+        button("transfer",selected and state.pending[selected.key] and "Повторить перевод" or "В постоянную камеру",active and can_transfer or false)
         local portrait=control("selected_portrait")
         if portrait then portrait:SetImagePath(selected and selected.portrait or "ui/skins/default/build_slot_empty.png")end
     end
@@ -121,7 +128,9 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
         if action=="open" then open();return end
         if not panel or not panel:Visible() then return end
         if action=="close" then panel:SetVisible(false);return end
-        if action=="buy" and player_turn()then
+        if action=="buy" and player_turn() and not purchase_pending then
+            purchase_pending=true
+            cm:real_callback(function()purchase_pending=false;self.render()end,300)
             local faction=cm:get_faction("wh2_main_hef_yvresse")
             local ok,reason=collection.buy(state,faction:treasury(),function(cost)
                 cm:treasury_mod("wh2_main_hef_yvresse",-cost)

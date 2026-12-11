@@ -16,6 +16,9 @@ local function copy_record(record, key)
     for _,field in ipairs({"fm","cqi","turn"}) do
         if integer(record[field],0) then result[field]=record[field] end
     end
+    for _,field in ipairs({"action_seen","secured"})do
+        if type(record[field])=="boolean"then result[field]=record[field]end
+    end
     return result
 end
 

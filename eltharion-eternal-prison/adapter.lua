@@ -19,6 +19,16 @@ function M.new(cm,core,collection,state,catalog,changed)
         changed()
     end
     local function warden()return cm:get_faction(M.faction)end
+    local function native_contains(fm_cqi)
+        local faction=warden()
+        if not valid(faction) then return false end
+        local list=cm:model():prison_system():get_faction_prisoners(faction)
+        for i=0,list:num_items()-1 do
+            local fm=list:item_at(i)
+            if valid(fm) and fm:command_queue_index()==fm_cqi then return true end
+        end
+        return false
+    end
     local function key_of(character)
         if valid(character) then return canonical(character:character_details():character_subtype_key()) end
     end
@@ -91,10 +101,13 @@ function M.new(cm,core,collection,state,catalog,changed)
     end
     local function finish(key)
         self.busy[key]=nil
-        if not state.pending[key] then return end
-        if self.native_prisoners()[key] then
-            collection.abort(state,key)
-            notify("Перевод не подтверждён: лорд остался в обычной тюрьме.")
+        local record=state.pending[key]
+        if not record then return end
+        if not record.action_seen or native_contains(record.fm)then
+            -- Lack of a live character is not proof of RELEASE. Keep the
+            -- reservation until our specific action event and native removal
+            -- have both been observed, including across saves and delays.
+            notify("Ожидается подтверждение перевода. Можно повторить перевод из обычной тюрьмы.")
             return
         end
         collection.commit(state,key)
@@ -102,10 +115,13 @@ function M.new(cm,core,collection,state,catalog,changed)
         notify("Лорд переведён в постоянную камеру.")
     end
     function self.transfer(key)
-        if self.busy[key] or state.prisoners[key] or state.pending[key] then return false,"duplicate" end
+        if self.busy[key] or state.prisoners[key] then return false,"duplicate" end
         local target=self.native_prisoners()[key]
         if not target or not self.eligible(target.character) then return false,"ineligible" end
-        local ok,reason=collection.reserve(state,snapshot(target.character,target.fm))
+        local existing=state.pending[key]
+        if existing and existing.fm~=target.fm:command_queue_index()then return false,"identity"end
+        local ok,reason=true
+        if not existing then ok,reason=collection.reserve(state,snapshot(target.character,target.fm))end
         if not ok then notify(reason=="full" and "Нет свободной постоянной камеры." or "Перевод недоступен.");return false,reason end
         self.busy[key]=true
         -- Persist a reservation before asking the engine to release the native
@@ -116,7 +132,8 @@ function M.new(cm,core,collection,state,catalog,changed)
         end)
         if not released then
             self.busy[key]=nil
-            collection.abort(state,key)
+            local pending=state.pending[key]
+            if pending and not pending.action_seen and native_contains(pending.fm)then collection.abort(state,key)end
             log("transfer_error|"..tostring(problem))
             notify("Не удалось перевести лорда; обычный плен сохранён.")
             return false,"release"
@@ -168,6 +185,21 @@ function M.new(cm,core,collection,state,catalog,changed)
                 if not ok then log("error|"..tostring(problem)) end
             end
         end
+        core:add_listener("codex_ep_transfer_action","PrisonActionTakenEvent",function(ctx)
+            return ctx:faction():name()==M.faction and ctx:action_key()==M.action
+        end,safe(function(ctx)
+            local fm=ctx:prisoner_family_member()
+            if not valid(fm)then return end
+            local id=fm:command_queue_index()
+            for key,record in pairs(state.pending)do
+                if record.fm==id then
+                    record.action_seen=true
+                    notify()
+                    cm:callback(function()finish(key)end,0.1)
+                    break
+                end
+            end
+        end),true)
         core:add_listener("codex_ep_capture","ImprisonmentEvent",function(ctx)
             return ctx:faction():name()==M.faction
         end,safe(function(ctx)
@@ -189,7 +221,7 @@ function M.new(cm,core,collection,state,catalog,changed)
                     cm:callback(function()
                         local fm=cm:get_family_member_by_cqi(id)
                         if valid(fm) then self.protect(fm:character()) end
-                    end,0)
+                    end,0.1)
                 end
             end),true)
         end

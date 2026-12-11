@@ -16,6 +16,8 @@ assert(manifest.catalog.some(r=>r.key==='wh3_main_dae_daemon_prince'&&r.race==='
 assert.equal(manifest.catalog.find(r=>r.key==='wh3_dlc26_kho_skulltaker').race,'wh3_main_sc_kho_khorne');
 assert.equal(manifest.catalog.find(r=>r.key==='wh3_dlc20_kho_valkia').race,'wh_main_sc_chs_chaos');
 assert(!manifest.catalog.some(r=>r.key==='vco_wh_main_chs_archaon'));
+assert(!manifest.catalog.some(r=>/malus_darkblade_mp|grimgor_ironhide_quest_battle|skin_wolf_werekin_chieftain/.test(r.key)));
+assert(manifest.catalog.some(r=>r.key==='wh3_dlc23_chd_astragoth'));
 assert(manifest.catalog.filter(r=>!r.portrait.includes('build_slot_empty')).length>80,'portraits are not resolved');
 for(const name of ['script\\campaign\\mod\\codex_eltharion_eternal_prison.lua',
     'ui\\campaign ui\\codex_eltharion_prison\\panel.twui.xml',

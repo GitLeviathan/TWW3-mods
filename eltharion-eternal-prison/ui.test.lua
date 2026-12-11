@@ -22,12 +22,13 @@ local function component(id)
 end
 function find_uicomponent(_,id)return components[id] or component(id)end
 common={get_localised_string=function(key)return key end}
-local paid,turn,treasury=0,true,500
+local paid,turn,treasury=0,true,2000
+local release_purchase
 local cm={get_local_faction_name=function()return 'wh2_main_hef_yvresse'end,
     is_local_players_turn=function()return turn end,
     get_faction=function()return {treasury=function()return treasury end}end,
     treasury_mod=function(_,key,amount)eq(key,'wh2_main_hef_yvresse');paid=paid-amount;treasury=treasury+amount end,
-    repeat_real_callback=function()end}
+    repeat_real_callback=function()end,real_callback=function(_,fn)release_purchase=fn end}
 local core={get_ui_root=function()return component('root')end,
     get_or_create_component=function(_,id)return component(id)end,add_listener=function()end}
 local transferred
@@ -35,6 +36,8 @@ local controller={status='',native_prisoners=function()return {a={}}end,
     transfer=function(key)transferred=key;return true end}
 local ui=U.new(cm,core,c,state,cat,controller,function()end)
 ui.install();ui.click('epr_open')
+ui.click('epr_buy');eq(state.chambers,2);eq(paid,500)
+assert(release_purchase);release_purchase();treasury=0
 ui.click('epr_buy');eq(state.chambers,2);eq(paid,500)
 ui.click('epr_buy');eq(state.chambers,2);eq(paid,500)
 turn=false;treasury=10000
@@ -45,4 +48,9 @@ ui.click('epr_card1');ui.click('epr_transfer');eq(transferred,'a')
 ui.click('epr_race_next');assert(ui.race~='')
 local rows=ui.rows();for _,r in ipairs(rows)do eq(r.race,ui.race)end
 eq(c.count(state),0)
+assert(c.reserve(state,{key='a',race='r1'}));assert(c.commit(state,'a'))
+ui.click('epr_all');ui.race='';ui.click('epr_captured')
+eq(components.epr_progress.text,'Поймано: 1 / 2')
+ui.click('epr_native');eq(components.epr_progress.text,'Поймано: 1 / 2')
+assert(components.epr_close.text~='' and components.epr_race_next.text~='' and components.epr_race_previous.text~='')
 print('ui: purchase, player-turn guard, selection and race filter PASS')
