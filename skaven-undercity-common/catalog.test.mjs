@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import { createCatalog } from './catalog.mjs';
+const c=createCatalog();
+const a=c.builds.wh2_dlc12_under_empire_money_crafting_1,b=c.builds.wh2_dlc12_under_empire_money_crafting_2;
+assert.equal(a.flat_gold,200);assert.equal(b.flat_gold,400);assert.equal(a.food,-1);assert.equal(b.food,-2);assert.equal(a.warp,20);assert.equal(b.warp,40);
+assert.equal(a.discovery,20);assert.equal(b.discovery,40);
+const mine=c.builds.wh2_dlc12_under_empire_warpstone_mine_2;assert.equal(mine.spread,10);assert.equal(mine.upkeep,100);
+assert.equal(c.builds.wh2_dlc12_under_empire_discovery_deeper_tunnels_1.discovery,-40);
+assert.equal(c.builds.wh2_dlc12_under_empire_settlement_warren_5.tier,5);
+assert(c.builds.wh2_dlc12_special_warlock_lab_1.protected);
+assert(c.builds.wh2_dlc12_under_empire_annexation_doomsday_2.project);
+assert(c.starters.every(k=>!c.builds[k].project&&!c.builds[k].protected));
+console.log(`Skaven catalog: ${Object.keys(c.builds).length} levels, real economy/discovery and protected projects passed`);

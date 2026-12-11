@@ -1,0 +1,41 @@
+import fs from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {packIndex,decode} from '../changeling-form-preview/game-data.mjs';
+
+const labels={money_crafting:'Мастерские',money_thieves:'Доход от поселения',food_kidnappers:'Производство пищи',food_raiding_camp:'Лагерь налётчиков',warpstone_mine:'Шахты распространения',warpstone_refinery:'Переработка варп-камня',warpstone_strip_mine:'Добыча варп-камня',discovery_assassins:'Скрытность · убийцы',discovery_deeper_tunnels:'Глубокие туннели',settlement_stronghold:'Подземная крепость',settlement_warren:'Подземное логово',annexation_doomsday:'Сфера Рока',annexation_war_camp:'Военный лагерь',annexation_plague_cauldron:'Чумной котёл'};
+export function createCatalog(gameData='D:/Steam/steamapps/common/Total War WARHAMMER III/data'){
+ const index=packIndex(gameData+'/db.pack');
+ const table=t=>index.filter(e=>e.name.startsWith(`db\\${t}_tables\\`)).flatMap(decode);
+ const effects=table('building_effects_junction'),factors=table('campaign_building_level_factorial_effect_junctions'),variants=table('building_culture_variants');
+ const builds={};
+ for(const r of table('building_levels').filter(r=>/^wh2_dlc(12|14)_under_empire_/.test(r.level_name)||r.level_name==='wh2_dlc12_special_warlock_lab_1')){
+  const key=r.level_name,family=r.chain.replace(/^wh2_dlc(12|14)_under_empire_/,'');
+  const b={chain:r.chain,tier:r.level+1,flat_gold:0,share:0,upkeep:r.upkeep_cost,food:0,warp:0,spread:0,discovery:0,label:labels[family]??'Лаборатория колдуна',project:family.startsWith('annexation_'),protected:key.includes('special_warlock_lab'),effects:[]};
+  for(const e of effects.filter(e=>e.building===key)){
+   b.effects.push({key:e.effect,value:e.value,damaged:e.value_damaged,ruined:e.value_ruined});
+   if(/^wh_main_effect_economy_gdp_(manufacture|other)$/.test(e.effect))b.flat_gold+=e.value;
+   if(e.effect==='wh2_dlc11_effect_percentage_region_income')b.share+=e.value/100;
+   if(/pooled_resource_skaven_food_under_empire_(consumed|produced)/.test(e.effect))b.food+=e.value;
+   if(e.effect==='wh3_dlc29_pooled_resource_warpstone_buildings')b.warp+=e.value;
+   if(e.effect==='wh2_dlc12_effect_under_empire_expansion')b.spread+=e.value;
+  }
+  for(const f of factors.filter(f=>f.building_level===key&&f.factorial_effect==='skaven_discoverability_buildings'))b.discovery+=f.value;
+  const v=variants.find(v=>v.building===key&&v.culture==='wh2_main_skv_skaven'&&!v.faction)??variants.find(v=>v.building===key);
+  b.icon='ui/buildings/icons/'+(v?.icon??'skaven_under_empire_warren')+'.png';
+  b.categories=[];
+  if(!b.project&&!b.protected){
+   if(b.flat_gold||b.share)b.categories.push('gold');if(b.food>0)b.categories.push('food');if(b.warp>0)b.categories.push('warp');
+   if(b.spread>0)b.categories.push('spread');if(b.discovery<0)b.categories.push('stealth');
+  }
+  if(!b.categories.length)b.categories.push(b.project?'projects':'other');
+  builds[key]=b;
+ }
+ const starters=Object.keys(builds).filter(k=>builds[k].tier===1&&!builds[k].project&&!builds[k].protected).sort();
+ return {builds,starters,food_resource:'skaven_food',warp_resource:'wh3_dlc29_skv_warpstone'};
+}
+function lua(value){
+ if(value===null)return 'nil';if(typeof value==='object')return '{'+(Array.isArray(value)?value.map(lua):Object.entries(value).map(([k,v])=>'['+JSON.stringify(k)+']='+lua(v))).join(',')+'}';
+ return JSON.stringify(value);
+}
+export function writeCatalog(gameData){const catalog=createCatalog(gameData);const output=new URL('./catalog.lua',import.meta.url);fs.writeFileSync(output,'-- Generated from installed campaign DB; rebuild after a game update.\nreturn '+lua(catalog)+'\n');return catalog;}
+if(process.argv[1]&&fileURLToPath(import.meta.url)===fs.realpathSync(process.argv[1])){const c=writeCatalog(process.argv[2]);console.log('Catalog levels:',Object.keys(c.builds).length);}
