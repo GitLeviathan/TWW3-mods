@@ -8,6 +8,5 @@
   {"source":"changeling-cult-tracker","pack":"changeling_cult_tracker.pack","installed":"changeling_cult_tracker [Codex].pack"},
   {"source":"changeling-teleport","pack":"changeling_teleport_range.pack","installed":"changeling_teleport_range [Codex].pack"},
   {"source":"khaine-confederation-fix","pack":"khaine_confederation_fix.pack","installed":"khaine_confederation_fix [Codex].pack"},
-  {"source":"tricksters-staff","pack":"tricksters_staff_transfer_settlement.pack","installed":"tricksters_staff_transfer_settlement [Codex].pack"},
-  {"source":"turn75-corruption-events","pack":"turn75_corruption_events.pack","installed":"turn75_corruption_events [Codex].pack"}
+  {"source":"tricksters-staff","pack":"tricksters_staff_transfer_settlement.pack","installed":"tricksters_staff_transfer_settlement [Codex].pack"}
 ]
