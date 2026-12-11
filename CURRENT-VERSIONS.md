@@ -8,7 +8,7 @@
 | `changeling-teleport` | `changeling-teleport-v1.0.0-test.1` | `c2a8738a75b717cea0576bb7cdb8997e5ee5d959e89f04e765bb63b222fd3056` |
 | `changeling-cult-tracker` | `changeling-cult-tracker-v0.1.0-test.2` | `c502a43580794309b4472689f46ae7813788d1a9d120dd118d11ee0ab53f57ed` |
 | `talkhammer-slaanesh` | `talkhammer-slaanesh-v0.1.0-test.1` | `a157b35790426f9bec019be8a3875fd6810f45d121f68d29a12fffb1c573b82c` |
-| `tricksters-staff` | `tricksters-staff-v0.1.0-test.1` | `7feaf5972ea7b1f33ffc771e94efaaae57f2300728e4901b65f452ff25a66640` |
+| `changeling-staff` | `tricksters-staff-v0.1.0-test.1` | `7feaf5972ea7b1f33ffc771e94efaaae57f2300728e4901b65f452ff25a66640` |
 | `changeling-form-preview` | `changeling-form-preview-v0.1.0-test.2` | `4529e20a3fbb28fe449e5738c8fdd03233e73d8790738a86954e64e4a1908c18` |
 | `khaine-confederation-fix` | `khaine-confederation-fix-v0.1.0-test.1` | `e24e59dcd8dc7a9a7c87842ac44dc169e5d78a4ad6868443fb056e48a558cd74` |
 | `changeling-chaos-cult-construction` | `changeling-chaos-cult-construction-v0.1.0-test.1` | `3952285c34b5bb83f1935daf358e4de65cf7a9124196f9b4f3ca2804a9c63cae` |
