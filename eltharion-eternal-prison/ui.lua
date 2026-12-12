@@ -10,8 +10,8 @@ local function localise(key,fallback)
 end
 function M.new(cm,core,collection,state,catalog,controller,changed)
     local self={race="",tab="all",page=1,selected=nil,section="native"}
-    local panel,tabs,mounted_address
-    local page_address,tabs_address
+    local panel,entry,mounted_address
+    local page_address,entry_address
     local layout_kind
     local open_epoch=0
     local last_diagnostic
@@ -32,7 +32,7 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
     end
     local function control(id)
         if not panel then return end
-        local parent=id:match("^section_") and tabs or panel
+        local parent=id:match("^section_") and entry or panel
         return find_uicomponent(parent,"epr_"..id)
     end
     local function text(id,value)
@@ -82,8 +82,8 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
         local host=native_window()
         if host and host:Visible() and host:Address()==mounted_address then
             local page=find_uicomponent(host,"codex_eltharion_prison")
-            local strip=find_uicomponent(host,"codex_eltharion_prison_tabs")
-            if page and strip and page:Address()==page_address and strip:Address()==tabs_address
+            local strip=find_uicomponent(host,"codex_eltharion_prison_entry")
+            if page and strip and page:Address()==page_address and strip:Address()==entry_address
                 and desired_layout(host)==layout_kind then return host end
         end
     end
@@ -108,7 +108,7 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
         local native=controller.native_prisoners()
         local treasury=cm:get_faction("wh2_main_hef_yvresse"):treasury()
         local active=player_turn()
-        text("title","Атель Тамара · Легендарные узники")
+        text("title","Легендарные узники")
         text("capacity",string.format("Камеры: %d / %d занято  ·  Казна: %d",collection.occupied(state),state.chambers,treasury))
         button("buy","Новая камера: "..collection.next_price(state),active and not purchase_pending and treasury>=collection.next_price(state))
         button("race_previous","‹",true)
@@ -121,7 +121,8 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
         button("previous","Назад",self.page>1)
         button("next","Далее",self.page<last)
         text("feedback",controller.status or "")
-        text("disclosure","test.3 · Переманивание и бонусы пока недоступны")
+        text("disclosure","test.4 · Переманивание и бонусы пока недоступны")
+        button("back","В Атель Тамару",true)
         if self.race~="" then
             local k,n,complete=collection.progress(state,catalog,self.race)
             text("progress",string.format("Коллекция расы: %d / %d%s",k,n,complete and " · Собрана!" or ""))
@@ -159,8 +160,13 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
         if portrait then portrait:SetImagePath(selected and selected.portrait or "ui/skins/default/build_slot_empty.png")end
     end
     local function navigation()
-        button("section_native","Атель Тамара",true,self.section=="native")
-        button("section_collection","Легендарные узники",true,self.section=="collection")
+        local icon=control("section_collection")
+        if icon then
+            icon:SetState("active")
+            icon:SetInteractive(true)
+            icon:SetTooltipText("Легендарные узники",true)
+        end
+        if entry then entry:SetVisible(self.section=="native")end
     end
     local function restore(host)
         for id,snapshot in pairs(native_visibility)do
@@ -186,7 +192,13 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
         local w,h=host:Dimensions()
         local pw,ph=panel:Dimensions()
         panel:MoveTo(x+math.floor((w-pw)/2),y+math.floor((h-ph)/2))
-        tabs:MoveTo(x+math.floor((w-560)/2),y+24)
+        -- Follow the native ring, which stays centred independently of screen
+        -- aspect ratio. The next node above the Watchers sits at -10 degrees.
+        local ring=find_uicomponent(host,"outer_ring_content_holder")
+        local rx,ry=ring:Position()
+        local rw,rh=ring:Dimensions()
+        local ew,eh=entry:Dimensions()
+        entry:MoveTo(math.floor(rx+rw*0.973-ew/2),math.floor(ry+rh*0.417-eh/2))
     end
     function self.detach()
         -- Reacquire by host identity; cached UICs can already be destroyed
@@ -195,12 +207,12 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
         if host and host:Address()==mounted_address then
             restore(host)
             local page=find_uicomponent(host,"codex_eltharion_prison")
-            local strip=find_uicomponent(host,"codex_eltharion_prison_tabs")
+            local strip=find_uicomponent(host,"codex_eltharion_prison_entry")
             if page then page:SetVisible(false)end
             if strip then strip:SetVisible(false)end
         end
-        panel,tabs,mounted_address=nil,nil,nil
-        page_address,tabs_address=nil,nil
+        panel,entry,mounted_address=nil,nil,nil
+        page_address,entry_address=nil,nil
         layout_kind=nil
         native_visibility={}
         self.section="native"
@@ -219,7 +231,7 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
             local expected_w,expected_h=wanted=="compact"and 980 or 1100,wanted=="compact"and 552 or 672
             if pw~=expected_w or ph~=expected_h then previous:Destroy()end
         end
-        panel,tabs=nil,nil
+        panel,entry=nil,nil
         native_visibility={}
         for _,id in ipairs(native_groups)do
             if not find_uicomponent(host,id)then
@@ -229,20 +241,20 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
         end
         -- Parent explicitly: neither component is allowed on the campaign root.
         panel=core:get_or_create_component("codex_eltharion_prison",folder..(wanted=="compact"and "panel_compact.twui.xml"or "panel.twui.xml"),host)
-        tabs=core:get_or_create_component("codex_eltharion_prison_tabs",folder.."tabs.twui.xml",host)
-        if not panel or not tabs then
-            diagnostic("create_failed|host="..host:Id().."|page="..tostring(panel~=false and panel~=nil).."|tabs="..tostring(tabs~=false and tabs~=nil))
+        entry=core:get_or_create_component("codex_eltharion_prison_entry",folder.."entry.twui.xml",host)
+        if not panel or not entry then
+            diagnostic("create_failed|host="..host:Id().."|page="..tostring(panel~=false and panel~=nil).."|entry="..tostring(entry~=false and entry~=nil))
             if panel then panel:SetVisible(false)end
-            panel,tabs=nil,nil
+            panel,entry=nil,nil
             return false
         end
         mounted_address=host:Address()
-        page_address,tabs_address=panel:Address(),tabs:Address()
+        page_address,entry_address=panel:Address(),entry:Address()
         layout_kind=wanted
         native_visibility={}
         self.section="native"
-        panel:SetVisible(false);tabs:SetVisible(true)
-        panel:PropagatePriority(50);tabs:PropagatePriority(60)
+        panel:SetVisible(false);entry:SetVisible(true)
+        panel:PropagatePriority(50);entry:PropagatePriority(60)
         place(host);navigation()
         local w,h=host:Dimensions()
         diagnostic("attached|host="..host:Id().."|size="..w.."x"..h.."|layout="..wanted)
@@ -270,11 +282,12 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
     end
     function self.click(id)
         local action=id:match("^epr_(.+)$")
-        if action=="section_native"or action=="section_collection"then
-            self.select_section(action=="section_native"and "native"or "collection");return
+        if action=="section_collection"then
+            self.select_section("collection");return
         end
         if not active_host()or self.section~="collection"or not panel or not panel:Visible()then return end
-        if action=="buy" and player_turn() and not purchase_pending then
+        if action=="back"then self.select_section("native");return
+        elseif action=="buy" and player_turn() and not purchase_pending then
             purchase_pending=true
             cm:real_callback(function()purchase_pending=false;self.render()end,300)
             local faction=cm:get_faction("wh2_main_hef_yvresse")

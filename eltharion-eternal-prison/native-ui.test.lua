@@ -52,12 +52,12 @@ local core={get_ui_root=function()return root end,
         assert(parent and (parent.id=='dungeon_of_athel_tamarha' or parent.id=='athel_tamarha_dungeon'),'New UI must be a child of the native prison')
         if parent.children[id]then return parent.children[id],false end
         created=created+1
-        local is_tabs=file:find('tabs.twui.xml',1,true)
+        local is_tabs=file:find('entry.twui.xml',1,true)
         local compact=file:find('panel_compact.twui.xml',1,true)
-        local panel=component(id,parent,is_tabs and 560 or compact and 980 or 1100,is_tabs and 42 or compact and 552 or 672)
-        if is_tabs then component('epr_section_native',panel);component('epr_section_collection',panel)
+        local panel=component(id,parent,is_tabs and 109 or compact and 980 or 1100,is_tabs and 109 or compact and 552 or 672)
+        if is_tabs then component('epr_section_collection',panel)
         else
-            for _,part in ipairs({'title','capacity','buy','race_previous','race','race_next','all','captured','native','progress','page','previous','next','feedback','disclosure','selected_name','selected_race','selected_status','selected_rule','selected_bonus','transfer','selected_portrait'})do component('epr_'..part,panel)end
+            for _,part in ipairs({'title','capacity','back','buy','race_previous','race','race_next','all','captured','native','progress','page','previous','next','feedback','disclosure','selected_name','selected_race','selected_status','selected_rule','selected_bonus','transfer','selected_portrait'})do component('epr_'..part,panel)end
             for i=1,8 do for _,part in ipairs({'card','portrait','name','status'})do component('epr_'..part..i,panel)end end
         end
         return panel,true
@@ -71,6 +71,8 @@ end
 local function native_window(id)
     local host=component(id or 'dungeon_of_athel_tamarha',root,1600,900);host.x,host.y=50,40
     for _,id in ipairs({'centre_holder','out_ring_mask','outer_ring_content_holder','movie_holder','button_close','button_info_holder'})do component(id,host)end
+    local ring=host.children.outer_ring_content_holder
+    ring.w,ring.h=1000,1000;ring.x,ring.y=host.x+300,host.y-53
     host.children.out_ring_mask.visible=false
     return host
 end
@@ -80,10 +82,16 @@ local ui=U.new(cm,core,c,state,cat,controller,function()end)
 ui.install();eq(created,0);ui.click('epr_buy');eq(paid,0)
 local host=native_window();fire('PanelOpenedCampaign','dungeon_of_athel_tamarha');flush();eq(created,2)
 local page=host.children.codex_eltharion_prison
-local tabs=host.children.codex_eltharion_prison_tabs
-assert(page and tabs);eq(page.visible,false);eq(tabs.children.epr_section_native.text,'Атель Тамара')
+local tabs=host.children.codex_eltharion_prison_entry
+assert(page and tabs);eq(page.visible,false);eq(tabs.visible,true)
+assert(not tabs.children.epr_section_native,'Text navigation tabs must be absent')
+eq(tabs.children.epr_section_collection.tip,'Легендарные узники')
+-- Entry follows the native ring rather than screen width or a top toolbar.
+local ring=host.children.outer_ring_content_holder
+eq(tabs.x,math.floor(ring.x+973-109/2));eq(tabs.y,math.floor(ring.y+417-109/2))
+ring.x=ring.x+40;repeat_sync();eq(tabs.x,math.floor(ring.x+973-109/2))
 ui.click('epr_section_collection')
-eq(page.visible,true);eq(host.children.centre_holder.visible,false);eq(host.children.outer_ring_content_holder.visible,false)
+eq(page.visible,true);eq(tabs.visible,false);eq(host.children.centre_holder.visible,false);eq(host.children.outer_ring_content_holder.visible,false)
 eq(host.children.movie_holder.visible,true);eq(host.children.button_close.visible,true)
 assert(page.x>=host.x and page.x+page.w<=host.x+host.w)
 assert(page.y>=host.y+70 and page.y+page.h<=host.y+host.h-70)
@@ -98,7 +106,7 @@ assert(c.reserve(state,{key='a',race='r1'}));assert(c.commit(state,'a'))
 ui.race='';ui.click('epr_captured');eq(page.children.epr_progress.text,'Поймано: 1 / 2')
 ui.click('epr_native');eq(page.children.epr_progress.text,'Поймано: 1 / 2')
 host.children.centre_holder.visible=true;repeat_sync();eq(host.children.centre_holder.visible,false)
-ui.click('epr_section_native');eq(page.visible,false);eq(host.children.centre_holder.visible,true);eq(host.children.out_ring_mask.visible,false)
+ui.click('epr_back');eq(page.visible,false);eq(tabs.visible,true);eq(host.children.centre_holder.visible,true);eq(host.children.out_ring_mask.visible,false)
 ui.click('epr_section_collection');fire('PanelClosedCampaign','dungeon_of_athel_tamarha')
 eq(host.children.centre_holder.visible,true);eq(page.visible,false)
 host.visible=false;ui.click('epr_buy');eq(paid,500)
@@ -131,7 +139,7 @@ eq(rebuilt.children.codex_eltharion_prison.visible,true)
 -- Native groups are restored by identity, not just reused names.
 rebuilt.children.out_ring_mask:Destroy();local replacement=component('out_ring_mask',rebuilt)
 repeat_sync();eq(replacement.visible,false)
-ui.click('epr_section_native');eq(replacement.visible,true)
+ui.click('epr_back');eq(replacement.visible,true)
 ui.click('epr_section_collection')
 local live_page=rebuilt.children.codex_eltharion_prison
 live_page.children.epr_buy:Destroy();component('epr_buy',live_page)
@@ -141,8 +149,8 @@ rebuilt.w,rebuilt.h=1280,720;repeat_sync()
 ui.click('epr_section_collection')
 local compact=rebuilt.children.codex_eltharion_prison
 eq(compact.w,980);eq(compact.h,552)
-local nav=rebuilt.children.codex_eltharion_prison_tabs
-assert(compact.y>=nav.y+nav.h+10)
+local nav=rebuilt.children.codex_eltharion_prison_entry
+eq(nav.visible,false);eq(compact.children.epr_back.enabled,true)
 assert(compact.y+compact.h<=rebuilt.y+rebuilt.h-70)
 rebuilt.w,rebuilt.h=1600,900;repeat_sync()
 eq(rebuilt.children.codex_eltharion_prison.h,672)
@@ -167,4 +175,4 @@ ui.click('epr_section_collection')
 eq(runtime_host.children.codex_eltharion_prison.visible,true)
 fire('PanelClosedCampaign','athel_tamarha_dungeon')
 eq(runtime_host.children.centre_holder.visible,true)
-print('ui: native parenting, tabs, visibility restoration, reopen/rebuild and existing actions PASS')
+print('ui: native ring entry, return, visibility restoration, reopen/rebuild and existing actions PASS')

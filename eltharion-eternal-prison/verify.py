@@ -51,15 +51,20 @@ if "--package" in sys.argv:
                     assert 0<=x and 0<=y and x+float(state.get('width'))<=width and y+float(state.get('height'))<=height, f'Control outside page: {name} {element.get("id")}'
                 if name.endswith('panel_compact.twui.xml'):
                     assert (width,height)==(980,552)
-            if name.endswith('tabs.twui.xml'):
-                for identifier in ('epr_section_native', 'epr_section_collection'):
-                    tab = next(e for e in layout.iter() if e.get('id') == identifier)
-                    assert next(tab.iter('component_text')) is not None
-                    assert next(e for e in tab.iter() if e.get('name') == 'active').get('interactive') == 'true'
-                    art = {e.get('imagepath') for e in tab.iter('component_image')}
-                    assert any(p.endswith('_active.png') for p in art)
-                    assert any(p.endswith('_selected.png') for p in art)
+            if name.endswith('entry.twui.xml'):
+                assert 'epr_section_native' not in identifiers
+                entry = next(e for e in layout.iter() if e.get('id') == 'epr_section_collection')
+                assert not list(entry.iter('component_text')), 'Round entry must have no text bar'
+                art = {e.get('this'): e.get('imagepath') for e in entry.iter('component_image')}
+                for state in entry.find('states'):
+                    assert (state.get('width'),state.get('height')) == ('109','109')
+                    assert state.get('interactive') == 'true'
+                    frame = [e for e in state.iter('image') if 'building_frame' in art[e.get('componentimage')]]
+                    assert len(frame)==1
+                    assert (frame[0].get('width'),frame[0].get('height')) == ('120','120')
+                assert any(p.endswith('building_frame_hover.png') for p in art.values())
+                assert any(p.endswith('dungeon_header_icon.png') for p in art.values())
     native = ET.fromstring((root / '.build-cache/native-prison.twui.xml').read_text(encoding='utf-8'))
     native_ids = {e.get('id') for e in native.iter() if e.get('id')}
     assert {'dungeon_of_athel_tamarha', 'centre_holder', 'out_ring_mask', 'outer_ring_content_holder', 'movie_holder', 'button_close', 'button_info_holder'} <= native_ids
-    print(f"PASS: packaged Lua compiles; 3 XML/GUID layouts; page bounds, native host and two labelled tabs validated")
+    print(f"PASS: packaged Lua compiles; 3 XML/GUID layouts; page bounds, native host and round prison entry validated")
