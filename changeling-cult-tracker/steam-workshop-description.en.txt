@@ -22,7 +22,7 @@ Total War: WARHAMMER III and access to the Changeling campaign. The other mods i
 The mod changes the settlement and province-list panels. Mods replacing the same panels may override its layout. Multiplayer and arbitrary map changes have not been separately tested.
 
 [h2]Language[/h2]
-This is an English guide and Workshop description. It does not translate the mod's in-game interface; some custom labels remain Russian. English button names in this text describe their function.
+Buttons, modes, counters and tooltips automatically use Russian in a Russian game and English for other locales. Language selection does not require TalkHammer.
 
 [h2]Current status[/h2]
 Data comes from the current campaign, including existing cults. Logic checks do not confirm every icon at every zoom level and interface theme.

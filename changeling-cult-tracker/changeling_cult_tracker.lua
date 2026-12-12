@@ -1,3 +1,23 @@
+-- Resolve on demand: localisation can be unavailable while campaign scripts load.
+local function localised(key)
+    if not common or type(common.get_localised_string) ~= "function" then return nil end
+    local ok, value = pcall(common.get_localised_string, key)
+    if ok and type(value) == "string" and value ~= "" and value ~= key then return value end
+end
+
+local function tr(ru, en)
+    local fingerprints = {
+        {"factions_screen_name_wh3_main_ksl_the_ice_court", "Ледяной Двор", "The Ice Court"},
+        {"uied_component_texts_localised_string_tx_total_attitude_NewState_Text_5c0047", "Общий уровень отношения:", "Total attitude value:"},
+    }
+    for _, fingerprint in ipairs(fingerprints) do
+        local value = localised(fingerprint[1])
+        if value == fingerprint[2] then return ru end
+        if value == fingerprint[3] then return en end
+    end
+    return en
+end
+
 local faction_key = "wh3_dlc24_tze_the_deceivers"
 local cult_template = "wh3_dlc24_tze_cult_changeling"
 local expansion_bonus = "the_changeling_cult_adjacent_region_expansion_chance"
@@ -10,13 +30,16 @@ local map_mode, mode_button = "present", nil
 local revision = 0
 local missing_count = 0
 local mode_next = {present="missing", missing="present"}
-local mode_names = {present="ВКЛ · есть культы", missing="ВЫКЛ · нет культов"}
+local function mode_name(mode)
+    return mode == "present" and tr("ВКЛ · есть культы", "ON · cults present") or tr("ВЫКЛ · нет культов", "OFF · no cults")
+end
+local missing_tooltip
 
 local function update_mode()
     common.set_context_value(prefix .. "map_mode", map_mode)
     if not mode_button then return end
     mode_button:SetState("active")
-    mode_button:SetTooltipText("На карте: " .. mode_names[map_mode] .. ".\nНажми: " .. mode_names[mode_next[map_mode]] .. ".", true)
+    mode_button:SetTooltipText(tr("На карте: ", "On the map: ") .. mode_name(map_mode) .. tr(".\nНажми: ", ".\nClick: ") .. mode_name(mode_next[map_mode]) .. ".", true)
     for _, key in ipairs({"present", "missing"}) do
         local glyph = find_uicomponent(mode_button, "glyph_" .. key)
         if glyph then glyph:SetVisible(key == map_mode) end
@@ -47,9 +70,9 @@ end
 local function settlement_name(region)
     local key = region:name()
     local loc_key = "regions_onscreen_" .. key
-    local name = common.get_localised_string(loc_key)
+    local name = localised(loc_key)
     if not name or name == "" or name == loc_key or name == key then
-        return "Соседнее поселение"
+        return tr("Соседнее поселение", "Nearby settlement")
     end
     return name
 end
@@ -142,9 +165,9 @@ local function province_badges(provinces)
         local count = tostring(#names)
         badges[key] = {
             count = count,
-            tooltip = "Доступно для распространения из этой провинции: " .. count
+            tooltip = tr("Доступно для распространения из этой провинции: ", "Available cult expansion targets from this province: ") .. count
                 .. "\n• " .. table.concat(names, "\n• ")
-                .. "\n\nШанс распространения в начале хода по культам:"
+                .. tr("\n\nШанс распространения в начале хода по культам:", "\n\nExpansion chance at the start of the turn, by cult:")
                 .. "\n• " .. table.concat(province.cults, "\n• "),
         }
     end
@@ -153,6 +176,12 @@ end
 
 local function refresh()
     if cm:get_local_faction_name(true) ~= faction_key then return end
+    local text = tr("Культ Обманщиков отсутствует", "No Deceivers cult")
+    if missing_tooltip ~= text then
+        missing_tooltip = text
+        common.set_context_value(prefix .. "missing_tooltip", text)
+        update_mode()
+    end
     local regions, provinces, cult_regions = {}, {}, {}
     local managers = cm:get_faction(faction_key):foreign_slot_managers()
     for index = 0, managers:num_items() - 1 do
@@ -172,11 +201,11 @@ local function refresh()
                 local chance = cm:get_regions_bonus_value(region, expansion_bonus)
                 local names = {}
                 for _, target in ipairs(targets) do names[#names + 1] = target.name end
-                local tooltip = "Доступно для распространения культа: " .. count
+                local tooltip = tr("Доступно для распространения культа: ", "Available cult expansion targets: ") .. count
                     .. "\n• " .. table.concat(names, "\n• ")
-                    .. "\n\nШанс распространения в начале хода: " .. tostring(chance) .. "%"
+                    .. tr("\n\nШанс распространения в начале хода: ", "\n\nExpansion chance at the start of the turn: ") .. tostring(chance) .. "%"
                 if chance <= 0 then
-                    tooltip = tooltip .. "\nБонус к распространению сейчас не действует."
+                    tooltip = tooltip .. tr("\nБонус к распространению сейчас не действует.", "\nThe expansion bonus is currently inactive.")
                 end
                 regions[key] = {count = count, tooltip = tooltip}
                 add_to_province(provinces, region, targets, chance)
@@ -245,5 +274,5 @@ cm:add_first_tick_callback(function()
         core:add_listener(prefix .. event, event, predicate, queue_refresh, true)
     end
     queue_refresh()
-    if out then out("CULT_TRACKER|ready|test.6|mode=" .. map_mode) end
+    if out then out("CULT_TRACKER|ready|test.8|mode=" .. map_mode) end
 end)

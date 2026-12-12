@@ -95,6 +95,12 @@ Assert ($schematicMissing.this -ne $missing.this) 'Normal and schematic markers 
 Assert ((Visibility $schematicMissing).OuterXml -eq $missingVisibility.OuterXml) 'Both zooms must use the same settlement absence/mode predicate and notifications'
 Assert ($schematicMissing.states.FirstChild.width -eq '40' -and $schematicMissing.states.FirstChild.height -eq '40') 'Schematic marker must retain the accepted icon dimensions'
 Assert ($schematicMissing.componentimages.FirstChild.imagepath -eq $missing.componentimages.FirstChild.imagepath -and $schematicMissing.states.FirstChild.shader_name -eq 'set_greyscale_t0' -and $schematicMissing.states.FirstChild.shadervars -eq '1.00,1.00,0.00,0.00') 'Schematic marker must retain the accepted full-bright gray artwork'
+foreach ($marker in @($missing, $schematicMissing)) {
+    Assert (-not $marker.HasAttribute('componentleveltooltip')) 'Missing markers must not freeze a Russian tooltip in XML'
+    $tooltip = $marker.SelectSingleNode('callbackwithcontextlist/callback_with_context[@callback_id="ContextTooltipSetter"]')
+    Assert ($null -ne $tooltip -and $tooltip.context_function_id -eq 'ScriptObjectContext("changeling_cult_tracker_missing_tooltip").StringValue') 'Both map zooms must render the runtime-localized missing-cult tooltip'
+    Assert ($tooltip.child_m_user_properties.property.value -eq 'ScriptObjectValueUpdatedchangeling_cult_tracker_missing_tooltip') 'Missing tooltip must update when language localization becomes available'
+}
 $definitionGuids = @($city.SelectNodes('/layout/components//@this') | ForEach-Object { $_.Value })
 Assert (@($definitionGuids | Group-Object | Where-Object Count -gt 1).Count -eq 0) 'Packed city layout must not reuse component/state/image identities'
 $cityBadge=Component $city 'changeling_cult_target_count'

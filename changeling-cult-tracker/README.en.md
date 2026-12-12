@@ -29,7 +29,7 @@ The mod changes the settlement and province-list panels. Mods replacing the same
 
 ## Language
 
-This is an English guide and Workshop description. It does not translate the mod's in-game interface; some custom labels remain Russian. English button names in this text describe their function.
+Buttons, modes, counters and tooltips automatically use Russian in a Russian game and English for other locales. Language selection does not require TalkHammer.
 
 ## Current status
 
@@ -43,6 +43,6 @@ Run from the repository root with Node.js 24+ and the game installed:
 node changeling-cult-tracker/build.mjs
 ```
 
-Exact check commands, asset preparation, detailed rules and previous build history are preserved in the [technical documentation (Russian)](DEVELOPMENT.md). This is a documentation update; no new game pack was built.
+Exact check commands, asset preparation, detailed rules and previous build history are preserved in the [technical documentation (Russian)](DEVELOPMENT.md). See the [runtime language release notes](../docs/changeling-runtime-english.md) for the new builds.
 
 [English Workshop description](steam-workshop-description.en.txt) · [All Changeling mods](../docs/changeling-mods.en.md)

@@ -5,11 +5,16 @@
     allowhorizontalresize="false"
     allowverticalresize="false"
     tooltipslocalised="false"
-    componentleveltooltip="Культ Обманщиков отсутствует"
     uniqueguid="AC000001-7D8B-4A98-ABCD000000000001"
     currentstate="AC000002-7D8B-4A98-ABCD000000000001"
     defaultstate="AC000002-7D8B-4A98-ABCD000000000001">
     <callbackwithcontextlist>
+        <callback_with_context callback_id="ContextTooltipSetter" context_object_id="CcoCampaignSettlement"
+            context_function_id="ScriptObjectContext(&quot;changeling_cult_tracker_missing_tooltip&quot;).StringValue">
+            <child_m_user_properties>
+                <property name="event0" value="ScriptObjectValueUpdatedchangeling_cult_tracker_missing_tooltip"/>
+            </child_m_user_properties>
+        </callback_with_context>
         <callback_with_context callback_id="ContextVisibilitySetter" context_object_id="CcoCampaignSettlement"
             context_function_id="PlayersFaction.FactionRecordContext.Key == &quot;wh3_dlc24_tze_the_deceivers&quot; &amp;&amp; ScriptObjectContext(&quot;changeling_cult_tracker_map_mode&quot;).StringValue == &quot;missing&quot; &amp;&amp; ScriptObjectContext(&quot;changeling_cult_tracker_missing_&quot; + RegionRecordKey).StringValue == &quot;1&quot;">
             <child_m_user_properties>

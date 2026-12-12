@@ -85,7 +85,9 @@ function find_uicomponent(parent,id)
     if parent==ui_root and id=="dropdown_regions" then return dropdown end
     if parent==dropdown then return header end
 end
+local test_language = TEST_LANGUAGE or "ru"
 local localized = {
+    factions_screen_name_wh3_main_ksl_the_ice_court = test_language == "ru" and "Ледяной Двор" or "The Ice Court",
     regions_onscreen_adjacent = "Альтдорф",
     regions_onscreen_center = "Первый культ",
     regions_onscreen_occupied = "Второй культ",
@@ -133,7 +135,7 @@ values[context_prefix.."missing_center"]="1" -- Stale UI context from a previous
 assert(loadfile("changeling_cult_tracker.lua"))()
 startup()
 flush()
-assert(#tracker_logs>0 and tracker_logs[1]:find("CULT_TRACKER|ready|test.6",1,true),"Log startup with the game's callable out table")
+assert(#tracker_logs>0 and tracker_logs[1]:find("CULT_TRACKER|ready|test.8",1,true),"Log startup with the game's callable out table")
 assert(tonumber(values[context_prefix.."revision"])>0,"Publish a keyed revision after the initial map data")
 assert(values[context_prefix.."map_mode"]=="present" and glyphs.glyph_present.visible,"Retire a saved all-mode by reverting to existing cults")
 assert(mode_button.visible and mode_button.x==1791 and mode_button.y==251,"The round mode button sits left of the enlarged management opener")
@@ -141,7 +143,7 @@ assert(values[context_prefix.."missing_adjacent"]=="1" and values[context_prefix
 assert(values[context_prefix.."missing_unrelated"]=="1","An unrelated outpost is not a Changeling cult")
 assert(values[context_prefix.."missing_ruin"]=="1" and values[context_prefix.."missing_own"]=="1" and values[context_prefix.."missing_no_owner"]=="1","The absent-cult map includes every unculted region, including ruins and unowned settlements")
 local function cycle_mode() listeners.ComponentLClickUp({string=context_prefix.."map_mode"}) end
-cycle_mode();assert(saved_mode=="missing" and glyphs.glyph_missing.visible and mode_button.tooltip:find("нет культов",1,true))
+cycle_mode();assert(saved_mode=="missing" and glyphs.glyph_missing.visible and mode_button.tooltip:find(test_language == "ru" and "нет культов" or "no cults",1,true))
 cycle_mode();assert(saved_mode=="present" and glyphs.glyph_present.visible and not glyphs.glyph_missing.visible,"The second click returns directly to existing cults, without a both mode")
 provinces_open=false;cm.place_mode_button();assert(not mode_button.visible)
 provinces_open=true;cm.place_mode_button();assert(mode_button.visible)
@@ -149,6 +151,9 @@ local count_key = context_prefix .. "count_center"
 local tooltip_key = context_prefix .. "tooltip_center"
 local province_count = context_prefix .. "province_count_province_one"
 local province_tooltip = context_prefix .. "province_tooltip_province_one"
+assert(values[tooltip_key]:find(test_language == "ru" and "Доступно для распространения культа:" or "Available cult expansion targets:",1,true))
+assert(values[province_tooltip]:find(test_language == "ru" and "из этой провинции:" or "from this province:",1,true))
+assert(values[context_prefix.."missing_tooltip"] == (test_language == "ru" and "Культ Обманщиков отсутствует" or "No Deceivers cult"))
 assert(values[count_key] == "2", "only eligible enemy settlements without a slot manager count")
 assert(values[tooltip_key]:find("Альтдорф", 1, true))
 assert(values[tooltip_key]:find("0%", 1, true))
