@@ -33,7 +33,7 @@ for name,content in entries.items():
         assert len(guids)==len(set(guids)),name
 panel=ET.fromstring(entries['ui\\campaign ui\\skaven_undercity_management\\panel.twui.xml'])
 ids={e.attrib['id'] for e in panel.find('components')}
-for name in ['gold','food','warp','spread','stealth','other','projects','preset','review','clear','close','mode','preset_save','change_type','filter_tier','filter_max_cost','filter_max_turns','filter_min_targets','filter_max_discovery','filter_max_payback']:
+for name in ['gold','food','warp','spread','stealth','capture','landmark','projects','preset','review','clear','close','mode','preset_save','change_type','filter_tier','filter_max_cost','filter_max_turns','filter_min_targets','filter_max_discovery','filter_max_payback']:
     assert 'umgr_'+name in ids,name
 for i in range(1,6):
     for name in ['row_bg','row_selection','place','building','effect','price','pick','preset_city','preset_pick']:
@@ -44,7 +44,7 @@ assert panel.find('.//callback_with_context[@callback_id="StoredPositionCallback
 assert 'script\\campaign\\mod\\skaven_undercity_management.lua' in entries
 assert not any('changeling_cult_management' in name for name in entries)
 # Icon controls must stay legible in every state without the engine's text baseline.
-for name in ['previous','next','queue_previous','queue_next','preset_previous','preset_next','picker_previous','picker_next','close']:
+for name in ['previous','next','queue_previous','queue_next','preset_previous','preset_next','picker_previous','picker_next','close','city_previous','city_next','details_previous','details_next']:
     control=panel.find(f"components/umgr_{name}")
     images={image.attrib['this']:image.attrib['imagepath'].replace('/','\\') for image in control.find('componentimages')}
     for state in ['active','selected','inactive']:
@@ -62,3 +62,13 @@ for name in ['previous','next','queue_previous','queue_next','preset_previous','
         assert x>=0 and y>=0 and x+width<=bw and y+height<=bh,(name,state,'icon outside button')
         assert x*2+width==bw and y*2+height==bh,(name,state,'icon is not centered')
 print(f'Skaven manager packed layout: {len(entries)} entries, linked controls, distinct GUIDs, movable panel, centered stateful icons and Lua 5.1 syntax passed')
+
+for name in ['capture','landmark','view_list','view_city','city_all','city_previous','city_next','filters','horizon','income','queue_toggle','details_close']:
+    assert 'umgr_'+name in ids,name
+for i in range(1,4):
+    for name in ['alt_pick','alt_building','alt_effect','alt_price','detail']:
+        assert f'umgr_{name}{i}' in ids
+components={e.attrib['id']:e for e in panel.find('components')}
+def xpos(name): return float(components['umgr_'+name].attrib['offset'].split(',')[0])
+assert xpos('preset') > xpos('warp'), 'Preset is the rightmost native section'
+assert xpos('alt_building1') > xpos('building1'), 'Income alternatives occupy separate columns'

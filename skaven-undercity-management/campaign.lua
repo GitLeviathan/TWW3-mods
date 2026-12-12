@@ -2,21 +2,21 @@ local prefix='umgr_'
 local layout='ui/campaign ui/skaven_undercity_management/'
 local saved_key='skaven_undercity_management_preset'
 local inbox_key='skaven_undercity_management_new_cities'
-local tabs={'gold','food','warp','spread','stealth','other','projects'}
-local names={gold='Доход',food='Пища',warp='Варп-камень',spread='Распространение',stealth='Скрытность',other='Прочее',projects='Особые проекты',remove='Снос распространения'}
+local tabs={'capture','landmark','projects','stealth','food','gold','warp'}
+local names={capture='Захват',landmark='Достопримечательности',gold='Деньги',food='Пища',warp='Добыча минералов',spread='Распространение',stealth='Маскировка',other='Достопримечательности',projects='Захват и разрушение',remove='Снос распространения'}
 local descriptions={gold='Чистый доход с учётом содержания · сначала быстрее окупится',food='Чистая прибавка пищи за ход · сопутствующие эффекты видны',warp='Производство варп-камня · только доступные клану постройки',spread='Доступные соседи и местный шанс · сначала больше целей',stealth='Снижение обнаруживаемости · показатель и порог, не вероятность',other='Постоянные вспомогательные и уникальные постройки',projects='Только явный ручной выбор · особые последствия при завершении',remove='Снос зданий распространения без доступных соседей'}
 local modes={'off','offer','auto'}
 local mode_names={off='Вручную',offer='Предложить для новых городов',auto='Автоматически при основании'}
 local filter_values={tier={false,1,2,3,4,5},min_gain={false,1,2,5,20,100},max_cost={false,1000,2000,3000,5000},max_turns={false,1,3,5,10},min_targets={false,1,2,3,5},max_discovery={false,20,40,60,80},max_payback={false,5,10,20,40}}
-local filter_labels={tier='Уровень',min_gain='Прирост от',max_cost='Цена до',max_turns='Ходов до',min_targets='Соседей от',max_discovery='Обнаруж. до',max_payback='Окупаемость до'}
+local filter_labels={tier='Уровень',min_gain='Прирост от',max_cost='Цена до',max_turns='Ходов до',min_targets='Соседей от',max_discovery='Обнаруж. до',max_payback='Окуп. до'}
 -- Resolve only our concrete control IDs. Input must remain usable when the
 -- shared string-prefix helpers reject otherwise valid UI components.
 local actions,action_filters,action_indices={},{},{}
 local function register_action(action) actions[prefix..action]=action end
 for action in pairs(names) do register_action(action) end
-for _,action in ipairs({'open','close','preset','change_type','spread_mode','sort_direction','filter_reset','previous','next','queue_previous','queue_next','all','clear','mode','preset_save','picker_clear','picker_cancel','picker_previous','picker_next','preset_previous','preset_next','preset_all','review'}) do register_action(action) end
+for _,action in ipairs({'open','close','preset','view_list','view_city','city_all','city_previous','city_next','filters','horizon','income','queue_toggle','details_close','details_previous','details_next','change_type','spread_mode','sort_direction','filter_reset','previous','next','queue_previous','queue_next','all','clear','mode','preset_save','picker_clear','picker_cancel','picker_previous','picker_next','preset_previous','preset_next','preset_all','review'}) do register_action(action) end
 for key in pairs(filter_values) do local action='filter_'..key;register_action(action);action_filters[action]=key end
-for kind,count in pairs({pick=5,preset_slot=4,preset_option=16,preset_pick=5}) do
+for kind,count in pairs({pick=5,alt_pick=5,detail=5,project_slot=5,city=6,preset_slot=4,preset_option=16,preset_pick=5}) do
  for index=1,count do local action=kind..index;register_action(action);action_indices[action]={kind=kind,index=index} end
 end
 local faction_key,opener,panel
@@ -29,6 +29,11 @@ local draft,picker,picker_page,show_preset=nil,nil,1,false
 local missing,preset_page,visible_rows={ },1,{}
 local reviewing,busy,refresh_queued=false,false,false
 local feedback=''
+local view,city_scope,city_page='list',nil,1
+local city_visible,visible_alternatives,visible_groups={},{},{}
+local filters_open,queue_open,detail_job=false,false,nil
+local horizon=20
+local project_slots,detail_page={},1
 local render,refresh,drain_presets
 local function log(text) out('UNDERCITY_MANAGEMENT|'..tostring(text)) end
 local render_probe,render_probe_budget=nil,0
@@ -137,18 +142,42 @@ local function update_missing()
  if table.concat(levels)=='' then return end
  for key,site in pairs(sites) do
   local plan,reason=management.preset(jobs,site,levels,catalog.builds)
-  if not plan or #plan>0 then missing[#missing+1]={region=key,site=site,plan=plan,reason=reason} end
+  if (not city_scope or city_scope==key) and (not plan or #plan>0) then missing[#missing+1]={region=key,site=site,plan=plan,reason=reason} end
  end
  table.sort(missing,function(a,b)return a.site.name<b.site.name end)
 end
 local change_type=false
-local function apply_filters() rows=management.rank(jobs,sites,catalog.builds,tab,filters[tab],reverse[tab],change_type) end
+local function apply_filters()
+ if city_scope and not sites[city_scope] then city_scope=nil end
+ if tab=='gold' then rows=management.income_groups(jobs,sites,catalog.builds,horizon,city_scope,filters[tab],reverse[tab]);return end
+ local allowed={}
+ for _,job in ipairs(jobs) do
+  local b=catalog.builds[job.level]
+  if b and (not city_scope or job.region==city_scope) and (tab=='spread' or tab=='remove' or b.section==tab) then allowed[#allowed+1]=job end
+ end
+ rows=management.rank(allowed,sites,catalog.builds,tab,filters[tab],reverse[tab],change_type)
+ if tab=='projects' then
+  local grouped,keys={},{}
+  for _,job in ipairs(rows) do
+   local key=job.region..':'..job.level..':'..job.kind
+   local group=keys[key];if not group then group={key=key,options={}};keys[key]=group;grouped[#grouped+1]=group end
+   group.options[#group.options+1]=job
+  end
+  rows={}
+  for _,group in ipairs(grouped) do
+   local chosen=1
+   for i,job in ipairs(group.options) do if job.slot==project_slots[group.key] or selected(job) then chosen=i end end
+   local job=group.options[chosen];job.project_options=group.options;job.project_key=group.key;job.project_index=chosen;rows[#rows+1]=job
+  end
+ end
+end
 refresh=function()
  local faction=undercity.player();if not faction or faction:name()~=faction_key then return false end
  local ok,a,b=pcall(native.scan,faction)
  if not ok then feedback='Не удалось прочитать города. Открой окно заново.';log(a);return false end
  jobs,sites=a,b;balances=native.balances(faction)
  for key in pairs(pending) do if not sites[key] then pending[key]=nil end end
+ if city_scope and not sites[city_scope] then city_scope=nil end
  update_missing();apply_filters()
  return true
 end
@@ -194,111 +223,212 @@ local project_warnings={
 local function project_warning(b)
  return project_warnings[b.chain] or 'Особый проект запускает штатное действие клана при завершении. Проверь описание здания.'
 end
+local function money_projection(job)
+ local p=job and job.projection
+ if not p then return 'Оценка: нет данных' end
+ return 'За '..horizon..' х.: '..signed(p.low)..(p.low~=p.high and ' … '..signed(p.high) or '')..' зол.'
+end
+local function brief_effect(job)
+ if not job or not job.delta then return 'Эффекты: нет точной оценки' end
+ local d,s=job.delta,job.site
+ local first=tab=='gold' and signed(d.gold)..' золота/ход' or tab=='food' and signed(d.food)..' пищи/ход' or tab=='warp' and signed(d.warp)..' варп-камня/ход' or tab=='stealth' and signed(-d.discovery)..' скрытности' or tab=='spread' and 'Соседей: '..s.targets..' · шанс '..signed(d.spread)..' п. п.' or tab=='remove' and 'Освободится ячейка '..(job.slot_index+1) or 'Изменение золота/ход: '..signed(d.gold)
+ local after=type(s.discovery)=='number' and tostring(s.discovery+d.discovery)..' / '..tostring(s.threshold or '?') or 'нет данных'
+ return first..'\nПища '..signed(d.food)..' · обнаруж. после: '..after
+end
+local function move(id,x,y)
+ local px,py=panel:Position();control(id):MoveTo(px+x,py+y)
+end
+local function render_cities()
+ local list={};for key,site in pairs(sites) do list[#list+1]={key=key,site=site} end
+ table.sort(list,function(a,b)if a.site.name~=b.site.name then return a.site.name<b.site.name end;return a.key<b.key end)
+ local pages=math.max(1,math.ceil(#list/6));city_page=math.min(city_page,pages);city_visible={}
+ local show=view=='city'
+ for _,id in ipairs({'city_bg','city_all','city_previous','city_next','city_page'}) do visible(id,show) end
+ button('city_all','Все города',not busy,not city_scope)
+ for i=1,6 do
+  local entry=list[(city_page-1)*6+i];city_visible[i]=entry and entry.key
+  visible('city'..i,show and entry~=nil)
+  if entry then button('city'..i,entry.site.name,not busy,city_scope==entry.key);control('city'..i):SetTooltipText(entry.site.name..'\nДоход хозяина: '..tostring(entry.site.gdp or 'нет данных'),true) end
+ end
+ icon_button('city_previous','Предыдущие города',not busy and city_page>1);icon_button('city_next','Следующие города',not busy and city_page<pages);write('city_page',city_page..' / '..pages)
+end
 local function queue_summary()
  local f=management.forecast(selection,sites,catalog.builds,balances,false)
  local list={};local pages=math.max(1,math.ceil(#selection/4));queue_page=math.min(queue_page,pages)
+ local conversions,removals=0,0
+ for _,job in ipairs(selection) do if job.income_conversion then conversions=conversions+1 end;if job.kind=='remove' then removals=removals+1 end end
  for i=(queue_page-1)*4+1,math.min(#selection,queue_page*4) do
-  local job=selection[i];list[#list+1]=(sites[job.region] and sites[job.region].name or job.region)..' · '..label(job.level)..'\n'..price_text(job)
+  local job=selection[i];list[#list+1]=(sites[job.region] and sites[job.region].name or job.region)..' · '..(job.kind=='remove' and 'Снести: ' or job.income_conversion and 'Заменить на: ' or '')..label(job.level)..' · ячейка '..(job.slot_index+1)..'\n'..price_text(job)
  end
- write('queue_title','Общая очередь · '..#selection)
- write('queue_items',#list>0 and table.concat(list,'\n\n') or 'Выбери работы в списке слева.\nВыбор сохраняется между вкладками.')
+ write('queue_title','Выбрано работ: '..#selection..' · '..f.cost..' золота'..(conversions>0 and ' · замен: '..conversions or '')..(removals>0 and ' · снос: '..removals or ''))
+ write('queue_heading',reviewing and 'Проверка выбранных работ' or 'Общая очередь')
+ write('queue_items',#list>0 and table.concat(list,'\n\n') or 'Выбери работы в списке. Выбор сохраняется между видами, городами и разделами.')
  write('queue_page',queue_page..' / '..pages);icon_button('queue_previous','Предыдущая страница очереди',not busy and queue_page>1);icon_button('queue_next','Следующая страница очереди',not busy and queue_page<pages)
- local changes=f.unknown and 'Эффекты: оценка недоступна' or 'Золото '..signed(f.gold)..' · пища '..signed(f.food)..'\nВарп-камень '..(balances.warp_available and signed(f.warp) or 'недоступен клану')..'\nСодержание '..signed(f.upkeep)..' золота/ход'
- local discovery_lines={};for key,city in pairs(f.cities) do discovery_lines[#discovery_lines+1]=sites[key].name..': обнаруж. '..tostring(city.before or '?')..'; будет '..tostring(city.after or '?')..' / '..tostring(city.threshold or '?') end
+ local changes=f.unknown and 'Эффекты: оценка недоступна' or 'После завершения: золото '..signed(f.gold)..'/ход · пища '..signed(f.food)..'/ход · варп-камень '..(balances.warp_available and signed(f.warp) or 'недоступен')
+ local discovery_lines={};for key,city in pairs(f.cities) do discovery_lines[#discovery_lines+1]=(sites[key] and sites[key].name or key)..': обнаруж. '..tostring(city.before or '?')..'; будет '..tostring(city.after or '?')..' / '..tostring(city.threshold or '?') end
  table.sort(discovery_lines)
- if #discovery_lines>0 then changes=changes..'\n'..discovery_lines[1]..(#discovery_lines>1 and ' · ещё '..(#discovery_lines-1) or '') end
- control('total'):SetTooltipText(changes..'\n'..table.concat(discovery_lines,'\n'),true)
- write('total',f.cost..' золота · '..#selection..' работ\n'..changes)
- local alerts={}
- for _,job in ipairs(selection) do local b=catalog.builds[job.level];if b and b.project then alerts[#alerts+1]=project_warning(b) end end
+ local alerts={};for _,job in ipairs(selection) do local b=catalog.builds[job.level];if b and b.project then alerts[#alerts+1]=project_warning(b) end end
  for _,v in ipairs(f.warnings) do alerts[#alerts+1]=v end
- write('feedback',feedback~='' and feedback or table.concat(alerts,'\n'))
- local tooltip=table.concat(alerts,'\n');control('review'):SetTooltipText(tooltip~='' and tooltip or 'Повторно проверить условия всех выбранных работ',true)
- button('review',busy and 'Отправка…' or reviewing and 'Поставить в очередь' or 'Проверить очередь',not busy and #selection>0 and player_turn())
- button('clear','Очистить',not busy and #selection>0)
+ control('total'):SetTooltipText(changes..'\nСодержание '..signed(f.upkeep)..' золота/ход\n'..table.concat(discovery_lines,'\n')..'\n'..table.concat(alerts,'\n'),true)
+ write('total',changes..(#discovery_lines>0 and '\n'..discovery_lines[1]..(#discovery_lines>1 and ' · ещё '..(#discovery_lines-1) or '') or ''))
+ local message=feedback~='' and feedback or alerts[1] or ''
+ write('feedback',message);control('feedback'):SetTooltipText(feedback..'\n'..table.concat(alerts,'\n'),true)
+ control('review'):SetTooltipText('Повторная проверка цены, ресурсов, ячейки, обнаруживаемости и условий замены/сноса.\n'..table.concat(alerts,'\n'),true)
+ local confirm=removals>0 and 'Подтвердить работы и снос' or conversions>0 and 'Подтвердить работы и замены' or 'Подтвердить работы'
+ button('review',busy and 'Отправка…' or reviewing and confirm or 'Проверить очередь',not busy and #selection>0 and player_turn())
+ button('clear','Очистить',not busy and #selection>0);button('queue_toggle',queue_open and 'Свернуть очередь' or 'Открыть очередь',not busy and #selection>0,queue_open)
+ for _,id in ipairs({'queue_heading','queue_items','queue_previous','queue_page','queue_next','clear'}) do visible(id,queue_open) end
+end
+local function other_effects(job)
+ local values={}
+ for _,effect in ipairs((catalog.builds[job.current] or {}).effects or {}) do values[effect.key]=(values[effect.key] or 0)-effect.value end
+ if job.kind~='remove' then for _,effect in ipairs((catalog.builds[job.level] or {}).effects or {}) do values[effect.key]=(values[effect.key] or 0)+effect.value end end
+ local keys={};for key,value in pairs(values) do if value~=0 then keys[#keys+1]=key end end;table.sort(keys)
+ local list={}
+ for _,key in ipairs(keys) do
+  local value=values[key];local formatted=value>0 and '+'..tostring(value) or tostring(value)
+  local description=text('effects_description_'..key,'Дополнительный эффект')
+  description=description:gsub('%%[+%-]?n',formatted)
+  list[#list+1]=description..' ('..formatted..')'
+ end
+ return table.concat(list,'\n')
+end
+local function details_text(entry)
+ if not entry then return '' end
+ local group=entry.income_group
+ local list={};local options=group and {entry.upgrade or false,entry.replacement or false} or {entry}
+ for _,job in ipairs(options) do if job then
+  list[#list+1]=(job.income_conversion and 'ЗАМЕНА: ' or 'ПОСТРОЙКА: ')..label(job.level)..' · ячейка '..(job.slot_index+1)
+  list[#list+1]=price_text(job)..'\n'..effect_text(job)
+  if job.projection then list[#list+1]=money_projection(job) end
+  local effects=other_effects(job);if effects~='' then list[#list+1]='Изменения эффектов здания:\n'..effects end
+  if job.building.project then list[#list+1]=project_warning(job.building) end
+ end end
+ if group then list[#list+1]='Сравнение с сохранением текущей постройки за '..horizon..' ходов.\nДоход хозяина принят неизменным. Диапазон: доход во время работ от нуля до текущего дохода здания. Цена и срок — штатные. Учитываются базовые эффекты, без прогноза модификаторов.\n'..(entry.reason or '') end
+ return table.concat(list,'\n\n')
 end
 render=function()
  if not panel then return end
  local current,reason=acquire_panel(false);if not current then error(reason) end
  if not current:Visible() then return end
+ if #selection==0 then queue_open=false end
  trace_render('begin','tab='..tab..'|preset='..tostring(show_preset))
- icon_button('close','Закрыть',true)
- for _,key in ipairs(tabs) do button(key,names[key],not busy and (key~='warp' or balances.warp_available),not show_preset and (tab==key or key=='spread' and tab=='remove')) end
+ icon_button('close','Закрыть',true);render_cities()
+ for _,key in ipairs(tabs) do button(key,names[key],not busy,not show_preset and (tab==key or key=='gold' and (tab=='spread' or tab=='remove'))) end
  button('preset','Пресет',not busy,show_preset)
- write('title','Управление подземными городами');write('faction',text('factions_screen_name_'..faction_key,'Скавены')..' · '..(function()local n=0;for _ in pairs(sites) do n=n+1 end;return n end)()..' городов')
+ write('title','Подземные города');write('faction',text('factions_screen_name_'..faction_key,'Скавены')..' · '..(function()local n=0;for _ in pairs(sites) do n=n+1 end;return n end)()..' городов')
  write('balance','Казна '..tostring(balances.gold or '?')..' · пища/ход '..signed(balances.food_net)..' · золото/ход '..signed(balances.gold_net))
- write('sort',tab=='warp' and not balances.warp_available and 'Варп-камень недоступен этому клану' or descriptions[tab] or '')
- button('change_type','Смена типа: '..(change_type and 'ВКЛ' or 'ВЫКЛ'),not busy and tab~='remove' and tab~='projects',change_type)
- button('sort_direction',reverse[tab] and 'Порядок ↑' or 'Порядок ↓',not busy)
- button('spread_mode',tab=='remove' and 'Режим: снос' or 'Режим: улучшение',not busy)
- visible('spread_mode',not show_preset and (tab=='spread' or tab=='remove'))
- for key,values in pairs(filter_values) do
-  visible('filter_'..key,not show_preset)
+ button('view_list','А · Все города',not busy,view=='list');button('view_city','Б · По городам',not busy,view=='city')
+ local money=tab=='gold';local network=tab=='spread' or tab=='remove';local ordinary=not show_preset and not queue_open and not detail_job
+ button('income','Доход',not busy,money);button('spread','Распространение',not busy,network)
+ visible('income',not show_preset and (money or network));visible('spread',not show_preset and (money or network))
+ button('horizon',horizon..' ходов',not busy);visible('horizon',money and ordinary)
+ button('filters',filters_open and 'Скрыть фильтры' or 'Фильтры',not busy,filters_open);visible('filters',ordinary)
+ button('change_type','Смена типа: '..(change_type and 'ВКЛ' or 'ВЫКЛ'),not busy,change_type)
+ button('sort_direction',reverse[tab] and 'Порядок ↑' or 'Порядок ↓',not busy);visible('sort_direction',ordinary)
+ button('spread_mode',tab=='remove' and 'Снести без целей' or 'Развивать сеть',not busy);visible('spread_mode',ordinary and network)
+ local base=view=='city' and 228 or 28
+ local fx=base
+ local widths={tier=80,min_gain=90,max_cost=100,max_turns=90,min_targets=105,max_discovery=126,max_payback=116}
+ for _,key in ipairs({'tier','min_gain','max_cost','max_turns','min_targets','max_discovery','max_payback'}) do
+  visible('filter_'..key,ordinary and filters_open);move('filter_'..key,fx,166);fx=fx+widths[key]+4
   local v=(filters[tab] or {})[key];button('filter_'..key,filter_labels[key]..': '..(v and tostring(v) or 'все'),not busy)
  end
- visible('filter_reset',not show_preset);button('filter_reset','Сброс фильтров',not busy)
- for _,id in ipairs({'change_type','sort_direction','sort','previous','next','page','all'}) do visible(id,not show_preset) end
- for _,id in ipairs({'preset_heading','mode','preset_save','preset_offer','preset_previous','preset_next','preset_page','preset_all'}) do visible(id,show_preset and not picker) end
- local pages=math.max(1,math.ceil(#rows/5));page=math.min(page,pages);visible_rows={}
+ move('filter_reset',fx,166);visible('filter_reset',ordinary and filters_open);button('filter_reset','Сброс',not busy)
+ move('change_type',fx+85,166);visible('change_type',ordinary and filters_open and not money and not network and tab~='projects')
+ write('sort',network and descriptions[tab] or money and 'Сравнение с сохранением постройки · цена и сроки игры · доход хозяина неизменен' or descriptions[tab] or 'Только разрешённые игрой постройки')
+ visible('sort',ordinary and not filters_open);move('sort',base,166)
+ for _,id in ipairs({'previous','next','page','all'}) do visible(id,ordinary) end
+ move('previous',base,610);move('page',base+65,610);move('next',base+166,610);move('all',base+237,610)
+ local page_size=money and (filters_open and 2 or 3) or (filters_open and 4 or 5)
+ local pages=math.max(1,math.ceil(#rows/page_size));page=math.min(page,pages);visible_rows,visible_alternatives,visible_groups={},{},{}
+ local top=filters_open and 216 or 205
+ local first=view=='city' and 438 or 310;local second=view=='city' and 850 or 800
+ local option_width=view=='city' and 402 or 454
+ for _,id in ipairs({'head_place','head_upgrade','head_replace'}) do visible(id,ordinary and money and not filters_open) end
+ move('head_place',base,190);move('head_upgrade',first,190);move('head_replace',second,190)
+ write('head_place','Поселение и ячейка');write('head_upgrade','Улучшить');write('head_replace','Выгодная замена')
  for i=1,5 do
-  local job=rows[(page-1)*5+i];visible_rows[i]=job
-  for _,id in ipairs({'row_bg','row_selection','place','building','effect','price','pick'}) do visible(id..i,not show_preset and job~=nil and (id~='row_selection' or selected(job))) end
-  if job then
-   write('place'..i,job.site.name);write('building'..i,(job.kind=='remove' and 'Снос · ' or '')..label(job.level))
-   write('effect'..i,effect_text(job));write('price'..i,price_text(job));button('pick'..i,selected(job) and 'Убрать' or 'Выбрать',not busy,selected(job))
-   trace_render('row'..i..'_warning_begin','chain_type='..type(job.building.chain)..'|chain='..tostring(job.building.chain))
-   local tooltip=job.building.project and project_warning(job.building) or effect_text(job)
-   trace_render('row'..i..'_warning_ready','length='..tostring(type(tooltip)=='string' and #tooltip or '?'))
-   local pick_control=control('pick'..i)
-   trace_render('row'..i..'_tooltip_begin')
-   pick_control:SetTooltipText(tooltip,true)
-   trace_render('row'..i..'_tooltip_ready')
+  local row=i<=page_size and rows[(page-1)*page_size+i] or nil
+  local group=money and row or nil;local job=group and group.upgrade or not money and row or nil
+  local alt=group and group.replacement
+  visible_rows[i]=job;visible_alternatives[i]=alt;visible_groups[i]=row
+  local y=top+(i-1)*(money and 130 or 76)
+  local shown=ordinary and row~=nil
+  for _,id in ipairs({'row_bg','place','building','effect','price','pick','detail'}) do visible(id..i,shown and (id~='pick' or job~=nil)) end
+  visible('row_bg'..i,shown and not money);visible('income_bg'..i,shown and money)
+  visible('row_selection'..i,shown and not money and job and selected(job));visible('income_selection'..i,shown and money and ((job and selected(job)) or (alt and selected(alt))))
+  visible('current'..i,shown and money)
+  visible('project_slot'..i,shown and tab=='projects' and job and job.project_options and #job.project_options>1)
+  for _,id in ipairs({'alt_building','alt_effect','alt_price','alt_pick'}) do visible(id..i,shown and money and (id~='alt_pick' or alt~=nil)) end
+  move('row_bg'..i,18,y);move('row_selection'..i,18,y);move('income_bg'..i,18,y);move('income_selection'..i,18,y)
+  move('place'..i,base,y);move('detail'..i,base,y+(money and 94 or 44))
+  move('current'..i,base,y+28);move('project_slot'..i,first+315,y+3)
+  move('building'..i,first,y);move('effect'..i,first,y+31);move('price'..i,money and first or second,y+(money and 83 or 3));move('pick'..i,money and first+option_width-110 or 1138,y+(money and 92 or 39))
+  move('alt_building'..i,second,y);move('alt_effect'..i,second,y+31);move('alt_price'..i,second,y+83);move('alt_pick'..i,1138,y+92)
+  if row then
+   local site=group and group.site or job.site
+   write('place'..i,site.name)
+   button('detail'..i,'Подробности',not busy)
+   if group then
+    local current_label=label(group.current)
+    write('current'..i,'Ячейка '..(group.slot_index+1)..' · сейчас\n'..current_label..'\n'..signed(group.current_income)..' золота/ход')
+   end
+   if job then
+    if tab=='projects' then button('project_slot'..i,'Ячейка '..(job.slot_index+1),not busy);control('project_slot'..i):SetTooltipText('Выбрать следующую доступную ячейку. В очереди останется один проект.',true) end
+    write('building'..i,(job.kind=='remove' and 'Снести · ' or '')..label(job.level))
+    write('effect'..i,brief_effect(job));write('price'..i,money and (job.gold..' зол. · '..job.turns..' х.\n'..money_projection(job)) or price_text(job));button('pick'..i,selected(job) and 'Убрать' or 'Выбрать',not busy,selected(job))
+    trace_render('row'..i..'_warning_begin','chain_type='..type(job.building.chain)..'|chain='..tostring(job.building.chain))
+    local tooltip=job.building.project and project_warning(job.building) or effect_text(job)
+    trace_render('row'..i..'_warning_ready','length='..tostring(type(tooltip)=='string' and #tooltip or '?'))
+    trace_render('row'..i..'_tooltip_begin');control('pick'..i):SetTooltipText(tooltip,true);trace_render('row'..i..'_tooltip_ready')
+   else write('building'..i,'Нет доступного улучшения');write('effect'..i,'');write('price'..i,'') end
+   if money then
+    if alt then write('alt_building'..i,label(alt.level));write('alt_effect'..i,brief_effect(alt));write('alt_price'..i,alt.gold..' зол. · '..alt.turns..' х.\n'..money_projection(alt));button('alt_pick'..i,selected(alt) and 'Убрать' or 'Заменить',not busy,selected(alt));control('alt_pick'..i):SetTooltipText(effect_text(alt)..'\n'..money_projection(alt)..'\nТолько штатный переход. Оценка по базовым эффектам.',true)
+    else write('alt_building'..i,group.reason or 'Выгодной замены нет');write('alt_effect'..i,'');write('alt_price'..i,'') end
+   end
   end
  end
+ visible('empty',ordinary and #rows==0);write('empty','Подходящих работ нет. Выбери другой город, раздел или сбрось фильтры.')
  trace_render('rows_ready')
  icon_button('previous','Предыдущая страница',not busy and page>1);icon_button('next','Следующая страница',not busy and page<pages);write('page',page..' / '..pages)
  trace_render('navigation_ready')
- button('all',tab=='projects' and 'Только ручной выбор' or 'Выбрать страницу',not busy and tab~='projects' and #rows>0)
- trace_render('all_ready')
+ button('all',tab=='projects' and 'Только ручной выбор' or money and 'Выбрать улучшения страницы' or 'Выбрать страницу',not busy and tab~='projects' and #rows>0);trace_render('all_ready')
+ for _,id in ipairs({'preset_heading','mode','preset_save','preset_offer','preset_previous','preset_next','preset_page','preset_all'}) do visible(id,show_preset and not picker and not queue_open) end
  local mpages=math.max(1,math.ceil(#missing/5));preset_page=math.min(preset_page,mpages)
  for i=1,5 do
   local entry=missing[(preset_page-1)*5+i]
-  visible('preset_city'..i,show_preset and not picker and entry~=nil);visible('preset_pick'..i,show_preset and not picker and entry~=nil)
-  if entry then
-   local chosen=false;for _,job in ipairs(selection) do if job.region==entry.region then chosen=true end end
-   write('preset_city'..i,entry.site.name..'\n'..(entry.plan and #entry.plan..' недостающих построек' or entry.reason))
-   button('preset_pick'..i,chosen and 'Убрать' or 'Выбрать',not busy and entry.plan~=nil,chosen)
+  visible('preset_city'..i,show_preset and not picker and not queue_open and entry~=nil);visible('preset_pick'..i,show_preset and not picker and not queue_open and entry~=nil)
+  if entry then local chosen=false;for _,job in ipairs(selection) do if job.region==entry.region then chosen=true end end
+   write('preset_city'..i,entry.site.name..'\n'..(entry.plan and #entry.plan..' недостающих построек' or entry.reason));button('preset_pick'..i,chosen and 'Убрать' or 'Выбрать',not busy and entry.plan~=nil,chosen)
   end
  end
  if show_preset then
-  write('preset_heading','Четыре фиксированные ячейки')
-  button('mode',mode_names[draft.mode],not busy);button('preset_save','Сохранить пресет',not busy)
-  local n=0;for _ in pairs(pending) do n=n+1 end
-  write('preset_offer','Новых городов: '..n..'\nНеполный пресет: '..#missing..'\nАвтоматика проверяет пищу, содержание и обнаруживаемость.')
-  icon_button('preset_previous','Предыдущая страница городов',not busy and preset_page>1);icon_button('preset_next','Следующая страница городов',not busy and preset_page<mpages);write('preset_page',preset_page..' / '..mpages)
-  button('preset_all','Выбрать страницу',not busy and #missing>0)
+  write('preset_heading','Пресет новых городов · четыре фиксированные ячейки');button('mode',mode_names[draft.mode],not busy);button('preset_save','Сохранить пресет',not busy)
+  local n=0;for _ in pairs(pending) do n=n+1 end;write('preset_offer','Новых городов: '..n..'\nНеполный пресет: '..#missing..'\nАвтоматика проверяет пищу, содержание и обнаруживаемость.')
+  icon_button('preset_previous','Предыдущая страница городов',not busy and preset_page>1);icon_button('preset_next','Следующая страница городов',not busy and preset_page<mpages);write('preset_page',preset_page..' / '..mpages);button('preset_all','Выбрать страницу',not busy and #missing>0)
  end
  for i=1,4 do
-  visible('preset_slot'..i,show_preset);visible('preset_label'..i,show_preset)
-  if show_preset then
-   local key=draft.levels[i];local b=catalog.builds[key];local v=b and b.variants and b.variants[faction_key]
-   button('preset_slot'..i,nil,not busy,picker==i)
-   trace_render('slot'..i..'_image_begin');control('preset_slot'..i):SetImagePath(b and (v and v.icon or b.icon) or 'ui/skins/default/build_slot_empty.png',1);trace_render('slot'..i..'_image_ready')
+  visible('preset_slot'..i,show_preset and not queue_open);visible('preset_label'..i,show_preset and not picker and not queue_open)
+  if show_preset then local key=draft.levels[i];local b=catalog.builds[key];local v=b and b.variants and b.variants[faction_key]
+   button('preset_slot'..i,nil,not busy,picker==i);trace_render('slot'..i..'_image_begin');control('preset_slot'..i):SetImagePath(b and (v and v.icon or b.icon) or 'ui/skins/default/build_slot_empty.png',1);trace_render('slot'..i..'_image_ready')
    write('preset_label'..i,i..' · '..(b and label(key) or 'Пусто'));control('preset_slot'..i):SetTooltipText(b and label(key) or 'Пропустить эту ячейку',true)
   end
  end
  trace_render('slots_ready')
- for _,id in ipairs({'picker_hint','picker_clear','picker_cancel','picker_previous','picker_next'}) do visible(id,show_preset and picker~=nil) end
- if picker then write('picker_hint','Выбери первое здание · ячейка '..picker);button('picker_clear','Оставить пустой',true);button('picker_cancel','Назад',true)
-  icon_button('picker_previous','Предыдущая страница построек',picker_page>1);icon_button('picker_next','Следующая страница построек',picker_page*16<#starter_options)
- end
- for i=1,16 do
-  local key=starter_options[(picker_page-1)*16+i];visible('preset_option'..i,show_preset and picker~=nil and key~=nil)
+ for _,id in ipairs({'picker_hint','picker_clear','picker_cancel','picker_previous','picker_next'}) do visible(id,show_preset and picker~=nil and not queue_open) end
+ if picker then write('picker_hint','Выбери первое здание · ячейка '..picker);button('picker_clear','Оставить пустой',true);button('picker_cancel','Назад',true);icon_button('picker_previous','Предыдущая страница построек',picker_page>1);icon_button('picker_next','Следующая страница построек',picker_page*16<#starter_options) end
+ for i=1,16 do local key=starter_options[(picker_page-1)*16+i];visible('preset_option'..i,show_preset and picker~=nil and not queue_open and key~=nil)
   if key then local b=catalog.builds[key];local v=b.variants and b.variants[faction_key];control('preset_option'..i):SetImagePath(v and v.icon or b.icon,1);control('preset_option'..i):SetTooltipText(label(key)..'\nДоступность будет проверена для выбранного клана и ячейки.',true) end
  end
- write('disclosure','Прогноз постоянных эффектов. Недоступные данные отмечены явно. Особые проекты выбираются вручную; правила игры сохраняются.')
- queue_summary()
- trace_render('end')
+ for _,id in ipairs({'details_heading','details_text','details_close','details_previous','details_next','details_page'}) do visible(id,detail_job~=nil and not queue_open) end
+ if detail_job then
+  local full=details_text(detail_job);local lines={};for line in (full..'\n'):gmatch('(.-)\n') do lines[#lines+1]=line end
+  local pages=math.max(1,math.ceil(#lines/20));detail_page=math.min(detail_page,pages);local shown={};for i=(detail_page-1)*20+1,math.min(detail_page*20,#lines) do shown[#shown+1]=lines[i] end
+  write('details_heading','Подробности работы');write('details_text',table.concat(shown,'\n'));control('details_text'):SetTooltipText(full,true);button('details_close','Назад к списку',true)
+  icon_button('details_previous','Предыдущие эффекты',detail_page>1);icon_button('details_next','Следующие эффекты',detail_page<pages);write('details_page',detail_page..' / '..pages)
+ end
+ write('disclosure','Оценка базовых эффектов. Неизвестные данные отмечены явно. Особые проекты — только вручную.');queue_summary();trace_render('end')
 end
 local function schedule_refresh()
  if refresh_queued then return end;refresh_queued=true
@@ -314,6 +444,7 @@ local function valid_selection(job)
  if not site or not b then return false end
  if job.kind=='remove' and b.spread>0 and site.targets~=0 then return false end
  if job.kind~='remove' and b.spread>0 and site.targets==0 then return false end
+ if not management.income_valid(job,jobs,sites,catalog.builds) then return false end
  return native.validate(job)
 end
 local function execute(plan,automatic,done)
@@ -381,9 +512,21 @@ local function click(action)
  if action=='close' then panel:SetVisible(false);return end
  if busy then return end
  feedback=''
- if names[action] then if action=='warp' and not balances.warp_available then return end;tab,page,show_preset,picker=action,1,false,nil;apply_filters()
+ if action=='view_list' then view='list';city_scope=nil;page=1;detail_job=nil;update_missing();apply_filters()
+ elseif action=='view_city' then view='city';page=1;detail_job=nil;apply_filters()
+ elseif action=='city_all' then city_scope=nil;page=1;detail_job=nil;update_missing();apply_filters()
+ elseif action=='city_previous' then city_page=math.max(1,city_page-1)
+ elseif action=='city_next' then city_page=city_page+1
+ elseif action=='filters' then filters_open=not filters_open;page=1
+ elseif action=='queue_toggle' then queue_open=not queue_open;detail_job=nil
+ elseif action=='details_close' then detail_job=nil
+ elseif action=='details_previous' then detail_page=math.max(1,detail_page-1)
+ elseif action=='details_next' then detail_page=detail_page+1
+ elseif action=='income' then tab,page,show_preset,detail_job='gold',1,false,nil;apply_filters()
+ elseif action=='horizon' then horizon=horizon==10 and 20 or horizon==20 and 40 or 10;reviewing=false;page=1;apply_filters();for i=#selection,1,-1 do local job=selection[i];if job.income_conversion then job.income_horizon=horizon;if not management.income_valid(job,jobs,sites,catalog.builds) then table.remove(selection,i);feedback='Срок изменён: невыгодная замена снята с выбора.' end end end
+ elseif names[action] then tab,page,show_preset,picker=action,1,false,nil;queue_open=false;detail_job=nil;apply_filters()
  elseif action=='change_type' then change_type=not change_type;reviewing=false;page=1;apply_filters()
- elseif action=='spread_mode' then tab=tab=='remove' and 'spread' or 'remove';page=1;apply_filters()
+ elseif action=='spread_mode' then tab=tab=='remove' and 'spread' or 'remove';page=1;detail_job=nil;apply_filters()
  elseif action=='sort_direction' then reverse[tab]=not reverse[tab];page=1;apply_filters()
  elseif action=='filter_reset' then filters[tab]={};page=1;apply_filters()
  elseif action_filters[action] then
@@ -393,9 +536,9 @@ local function click(action)
  elseif action=='next' then page=page+1
  elseif action=='queue_previous' then queue_page=math.max(1,queue_page-1)
  elseif action=='queue_next' then queue_page=queue_page+1
- elseif action=='all' and tab~='projects' then for _,job in ipairs(visible_rows) do choose(job,true) end
- elseif action=='clear' then selection={};reviewing=false
- elseif action=='preset' then show_preset,picker=not show_preset,nil;update_missing()
+ elseif action=='all' and tab~='projects' then for i=1,5 do local job=visible_rows[i];if job then choose(job,true) end end
+ elseif action=='clear' then selection={};reviewing=false;queue_open=false
+ elseif action=='preset' then show_preset,picker=not show_preset,nil;queue_open=false;detail_job=nil;update_missing()
  elseif action=='mode' then for i,v in ipairs(modes) do if v==draft.mode then draft.mode=modes[i%#modes+1];break end end
  elseif action=='preset_save' then preset={mode=draft.mode,levels={unpack(draft.levels)}};cm:set_saved_value(saved_key,preset);feedback='Пресет сохранён';if preset.mode=='auto' then cm:real_callback(drain_presets,250) end
  elseif action=='picker_clear' and picker then draft.levels[picker]='';picker=nil;update_missing()
@@ -416,11 +559,19 @@ local function click(action)
   if refresh() then
    local invalid=false;for _,job in ipairs(selection) do if not valid_selection(job) then invalid=true end end
    local forecast=management.forecast(selection,sites,catalog.builds,balances,false)
-   reviewing=not invalid and forecast.ok
+   reviewing=not invalid and forecast.ok;queue_open=reviewing;detail_job=nil
    if not reviewing then feedback=invalid and 'Условия изменились. Убери устаревшие работы и выбери их заново.' or table.concat(forecast.warnings,'\n') end
   end
  else
   local indexed=action_indices[action]
+  local city=indexed and indexed.kind=='city' and indexed.index
+  if city and city_visible[city] then city_scope=city_visible[city];page=1;detail_job=nil;update_missing();apply_filters() end
+  local alternate=indexed and indexed.kind=='alt_pick' and indexed.index
+  if alternate and visible_alternatives[alternate] then local job=visible_alternatives[alternate];choose(job,not selected(job)) end
+  local project=indexed and indexed.kind=='project_slot' and indexed.index
+  if project then local old=visible_rows[project];if old and old.project_options then local was_selected=selected(old);if was_selected then choose(old,false) end;local next_job=old.project_options[old.project_index%#old.project_options+1];project_slots[old.project_key]=next_job.slot;if was_selected then choose(next_job,true) end;apply_filters() end end
+  local detail=indexed and indexed.kind=='detail' and indexed.index
+  if detail and visible_groups[detail] then detail_job=visible_groups[detail];detail_page=1;queue_open=false end
   local index=indexed and indexed.kind=='pick' and indexed.index
   if index and visible_rows[index] and not show_preset then local job=visible_rows[index];choose(job,not selected(job)) end
   local slot=indexed and indexed.kind=='preset_slot' and indexed.index
@@ -486,5 +637,5 @@ cm:add_first_tick_callback(function()
   core:add_listener('skaven_undercity_management_'..event,event,true,schedule_refresh,true)
  end
  if preset.mode=='auto' then cm:real_callback(drain_presets,500) end
- log('ready|test.6|'..faction_key)
+ log('ready|test.7|'..faction_key)
 end)

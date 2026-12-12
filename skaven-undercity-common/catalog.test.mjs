@@ -26,3 +26,11 @@ assert.equal(c.builds.wh2_dlc14_under_empire_annexation_plague_cauldron_1.varian
 assert.equal(unique.builds.new_unique_level.variants.clan_unique.name_key,'building_culture_variants_name_new_unique_levelwh2_main_skv_skavenclan_unique');
 assert.equal(c.builds.wh2_dlc14_under_empire_annexation_plague_cauldron_1.generic_variant,false);
 console.log(`Skaven catalog: ${Object.keys(c.builds).length} levels, real economy/discovery and protected projects passed`);
+
+assert.equal(a.section,'gold');
+assert.equal(mine.section,'gold');
+assert.equal(c.builds.wh2_dlc12_under_empire_food_raiding_camp_1.section,'food');
+assert.equal(c.builds.wh2_dlc12_under_empire_warpstone_strip_mine_1.section,'warp');
+assert.equal(c.builds.wh2_dlc12_under_empire_settlement_warren_5.section,'capture');
+assert.equal(c.builds.wh2_dlc12_special_warlock_lab_1.section,'landmark');
+assert.equal(unique.builds.new_unique_level.section,'landmark','New clan-specific chains remain findable without a whitelist');

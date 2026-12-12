@@ -57,3 +57,51 @@ site.pending={{unknown=true,kind='build',level='unknown_modded_building'}}
 local opaque=m.forecast({a},sites,builds,{gold=9000},false)
 assert(opaque.ok and opaque.unknown and opaque.cities.nuln.after==nil and #opaque.warnings>0,'An unknown pending building must make the manual discovery forecast unknown')
 print('Skaven management: resource deltas, filtering, conversion, combined discovery/queued effects, safe automation and fixed presets passed')
+
+-- Approved money comparison: native candidates grouped by fixed slot.
+assert(type(m.income_groups)=='function','income_groups must compare native upgrades and replacements per slot')
+local money_builds={c1={chain='craft',tier=1,section='gold',flat_gold=200,share=0,upkeep=0,food=-1,warp=20,spread=0,discovery=20},
+ c2={chain='craft',tier=2,section='gold',flat_gold=400,share=0,upkeep=0,food=-2,warp=40,spread=0,discovery=40},
+ t2={chain='thief',tier=2,section='gold',flat_gold=0,share=.3,upkeep=0,food=-2,warp=0,spread=0,discovery=40}}
+local native_up={region='m',slot=11,slot_index=0,current='c1',level='c2',kind='upgrade',gold=2000,turns=2,resources={}}
+local native_re={region='m',slot=11,slot_index=0,current='c1',level='t2',kind='upgrade',gold=3000,turns=3,resources={}}
+local money_sites={m={region='m',name='M',gdp=2000,targets=1,discovery=40,threshold=100,pending={},slots={}}}
+local groups=m.income_groups({native_up,native_re,native_re},money_sites,money_builds,20)
+assert(#groups==1 and groups[1].upgrade.level=='c2' and groups[1].replacement.level=='t2','One slot with two legal alternatives, duplicate native candidate removed')
+assert(groups[1].upgrade.projection.low==1200 and groups[1].upgrade.projection.high==1600,'Bounds include current income lost/retained during two quoted turns')
+assert(groups[1].replacement.projection.low==3200 and groups[1].replacement.projection.high==3800)
+assert(not m.income_groups({native_up,native_re},money_sites,money_builds,10)[1].replacement,'Short horizon cannot promote a losing conversion')
+money_sites.m.gdp=nil
+assert(not m.income_groups({native_up,native_re},money_sites,money_builds,20)[1].replacement,'Unknown host income cannot invent profit')
+money_sites.m.gdp=2000;native_re.resources={warpstone=1}
+assert(not m.income_groups({native_up,native_re},money_sites,money_builds,20)[1].replacement,'Pooled resources cannot be assigned a fabricated gold price')
+native_re.resources={};native_re.damaged=true
+assert(not m.income_groups({native_up,native_re},money_sites,money_builds,20)[1].replacement,'Damaged building estimates are unavailable')
+native_re.damaged=false;money_builds.c1.protected=true
+assert(#m.income_groups({native_up,native_re},money_sites,money_builds,20)==0,'Protected source cannot be replaced')
+money_builds.c1.protected=false
+assert(#m.income_groups({native_up,native_re},money_sites,money_builds,20,'other')==0,'City filter never leaks other cities')
+local chosen=m.income_groups({native_up,native_re},money_sites,money_builds,20)[1].replacement
+chosen.income_horizon=20;assert(m.income_valid(chosen,{native_up,native_re},money_sites,money_builds))
+money_sites.m.gdp=600
+assert(not m.income_valid(chosen,{native_up,native_re},money_sites,money_builds),'Changed host wealth invalidates a recommendation before submission')
+print('Income comparison: conservative horizons, native-only alternatives, unknown data, protected sources and freshness passed')
+
+-- A discarded upgrade's upper bound still belongs in the comparison.
+local interval_builds={}
+for k,v in pairs(money_builds) do interval_builds[k]={};for n,x in pairs(v) do interval_builds[k][n]=x end end
+interval_builds.c3={chain='craft',tier=3,section='gold',flat_gold=1000,share=0,upkeep=0,food=-2,warp=0,spread=0,discovery=40}
+local alternate={region='m',slot=11,slot_index=0,current='c1',level='c3',kind='upgrade',gold=0,turns=18,resources={}}
+-- c2 = [1200,1600], c3 = [-2000,1600] initially; make c3 [-1000,2600].
+alternate.turns=18;interval_builds.c3.flat_gold=1500
+money_sites.m.gdp=1800 -- conversion [2180,2780], beats c2 upper but not c3 upper 2600.
+local compare=m.income_groups({native_up,alternate,native_re},money_sites,interval_builds,20)[1]
+assert(not compare.replacement,'A recommendation must beat every legal same-chain upgrade upper bound, not only the retained row')
+alternate.resources={warpstone=1};money_sites.m.gdp=3000
+assert(not m.income_groups({native_up,alternate,native_re},money_sites,interval_builds,20)[1].replacement,'An unpriced same-chain alternative prevents proof of superiority')
+
+interval_builds.t3={chain='thief',tier=3,section='gold',flat_gold=0,share=.5,upkeep=0,food=-2,warp=0,spread=0,discovery=80}
+local legal_down={region='m',slot=12,slot_index=1,current='t3',level='c2',kind='upgrade',gold=1000,turns=1,resources={}}
+money_sites.m.gdp=100
+local down=m.income_groups({legal_down},money_sites,interval_builds,20)
+assert(#down==1 and down[1].replacement,'Native legal lower-tier conversion is still offered when financially superior')

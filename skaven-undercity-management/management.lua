@@ -24,6 +24,7 @@ function management.rank(jobs,sites,builds,tab,filter,reverse,conversion)
   local target,current,site=builds[job.level],builds[job.current],sites[job.region]
   if target and site then
    local category=false;for _,v in ipairs(target.categories) do if v==tab then category=true end end
+   if tab=='capture' or tab=='landmark' then category=target.section==tab end
    local same=current and target.chain==current.chain
    local allowed=tab=='projects' and target.project and job.kind~='remove'
     or tab=='remove' and job.kind=='remove' and current and (current.spread or 0)>0 and site.targets==0
@@ -147,5 +148,101 @@ function management.forecast(jobs,sites,builds,balances,automatic)
   end
  end
  return f
+end
+-- Compare only actions the native scanner has already quoted as legal.
+-- Interim base income is not exposed: bound it between zero and existing net
+-- income. A conversion wins only if its worst estimate beats the upgrade best.
+local function projection(job,site,current,target,horizon)
+ if not number(horizon) or horizon<=0 or not number(job.gold) or job.gold<0
+  or not number(job.turns) or job.turns<0 or job.turns~=math.floor(job.turns) then return nil,'Нет точной цены или срока' end
+ for _,amount in pairs(job.resources or {}) do if not number(amount) or amount~=0 then return nil,'Стоимость включает другие ресурсы' end end
+ local old,why=management.delta(site,nil,current,job.damaged)
+ if not old then return nil,why end
+ local new,reason=management.delta(site,nil,target,job.damaged)
+ if not new then return nil,reason end
+ local during=math.min(horizon,job.turns)
+ local base=math.max(0,horizon-job.turns)*new.gold-horizon*old.gold-job.gold
+ return {low=base+during*math.min(0,old.gold),high=base+during*math.max(0,old.gold),before=old.gold,after=new.gold}
+end
+local function income_entry(job,site,builds,horizon)
+ local entry={};for k,v in pairs(job) do entry[k]=v end
+ entry.site,entry.building=site,builds[job.level]
+ entry.delta,entry.unknown=management.delta(site,builds[job.current],entry.building,job.damaged)
+ entry.projection,entry.comparison_unknown=projection(job,site,builds[job.current],entry.building,horizon)
+ entry.payback=entry.delta and entry.delta.gold>0 and job.gold/entry.delta.gold or 1/0
+ return entry
+end
+local function prefer(a,b)
+ if not b then return true end
+ local ap,bp=a.projection,b.projection
+ if ap and not bp then return true elseif bp and not ap then return false end
+ if ap and ap.low~=bp.low then return ap.low>bp.low end
+ if a.gold~=b.gold then return a.gold<b.gold end
+ if a.turns~=b.turns then return a.turns<b.turns end
+ return a.level<b.level
+end
+local function matches(entry,filter)
+ filter=filter or {};local d=entry.delta;local site=entry.site
+ return (not filter.max_cost or entry.gold<=filter.max_cost)
+  and (not filter.max_turns or entry.turns<=filter.max_turns)
+  and (not filter.min_gain or d and d.gold>=filter.min_gain)
+  and (not filter.max_discovery or d and number(site.discovery) and site.discovery+d.discovery<=filter.max_discovery)
+  and (not filter.max_payback or entry.payback<=filter.max_payback)
+end
+function management.income_groups(jobs,sites,builds,horizon,region,filter,reverse)
+ local groups,by_slot,seen={},{},{}
+ for _,job in ipairs(jobs) do
+  local current,target,site=builds[job.current],builds[job.level],sites[job.region]
+  if job.kind=='upgrade' and site and (not region or region==job.region)
+   and current and not current.protected and not current.project and target and not target.protected and not target.project
+   and target.section=='gold' and ((target.flat_gold or 0)~=0 or (target.share or 0)~=0)
+   and (target.chain==current.chain and target.tier>current.tier or target.chain~=current.chain) then
+   local key=job.region..':'..job.slot;local identity=key..':'..job.level
+   if not seen[identity] then
+    seen[identity]=true
+    local group=by_slot[key]
+    if not group then group={income_group=true,slot=job.slot,slot_index=job.slot_index,region=job.region,site=site,current=job.current,replacements={}};local value=management.delta(site,nil,current,job.damaged);group.current_income=value and value.gold;by_slot[key]=group;groups[#groups+1]=group end
+    local entry=income_entry(job,site,builds,horizon)
+    if target.chain==current.chain then
+     if entry.projection then group.upgrade_ceiling=math.max(group.upgrade_ceiling or 0,entry.projection.high) else group.upgrade_unknown=entry.comparison_unknown or 'Нет оценки одного из улучшений' end
+     if prefer(entry,group.upgrade) then group.upgrade=entry end
+    else group.replacements[#group.replacements+1]=entry end
+   end
+  end
+ end
+ local filtered={}
+ for _,group in ipairs(groups) do
+  local upgrade=group.upgrade
+  local boundary=math.max(0,group.upgrade_ceiling or 0)
+  for _,entry in ipairs(group.replacements) do
+   -- If the same-chain alternative cannot be valued, superiority is unknown.
+   if entry.projection and not group.upgrade_unknown and entry.projection.low>boundary then
+    if prefer(entry,group.replacement) then group.replacement=entry end
+   else group.reason=entry.comparison_unknown or group.upgrade_unknown or (upgrade and upgrade.comparison_unknown) or 'Выгодной замены за выбранный срок нет' end
+  end
+  group.replacements=nil
+  if group.replacement then group.replacement.income_horizon=horizon;group.replacement.income_conversion=true end
+  if filter and filter.tier and builds[group.current].tier~=filter.tier then group.upgrade,group.replacement=nil,nil end
+  if group.upgrade and not matches(group.upgrade,filter) then group.upgrade=nil end
+  if group.replacement and not matches(group.replacement,filter) then group.replacement=nil end
+  if group.upgrade or group.replacement or (not filter or not next(filter)) then filtered[#filtered+1]=group end
+ end
+ table.sort(filtered,function(a,b)
+  local av=a.replacement or a.upgrade;local bv=b.replacement or b.upgrade
+  local ag=av and av.projection and av.projection.low or -1/0;local bg=bv and bv.projection and bv.projection.low or -1/0
+  if ag~=bg then return reverse and ag<bg or not reverse and ag>bg end
+  if a.site.name~=b.site.name then return a.site.name<b.site.name end
+  return a.slot<b.slot
+ end)
+ return filtered
+end
+function management.income_valid(selected,jobs,sites,builds)
+ if not selected.income_conversion then return true end
+ for _,group in ipairs(management.income_groups(jobs,sites,builds,selected.income_horizon,selected.region)) do
+  local entry=group.replacement
+  if entry and entry.slot==selected.slot and entry.level==selected.level and entry.current==selected.current
+   and entry.gold==selected.gold and entry.turns==selected.turns then return true end
+ end
+ return false
 end
 return management

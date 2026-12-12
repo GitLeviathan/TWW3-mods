@@ -68,6 +68,8 @@ end
 local click_listener=listeners.skaven_undercity_management_click
 assert(not click_listener.filter({string='cmgr_preset'}) and not click_listener.filter({string='umgr_unknown'}) and not click_listener.filter({string='umgr_row_bg1'}),'Only registered interactive controls belong to the manager dispatcher')
 click('open');assert(controls.umgr_pick1.enabled)
+assert(controls.umgr_view_city and controls.umgr_queue_toggle,'Redesign must provide city view and compact queue controls')
+assert(not controls.umgr_filter_tier.visible,'Secondary filters start collapsed')
 assert(stock_errors==0,'Manager must not invoke fragile global lookup helpers')
 assert(controls.umgr_place1.text=='Nuln' and controls.umgr_price1.text~='' and controls.umgr_queue_items.text~='','Opening must render rows, prices and queue completely')
 assert(controls.umgr_row_selection1.visible==false,'An unselected row requires an explicit false boolean')
@@ -158,3 +160,56 @@ assert(controls.umgr_pick1.tooltip:find('Сфера Рока:',1,true),'Doomsday
 string.find=raw_find
 click('preset');assert(controls.umgr_preset_heading.visible,'Direct preset transition remains available after actual war-camp rendering')
 print('Skaven campaign: cross-tab queue, review/submit, stale jobs, partial acceptance, explicit projects, fixed presets and safe auto mode passed')
+
+click('clear');click('gold');click('view_city')
+assert(controls.umgr_city_all.visible and controls.umgr_city_all.text=='Все города' and controls.umgr_city_all.state=='selected','All cities is first and default in city view')
+local nuln_button,new_button
+for i=1,6 do if controls['umgr_city'..i].text=='Nuln' then nuln_button='city'..i elseif controls['umgr_city'..i].text=='New city' then new_button='city'..i end end
+assert(nuln_button and new_button)
+click(new_button);assert(not controls.umgr_place1.visible,'Individual city scope filters money rows')
+click('city_all');assert(controls.umgr_place1.visible,'All cities restores the network list')
+click('view_list');assert(not controls.umgr_city_all.visible,'Full-width view hides sidebar')
+click('filters');assert(controls.umgr_filter_tier.visible);click('filters');assert(not controls.umgr_filter_tier.visible)
+assert(controls.umgr_gold.text=='Деньги' and controls.umgr_stealth.text=='Маскировка' and controls.umgr_warp.text=='Добыча минералов')
+local conversion={region='nuln',slot=1,slot_index=0,level=p..'money_thieves_2',current=p..'money_crafting_1',kind='upgrade',gold=3000,turns=3,resources={}}
+jobs[#jobs+1]=conversion;sites.nuln.gdp=3000
+click('close');click('open');click('gold')
+assert(controls.umgr_alt_pick1.visible and controls.umgr_alt_pick1.enabled,'Profitable native conversion appears beside the same-slot upgrade')
+click('alt_pick1');assert(controls.umgr_queue_title.text:find('1',1,true))
+click('pick1');assert(controls.umgr_queue_title.text:find('1',1,true) and not controls.umgr_queue_title.text:find('2',1,true),'Selecting upgrade replaces conversion for the same slot')
+click('alt_pick1');click('view_city');click(new_button)
+assert(controls.umgr_queue_title.text:find('1',1,true),'Selection survives city/view changes')
+click('city_all');sites.nuln.gdp=100;click('review')
+assert(controls.umgr_review.text=='Проверить очередь','A stale monetary recommendation cannot pass review')
+click('clear');sites.nuln.gdp=3000
+for i=1,9 do sites['extra'..i]={region='extra'..i,name='A city '..i,gdp=0,targets=0,discovery=0,threshold=100,pending={},slots={}} end
+click('close');click('open');click('view_city') -- already city view: idempotent
+assert(controls.umgr_city_next.enabled,'Large networks paginate city scope independently')
+click('city_next');assert(controls.umgr_city_previous.enabled and controls.umgr_city_all.visible)
+print('Redesign campaign: all/city scopes, queue persistence, exclusive alternatives, collapsed filters, stale recommendations and city pagination passed')
+
+-- Equivalent projects are one row with an explicit native slot selector.
+click('city_all');click('projects');click('clear')
+local base_project
+for _,j in ipairs(jobs) do if j.slot==4 then base_project=j end end
+for i=5,6 do local copy={};for k,v in pairs(base_project) do copy[k]=v end;copy.slot=i;copy.slot_index=i-3;jobs[#jobs+1]=copy end
+click('close');click('open');click('projects')
+assert(controls.umgr_project_slot1 and controls.umgr_project_slot1.visible,'Grouped projects need an explicit native slot selector')
+assert(not controls.umgr_place2.visible,'Equivalent project choices must not appear as repeated rows')
+click('project_slot1');click('pick1');assert(controls.umgr_queue_title.text:find('1',1,true))
+click('project_slot1');assert(controls.umgr_queue_title.text:find('1',1,true),'Changing a selected project slot moves its one selection')
+print('Project presentation: duplicate native slots grouped without duplicate work orders passed')
+
+click('clear');click('city_all')
+local removal={region='new',slot=9,slot_index=3,current=p..'warpstone_mine_2',level=p..'warpstone_mine_2',kind='remove',gold=0,turns=0,resources={}}
+jobs[#jobs+1]=removal;sites.new.targets=0
+click('close');click('open');click('spread');click('spread_mode');click('pick1');click('review')
+local accepted_before_demolition=#issued;sites.new.targets=1;click('review')
+assert(#issued==accepted_before_demolition and controls.umgr_queue_title.text:find('1',1,true),'New expansion target blocks already-reviewed demolition and retains selection')
+click('clear');click('gold');click('view_city');click('city_next')
+local destroyed
+for i=1,6 do if controls['umgr_city'..i].text=='Nuln' and controls['umgr_city'..i].visible then destroyed='city'..i end end
+assert(destroyed);click(destroyed);sites.nuln=nil
+listeners.skaven_undercity_management_ForeignSlotBuildingCompleteEvent.action();drain()
+assert(controls.umgr_city_all.state=='selected','A vanished selected city falls back to All cities')
+print('Refresh regressions: newly available expansion targets and destroyed city scope passed')

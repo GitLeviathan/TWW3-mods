@@ -40,6 +40,8 @@ export function buildCatalog(tables){
   b.name_key=v?nameKey(v):null;
   b.variants=Object.fromEntries(all.filter(v=>v.faction).map(v=>[v.faction,{icon:'ui/buildings/icons/'+v.icon+'.png',label_key:v.short_description,name_key:nameKey(v),disabled:v.disables}]));
   b.icon='ui/buildings/icons/'+(v?.icon??'skaven_under_empire_warren')+'.png';
+  const sections={settlement_stronghold:'capture',settlement_warren:'capture',discovery_assassins:'stealth',discovery_deeper_tunnels:'stealth',food_kidnappers:'food',food_raiding_camp:'food',money_crafting:'gold',money_thieves:'gold',warpstone_mine:'gold',warpstone_refinery:'warp',warpstone_strip_mine:'warp'};
+  b.section=b.project?'projects':sections[family]??'landmark';
   b.categories=[];
   if(!b.project&&!b.protected){
    if(b.flat_gold||b.share)b.categories.push('gold');if(b.food>0)b.categories.push('food');if(b.warp>0)b.categories.push('warp');
