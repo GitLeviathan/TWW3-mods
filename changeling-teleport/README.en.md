@@ -28,7 +28,7 @@ Changes to movement controls or other teleport handlers need separate compatibil
 
 ## Language
 
-This is an English guide and Workshop description. It does not translate the mod's in-game interface; some custom labels remain Russian. English button names in this text describe their function.
+Lua controls and messages automatically choose Russian or English from the game's language. Static stance text in .loc uses RU and EN build variants: select the package language when building. The engine applies .loc files to every locale, so do not load both variants together.
 
 ## Current status
 
@@ -39,9 +39,11 @@ The mechanic is implemented. This description does not certify compatibility wit
 Run from the repository root with Node.js 24+ and the game installed:
 
 ```text
-node changeling-teleport/build.mjs
+node changeling-teleport/build.mjs --language en
 ```
 
-Exact check commands, asset preparation, detailed rules and previous build history are preserved in the [technical documentation (Russian)](DEVELOPMENT.md). This is a documentation update; no new game pack was built.
+Exact check commands, asset preparation, detailed rules and previous build history are preserved in the [technical documentation (Russian)](DEVELOPMENT.md). See the [runtime language release notes](../docs/changeling-runtime-english.md) for the new builds.
 
 [English Workshop description](steam-workshop-description.en.txt) · [All Changeling mods](../docs/changeling-mods.en.md)
+
+Build both variants with `--language ru` and `--language en`. Copies are kept in `.build-cache/ru/` and `.build-cache/en/` inside the mod folder. The main output `.pack` matches the most recent build command. Without arguments, the builder defaults to Russian.

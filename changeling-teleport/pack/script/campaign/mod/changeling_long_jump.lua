@@ -1,3 +1,23 @@
+-- Resolve on demand: localisation can be unavailable while campaign scripts load.
+local function localised(key)
+    if not common or type(common.get_localised_string) ~= "function" then return nil end
+    local ok, value = pcall(common.get_localised_string, key)
+    if ok and type(value) == "string" and value ~= "" and value ~= key then return value end
+end
+
+local function tr(ru, en)
+    local fingerprints = {
+        {"factions_screen_name_wh3_main_ksl_the_ice_court", "Ледяной Двор", "The Ice Court"},
+        {"uied_component_texts_localised_string_tx_total_attitude_NewState_Text_5c0047", "Общий уровень отношения:", "Total attitude value:"},
+    }
+    for _, fingerprint in ipairs(fingerprints) do
+        local value = localised(fingerprint[1])
+        if value == fingerprint[2] then return ru end
+        if value == fingerprint[3] then return en end
+    end
+    return en
+end
+
 local faction_key = "wh3_dlc24_tze_the_deceivers"
 local stance_key = "MILITARY_FORCE_ACTIVE_STANCE_TYPE_TUNNELING"
 local resource_cost = "wh3_main_tunnel_tze_winds_of_magic"
@@ -60,8 +80,8 @@ local function refresh()
     local hud = find_uicomponent(root, "hud_campaign")
     local visible = active and (not hud or hud:Visible(true))
         and (armed_lord or status or eligible_lord(selected))
-    local tooltip = status or (armed_lord and "Выбери поселение. Нажми значок ещё раз для отмены."
-        or "Дальний прыжок. Нажми и выбери поселение на карте.")
+    local tooltip = status or (armed_lord and tr("Выбери поселение. Нажми значок ещё раз для отмены.", "Choose a settlement. Click the icon again to cancel.")
+        or tr("Дальний прыжок. Нажми и выбери поселение на карте.", "Long jump. Click, then choose a settlement on the map."))
     local state = visible and tooltip or false
     if state ~= previous_state then
         if visible then
@@ -91,7 +111,7 @@ local function jump(cqi, region_key)
     if not cm:is_local_players_turn() then return end
     local lord = eligible_lord(cqi)
     if not lord then
-        feedback("Армия больше не готова к прыжку")
+        feedback(tr("Армия больше не готова к прыжку", "The army is no longer ready to jump"))
         return
     end
     local force = lord:military_force()
@@ -99,19 +119,19 @@ local function jump(cqi, region_key)
     if not free_jump then
         local resources = force:pooled_resource_manager()
         if resources:is_null_interface() or not resources:can_afford_resource_cost(resource_cost) then
-            feedback("Недостаточно Ветров Магии")
+            feedback(tr("Недостаточно Ветров Магии", "Not enough Winds of Magic"))
             return
         end
     end
     local x, y = cm:find_valid_spawn_location_for_character_from_settlement(faction_key, region_key, false, true, 8)
     if not x or not y or x < 0 or y < 0 or (x == lord:logical_position_x() and y == lord:logical_position_y()) then
-        feedback("Нет доступной точки рядом с поселением")
+        feedback(tr("Нет доступной точки рядом с поселением", "No available position near the settlement"))
         return
     end
 
     local lookup = cm:char_lookup_str(cqi)
     if not cm:teleport_military_force_to(force, x, y) then
-        feedback("Игра отклонила телепортацию")
+        feedback(tr("Игра отклонила телепортацию", "The game rejected the teleport"))
         return
     end
     lord = cm:get_character_by_cqi(cqi)
@@ -122,19 +142,19 @@ local function jump(cqi, region_key)
         cm:zero_action_points(lookup)
     end
     out("[ChangelingLongJump] lord=" .. cqi .. " destination=" .. region_key .. " x=" .. x .. " y=" .. y)
-    feedback("Армия телепортирована")
+    feedback(tr("Армия телепортирована", "Army teleported"))
 end
 
 local function confirm(cqi, region_key)
     local name_key = "regions_onscreen_" .. region_key
-    local region_name = common.get_localised_string(name_key)
-    local destination = "выбранному поселению"
+    local region_name = localised(name_key)
+    local destination = tr("выбранному поселению", "the selected settlement")
     if region_name and region_name ~= "" and region_name ~= name_key and region_name ~= region_key then
-        destination = "поселению «" .. region_name .. "»"
+        destination = tr("поселению «", "the settlement “") .. region_name .. tr("»", "”")
     end
-    local prompt = "Телепортировать армию к " .. destination .. "?\nАрмия потратит оставшиеся очки хода."
+    local prompt = tr("Телепортировать армию к ", "Teleport the army to ") .. destination .. tr("?\nАрмия потратит оставшиеся очки хода.", "?\nThe army will spend its remaining movement points.")
     if not jump_is_free() then
-        prompt = prompt .. "\nПрыжок также расходует Ветра Магии."
+        prompt = prompt .. tr("\nПрыжок также расходует Ветра Магии.", "\nThe jump also costs Winds of Magic.")
     end
 
     local root = core:get_ui_root()

@@ -21,7 +21,7 @@ Total War: WARHAMMER III and access to the Changeling campaign. The other mods i
 Changes to movement controls or other teleport handlers need separate compatibility checks. Support for arbitrary custom maps and multiplayer campaigns has not been confirmed.
 
 [h2]Language[/h2]
-This is an English guide and Workshop description. It does not translate the mod's in-game interface; some custom labels remain Russian. English button names in this text describe their function.
+Lua controls and messages automatically choose Russian or English from the game's language. Static stance text in .loc uses RU and EN build variants: select the package language when building. The engine applies .loc files to every locale, so do not load both variants together.
 
 [h2]Current status[/h2]
 The mechanic is implemented. This description does not certify compatibility with every mod setup.
