@@ -2,40 +2,9 @@ local mask = {}
 local changeling = "wh3_dlc24_tze_the_deceivers"
 local form_context = "EquippedShapeshiftFormContext."
 local setting_key = "changeling_mask_enabled"
-local outcome_labels = {
-    none = "Дипломатия не изменилась.",
-    warm = "Отношения улучшились.", cool = "Отношения ухудшились.",
-    peace = "Заключён мир.", war = "Собеседник объявил войну.",
-    alliance = "Заключён военный союз.", defensive_alliance = "Заключён оборонительный союз.",
-    trade = "Заключено торговое соглашение.",
-    non_aggression = "Заключён договор о ненападении.",
-    military_access = "Собеседник предоставил военный доступ фракции облика.",
-    break_alliance = "Союз расторгнут.",
-    break_non_aggression = "Пакт о ненападении расторгнут.",
-    break_trade = "Торговое соглашение расторгнуто.",
-    grant_military_access = "Фракция облика предоставила военный доступ собеседнику.",
-    break_military_access_incoming = "Собеседник отозвал военный доступ фракции облика.",
-    break_military_access_outgoing = "Фракция облика отозвала военный доступ собеседника.",
-    declare_war = "Фракция облика объявила войну собеседнику.",
-    attack_third = "Собеседник объявил войну третьей фракции.",
-    join_visitor_war = "Собеседник вступил в войну на стороне фракции облика.",
-    join_recipient_war = "Фракция облика вступила в войну на стороне собеседника.",
-    confederate = "Фракция собеседника вошла в конфедерацию фракции облика.",
-    join_confederation = "Фракция облика вошла в конфедерацию собеседника.",
-    vassalize = "Фракция собеседника стала вассалом фракции облика.",
-    become_vassal = "Фракция облика стала вассалом собеседника.",
-}
 
-local terms_labels = {
-    peace = "Мир", trade = "Торговое соглашение", non_aggression = "Пакт о ненападении",
-    alliance = "Военный союз", defensive_alliance = "Оборонительный союз",
-    military_access = "Военный доступ для фракции облика",
-    grant_military_access = "Военный доступ для собеседника",
-    break_military_access_incoming = "Отзыв доступа у фракции облика",
-    break_military_access_outgoing = "Отзыв доступа у собеседника",
-    break_alliance = "Разрыв союза", break_non_aggression = "Разрыв пакта", break_trade = "Разрыв торговли",
-    warm = "Улучшение отношений", cool = "Ухудшение отношений",
-}
+
+
 
 local treaty_outcomes = {
     non_aggression = { reader = "non_aggression_pact_with", method = "force_non_aggression_pact",
@@ -55,11 +24,7 @@ local treaty_outcomes = {
 }
 
 local third_wars = { attack_third = true, join_visitor_war = true, join_recipient_war = true }
-local clue_labels = {
-    { "peace_reversed", "Предложена война после недавнего мира." },
-    { "ally_attacked", "Цель войны — действующий союзник фракции облика." },
-    { "treaty_reversed", "Предложено расторгнуть недавно заключённый договор." },
-}
+
 local deal_readers = { trade = "trade_agreement_with", alliance = "military_allies_with",
     defensive_alliance = "defensive_allies_with" }
 local confederations = { confederate = true, join_confederation = true }
@@ -148,6 +113,48 @@ function mask.install(deps)
         local language=deps.lang or TALKHAMMER_LANG
         return language and language.code=='ru'
     end
+    local function tr(ru, en)
+        if type(ru) == "table" then ru, en = ru[1], ru[2] end
+        return russian() and ru or en
+    end
+    local outcome_labels = {
+        none = {"Дипломатия не изменилась.", "Diplomacy has not changed."},
+        warm = {"Отношения улучшились.", "Relations improved."}, cool = {"Отношения ухудшились.", "Relations worsened."},
+        peace = {"Заключён мир.", "Peace concluded."}, war = {"Собеседник объявил войну.", "The other faction declared war."},
+        alliance = {"Заключён военный союз.", "Military alliance concluded."}, defensive_alliance = {"Заключён оборонительный союз.", "Defensive alliance concluded."},
+        trade = {"Заключено торговое соглашение.", "Trade agreement concluded."},
+        non_aggression = {"Заключён договор о ненападении.", "Non-aggression pact concluded."},
+        military_access = {"Собеседник предоставил военный доступ фракции облика.", "The other faction granted military access to the disguised faction."},
+        break_alliance = {"Союз расторгнут.", "Alliance dissolved."},
+        break_non_aggression = {"Пакт о ненападении расторгнут.", "Non-aggression pact dissolved."},
+        break_trade = {"Торговое соглашение расторгнуто.", "Trade agreement dissolved."},
+        grant_military_access = {"Фракция облика предоставила военный доступ собеседнику.", "The disguised faction granted military access to the other faction."},
+        break_military_access_incoming = {"Собеседник отозвал военный доступ фракции облика.", "The other faction revoked the disguised faction's military access."},
+        break_military_access_outgoing = {"Фракция облика отозвала военный доступ собеседника.", "The disguised faction revoked the other faction's military access."},
+        declare_war = {"Фракция облика объявила войну собеседнику.", "The disguised faction declared war on the other faction."},
+        attack_third = {"Собеседник объявил войну третьей фракции.", "The other faction declared war on a third faction."},
+        join_visitor_war = {"Собеседник вступил в войну на стороне фракции облика.", "The other faction joined the war on the disguised faction's side."},
+        join_recipient_war = {"Фракция облика вступила в войну на стороне собеседника.", "The disguised faction joined the war on the other faction's side."},
+        confederate = {"Фракция собеседника вошла в конфедерацию фракции облика.", "The other faction joined the disguised faction's confederation."},
+        join_confederation = {"Фракция облика вошла в конфедерацию собеседника.", "The disguised faction joined the other faction's confederation."},
+        vassalize = {"Фракция собеседника стала вассалом фракции облика.", "The other faction became the disguised faction's vassal."},
+        become_vassal = {"Фракция облика стала вассалом собеседника.", "The disguised faction became the other faction's vassal."},
+    }
+    local terms_labels = {
+        peace = {"Мир", "Peace"}, trade = {"Торговое соглашение", "Trade agreement"}, non_aggression = {"Пакт о ненападении", "Non-aggression pact"},
+        alliance = {"Военный союз", "Military alliance"}, defensive_alliance = {"Оборонительный союз", "Defensive alliance"},
+        military_access = {"Военный доступ для фракции облика", "Military access for the disguised faction"},
+        grant_military_access = {"Военный доступ для собеседника", "Military access for the other faction"},
+        break_military_access_incoming = {"Отзыв доступа у фракции облика", "Revoke the disguised faction's access"},
+        break_military_access_outgoing = {"Отзыв доступа у собеседника", "Revoke the other faction's access"},
+        break_alliance = {"Разрыв союза", "Dissolve alliance"}, break_non_aggression = {"Разрыв пакта", "Dissolve pact"}, break_trade = {"Разрыв торговли", "End trade"},
+        warm = {"Улучшение отношений", "Improve relations"}, cool = {"Ухудшение отношений", "Worsen relations"},
+    }
+    local clue_labels = {
+        { "peace_reversed", {"Предложена война после недавнего мира.", "War was proposed after a recent peace."} },
+        { "ally_attacked", {"Цель войны — действующий союзник фракции облика.", "The war target is an ally of the disguised faction."} },
+        { "treaty_reversed", {"Предложено расторгнуть недавно заключённый договор.", "A recently concluded treaty was proposed for dissolution."} },
+    }
     local function readable(value)
         if type(value)~='string' or value=='' then return end
         if not russian() then return value end
@@ -251,16 +258,16 @@ function mask.install(deps)
         local start = first + #marker
         local last = u8.index_of(text, "]", start)
         if not last or u8.index_of(text, marker, start) then
-            return nil, nil, "Укажи одну третью фракцию в формате [цель: название фракции]."
+            return nil, nil, tr("Укажи одну третью фракцию в формате [цель: название фракции].", "Specify one third faction as [цель: faction name].")
         end
         local name = trim_line(u8.sub(text, start, last - 1))
         local key = world.factions[name] and name or (world.resolve and world.resolve(name))
         local record = key and world.factions[key]
         if not record or record.is_human or key == changeling or key == source or key == target then
-            return nil, nil, "Не найдена однозначная третья фракция ИИ. Укажи точное название или ключ фракции."
+            return nil, nil, tr("Не найдена однозначная третья фракция ИИ. Укажи точное название или ключ фракции.", "No unique third AI faction found. Specify its exact name or faction key.")
         end
         local line = trim_line(u8.sub(text, 1, first - 1) .. " " .. u8.sub(text, last + 1))
-        if line == "" then return nil, nil, "Напиши реплику вместе с указанием третьей фракции." end
+        if line == "" then return nil, nil, tr("Напиши реплику вместе с указанием третьей фракции.", "Write a message together with the third faction target.") end
         return key, line
     end
 
@@ -320,15 +327,15 @@ function mask.install(deps)
     end
 
     local function selected_form()
-        if refresh_waiting then return nil, "Облик ещё обновляется. Закрой дипломатию на карте и открой снова." end
-        if refresh_error then return nil, "Не удалось прочитать облик. Выбери и подтверди его ещё раз на карте." end
+        if refresh_waiting then return nil, tr("Облик ещё обновляется. Закрой дипломатию на карте и открой снова.", "The disguise is still updating. Close diplomacy on the map and reopen it.") end
+        if refresh_error then return nil, tr("Не удалось прочитать облик. Выбери и подтверди его ещё раз на карте.", "Could not read the disguise. Select and confirm it again on the map.") end
         local subtype = equipped_subtype
         if not subtype or u8.index_of(subtype, "changeling") then return nil end
         log("trace: cached faction lookup " .. subtype)
         local faction = owner_of(subtype)
         log("trace: cached faction result " .. tostring(faction))
         if not faction or not world.exists(faction) then
-            return nil, "У выбранного облика не найдена действующая фракция. Нажми «Снять маску» для обычных переговоров."
+            return nil, tr("У выбранного облика не найдена действующая фракция. Нажми «Снять маску» для обычных переговоров.", "No active faction found for this disguise. Click Remove mask for ordinary negotiations.")
         end
         return { subtype = subtype, faction = faction }
     end
@@ -507,7 +514,7 @@ function mask.install(deps)
         local ok, result
         if treaty.conclude then
             if blocked_by_obligations(from_key, to_key) then
-                return false, "Действующие обязательства сторон мешают заключить договор."
+                return false, tr("Действующие обязательства сторон мешают заключить договор.", "The parties' existing obligations prevent this treaty.")
             end
             ok, result = pcall(deps.actions.CONCLUDE[treaty.conclude], from_key, to_key)
         else
@@ -515,9 +522,9 @@ function mask.install(deps)
         end
         local from, to = live_pair(from_key, to_key)
         if not ok or result == false or not from or treaty_state(treaty, from, to) ~= treaty.after then
-            return false, "Игра не подтвердила изменение договора."
+            return false, tr("Игра не подтвердила изменение договора.", "The game did not confirm the treaty change.")
         end
-        return true, outcome_labels[outcome]
+        return true, tr(outcome_labels[outcome])
     end
 
     local function apply_confederation(outcome, absorber, absorbed)
@@ -527,9 +534,9 @@ function mask.install(deps)
                 local faction = cm:get_faction(absorbed)
                 return faction and (faction:is_null_interface() or faction:is_dead())
             end)
-            if checked and gone then return true, outcome_labels[outcome] end
+            if checked and gone then return true, tr(outcome_labels[outcome]) end
         end
-        return false, "Игра не подтвердила конфедерацию."
+        return false, tr("Игра не подтвердила конфедерацию.", "The game did not confirm the confederation.")
     end
 
     local function apply_vassalage(outcome, master, subject)
@@ -537,25 +544,25 @@ function mask.install(deps)
         local ok, changed = pcall(deps.actions.CONCLUDE.vassal, subject, master)
         local vassal, overlord = live_pair(subject, master)
         if ok and changed and vassal and treaty_state({ reader = "is_vassal_of" }, vassal, overlord) == true then
-            return true, outcome_labels[outcome]
+            return true, tr(outcome_labels[outcome])
         end
-        return false, "Игра не подтвердила вассалитет."
+        return false, tr("Игра не подтвердила вассалитет.", "The game did not confirm vassalage.")
     end
 
     local function apply(session, outcome)
-        if outcome == "none" then return true, outcome_labels.none end
+        if outcome == "none" then return true, tr(outcome_labels.none) end
         local source, target = session.form.faction, session.target
         local pair = pair_state(session)
         local allowed = offer_outcomes(session)
         if not allowed[outcome] then
-            return false, "Предложенный итог сейчас недоступен. Дипломатия не изменилась."
+            return false, tr("Предложенный итог сейчас недоступен. Дипломатия не изменилась.", "The proposed outcome is unavailable. Diplomacy has not changed.")
         end
         if outcome == "warm" or outcome == "cool" then
             local bonus = outcome == "warm" and 2 or -2
             local ok, result = pcall(function() return cm:apply_dilemma_diplomatic_bonus(source, target, bonus) end)
-            if not ok or result == false then return false, "Игра отклонила изменение отношений." end
+            if not ok or result == false then return false, tr("Игра отклонила изменение отношений.", "The game rejected the change in relations.") end
             pair.attitude_turn = session.turn
-            return true, outcome_labels[outcome]
+            return true, tr(outcome_labels[outcome])
         end
         local treaty = treaty_outcomes[outcome]
         if treaty then
@@ -569,16 +576,16 @@ function mask.install(deps)
         local ok, changed, reason = pcall(parley.apply, action, a, b)
         if not ok or not changed then
             log("rejected " .. outcome .. ": " .. tostring(ok and reason or changed))
-            return false, "Игра не применила итог переговоров."
+            return false, tr("Игра не применила итог переговоров.", "The game did not apply the negotiation outcome.")
         end
         local reader = deal_readers[outcome]
         if reader then
             local from, to = live_pair(target, source)
             if not from or treaty_state({ reader = reader }, from, to) ~= true then
-                return false, "Игра не подтвердила заключение договора."
+                return false, tr("Игра не подтвердила заключение договора.", "The game did not confirm the treaty.")
             end
         end
-        return true, outcome_labels[outcome]
+        return true, tr(outcome_labels[outcome])
     end
 
     local function report(title, lines, background, display)
@@ -623,7 +630,7 @@ function mask.install(deps)
             local line = ok and type(decoded) == "table" and trim_line(decoded.line) or ""
             if line == "" then return end
             incident = nil
-            local narrated = { "Облик: " .. display_name(session.form.faction,session.identity), "", line, "" }
+            local narrated = { tr("Облик: ", "Disguise: ") .. display_name(session.form.faction,session.identity), "", line, "" }
             for _, detail in ipairs(lines) do narrated[#narrated + 1] = detail end
             local reaction = display and { lines = display.lines and { line, unpack_args(display.lines) },
                 warning = display.warning }
@@ -635,13 +642,13 @@ function mask.install(deps)
         local lines = {}
         if assessment.warning then
             local source = display_faction(assessment.warning)
-            lines[#lines + 1] = "Об этом облике предупредил союзный двор " .. source .. "."
+            lines[#lines + 1] = tr("Об этом облике предупредил союзный двор ", "An allied court warned about this disguise: ") .. source .. "."
         end
         for _, clue in ipairs(clue_labels) do
-            if assessment.clues[clue[1]] then lines[#lines + 1] = clue[2] end
+            if assessment.clues[clue[1]] then lines[#lines + 1] = tr(clue[2]) end
         end
         if assessment.high_stakes then
-            lines[#lines + 1] = "Двор не доверяет фракции облика и требует обосновать столь серьёзное предложение."
+            lines[#lines + 1] = tr("Двор не доверяет фракции облика и требует обосновать столь серьёзное предложение.", "The court distrusts the disguised faction and demands justification for such a serious proposal.")
         end
         return lines
     end
@@ -651,8 +658,8 @@ function mask.install(deps)
     end
 
     local function describe_envoy(envoy)
-        return "Двор отправил посланника в «" .. label(envoy.form.faction) .. "». Ответ ожидается в начале хода "
-            .. envoy.returns .. ". До его возвращения можно отступить или уточнить предложение."
+        return tr("Двор отправил посланника в «", "The court sent an envoy to “") .. label(envoy.form.faction) .. tr("». Ответ ожидается в начале хода ", "”. A reply is expected at the start of turn ")
+            .. envoy.returns .. tr(". До его возвращения можно отступить или уточнить предложение.", ". You can withdraw or clarify the proposal before the envoy returns.")
     end
 
     local function envoy_session(envoy, turn)
@@ -670,71 +677,71 @@ function mask.install(deps)
 
     local function court_summary(form, target, pair, turn, blocked)
         local lines = {}
-        if blocked then lines[#lines + 1] = "Облик раскрыт. Сделки доступны с хода " .. blocked .. "." end
+        if blocked then lines[#lines + 1] = tr("Облик раскрыт. Сделки доступны с хода ", "Disguise exposed. Deals available from turn ") .. blocked .. "." end
         local warning = exposure.known_warning(pair, turn)
-        if warning then lines[#lines + 1] = "Двор сослался на предупреждение от " .. label(warning) .. "." end
+        if warning then lines[#lines + 1] = tr("Двор сослался на предупреждение от ", "The court cited a warning from ") .. label(warning) .. "." end
 
         local ok, treaties = pcall(world.treaties_held, form.faction, target)
         if not ok or type(treaties) ~= "table" then
-            lines[#lines + 1] = "Нет данных о действующих договорах."
+            lines[#lines + 1] = tr("Нет данных о действующих договорах.", "No information about existing treaties.")
             return lines
         end
         local held, names = {}, {}
         for _, treaty in ipairs(treaties) do held[treaty] = true end
-        if held["trade agreement"] then names[#names + 1] = "торговля" end
-        if held["non-aggression pact"] then names[#names + 1] = "пакт о ненападении" end
+        if held["trade agreement"] then names[#names + 1] = tr("торговля", "trade") end
+        if held["non-aggression pact"] then names[#names + 1] = tr("пакт о ненападении", "non-aggression pact") end
         if held["military alliance"] then
-            names[#names + 1] = "военный союз"
+            names[#names + 1] = tr("военный союз", "military alliance")
         elseif held["defensive alliance"] then
-            names[#names + 1] = "оборонительный союз"
+            names[#names + 1] = tr("оборонительный союз", "defensive alliance")
         elseif held.alliance then
-            names[#names + 1] = "союз"
+            names[#names + 1] = tr("союз", "alliance")
         end
         local visitor, court = live_pair(form.faction, target)
         local access = treaty_outcomes.military_access
         local for_court = held["military access"] or (visitor and treaty_state(access, visitor, court) == true)
         local for_visitor = court and treaty_state(access, court, visitor) == true
         if for_court and for_visitor then
-            names[#names + 1] = "взаимный военный доступ"
+            names[#names + 1] = tr("взаимный военный доступ", "mutual military access")
         elseif for_court then
-            names[#names + 1] = "военный доступ для двора"
+            names[#names + 1] = tr("военный доступ для двора", "military access for the court")
         elseif for_visitor then
-            names[#names + 1] = "военный доступ для фракции облика"
+            names[#names + 1] = tr("военный доступ для фракции облика", "military access for the disguised faction")
         end
-        if held["vassal of theirs (they are the overlord)"] then names[#names + 1] = "фракция облика — вассал двора" end
-        if held["overlord of theirs (they are the vassal)"] then names[#names + 1] = "двор — вассал фракции облика" end
+        if held["vassal of theirs (they are the overlord)"] then names[#names + 1] = tr("фракция облика — вассал двора", "the disguised faction is the court's vassal") end
+        if held["overlord of theirs (they are the vassal)"] then names[#names + 1] = tr("двор — вассал фракции облика", "the court is the disguised faction's vassal") end
         if #names == 0 then
-            lines[#lines + 1] = "Действующих договоров нет."
+            lines[#lines + 1] = tr("Действующих договоров нет.", "No active treaties.")
         else
-            lines[#lines + 1] = "Договоры — " .. table.concat(names, ", ") .. "."
+            lines[#lines + 1] = tr("Договоры — ", "Treaties — ") .. table.concat(names, ", ") .. "."
         end
         return lines
     end
 
     local function describe_plan(deal)
-        local lines = { deal.checking and "Условия на проверке" or "Подтверждение сделки" }
+        local lines = { deal.checking and tr("Условия на проверке", "Terms under review") or tr("Подтверждение сделки", "Confirm deal") }
         for _, outcome in ipairs(deal.plan) do
             if needs_confirmation(outcome) then
                 local a, b = action_parties(deal.session, outcome)
                 if vassalages[outcome] then
-                    lines[#lines + 1] = "Вассалитет"
-                    lines[#lines + 1] = "Сюзерен — " .. label(a)
-                    lines[#lines + 1] = "Вассал — " .. label(b)
+                    lines[#lines + 1] = tr("Вассалитет", "Vassalage")
+                    lines[#lines + 1] = tr("Сюзерен — ", "Overlord — ") .. label(a)
+                    lines[#lines + 1] = tr("Вассал — ", "Vassal — ") .. label(b)
                 elseif confederations[outcome] then
-                    lines[#lines + 1] = "Конфедерация"
-                    lines[#lines + 1] = "Поглощает — " .. label(a)
-                    lines[#lines + 1] = "Входит в состав — " .. label(b)
+                    lines[#lines + 1] = tr("Конфедерация", "Confederation")
+                    lines[#lines + 1] = tr("Поглощает — ", "Absorbing faction — ") .. label(a)
+                    lines[#lines + 1] = tr("Входит в состав — ", "Joining faction — ") .. label(b)
                 elseif outcome == "join_visitor_war" or outcome == "join_recipient_war" then
                     local ally = outcome == "join_visitor_war" and deal.session.form.faction or deal.session.target
-                    lines[#lines + 1] = "Вступает в войну — " .. label(a)
-                    lines[#lines + 1] = "На стороне — " .. label(ally)
-                    lines[#lines + 1] = "Против — " .. label(b)
+                    lines[#lines + 1] = tr("Вступает в войну — ", "Joining the war — ") .. label(a)
+                    lines[#lines + 1] = tr("На стороне — ", "On the side of — ") .. label(ally)
+                    lines[#lines + 1] = tr("Против — ", "Against — ") .. label(b)
                 else
-                    lines[#lines + 1] = "Объявляет войну — " .. label(a)
-                    lines[#lines + 1] = "Цель — " .. label(b)
+                    lines[#lines + 1] = tr("Объявляет войну — ", "Declaring war — ") .. label(a)
+                    lines[#lines + 1] = tr("Цель — ", "Target — ") .. label(b)
                 end
             else
-                lines[#lines + 1] = terms_labels[outcome] or outcome
+                lines[#lines + 1] = tr(terms_labels[outcome] or {outcome, outcome})
             end
         end
         return lines
@@ -758,17 +765,17 @@ function mask.install(deps)
         local plain = not panel or not panel.ready()
         local lines = plain and describe_plan(pending) or {}
         if checking then
-            local heading = "Двор требует объяснений. Сделка приостановлена."
-            local hint = "Нажми «Отправить объяснение», «Отозвать предложение» или «Настоять»."
+            local heading = tr("Двор требует объяснений. Сделка приостановлена.", "The court demands an explanation. The deal is on hold.")
+            local hint = tr("Нажми «Отправить объяснение», «Отозвать предложение» или «Настоять».", "Click Send explanation, Withdraw offer or Insist.")
             table.insert(lines, 1, heading)
             for _, clue in ipairs(describe_clues(assessment)) do lines[#lines + 1] = clue end
             if session.envoy then lines[#lines + 1] = describe_envoy(session.envoy) end
             lines[#lines + 1] = hint
             return tell_incident(session, lines, background, { lines = { heading, hint } })
         end
-        if session.envoy_recalled then lines[#lines + 1] = "Двор принял уточнение и отозвал посланника." end
+        if session.envoy_recalled then lines[#lines + 1] = tr("Двор принял уточнение и отозвал посланника.", "The court accepted the clarification and recalled its envoy.") end
         if plain then lines[#lines + 1] = line end
-        lines[#lines + 1] = "Нажми «Подтвердить», чтобы заключить сделку, или «Отказаться»."
+        lines[#lines + 1] = tr("Нажми «Подтвердить», чтобы заключить сделку, или «Отказаться».", "Click Confirm to conclude the deal, or Decline.")
         report(display_name(session.target), lines, background)
     end
 
@@ -777,11 +784,11 @@ function mask.install(deps)
         if world.ATTITUDE_ARGS == "ruler_first" then from, to = to, from end
         local ok, result = pcall(function() return cm:apply_dilemma_diplomatic_bonus(from, to, -4) end)
         local applied = ok and result ~= false
-        lines[#lines + 1] = "Скандал при дворе. Правитель связал оба разоблачения с Обманщиками."
+        lines[#lines + 1] = tr("Скандал при дворе. Правитель связал оба разоблачения с Обманщиками.", "Scandal at court. The ruler linked both exposures to The Deceivers.")
         if applied then
-            lines[#lines + 1] = "В игру передан штраф к отношению двора к Обманщикам."
+            lines[#lines + 1] = tr("В игру передан штраф к отношению двора к Обманщикам.", "A penalty to the court's attitude towards The Deceivers was sent to the game.")
         else
-            lines[#lines + 1] = "Игра отклонила изменение отношения к Обманщикам."
+            lines[#lines + 1] = tr("Игра отклонила изменение отношения к Обманщикам.", "The game rejected the attitude change towards The Deceivers.")
         end
         local count = 0
         for _, key in ipairs(world.keys) do
@@ -790,7 +797,7 @@ function mask.install(deps)
                 count = count + 1
             end
         end
-        if count > 0 then lines[#lines + 1] = "Предупреждение о двух обликах получили союзники двора (" .. count .. ")." end
+        if count > 0 then lines[#lines + 1] = tr("Предупреждение о двух обликах получили союзники двора (", "The court's allies were warned about both disguises (") .. count .. ")." end
         log("scandal at " .. session.target .. " attitude applied=" .. tostring(applied) .. " allies warned=" .. count)
     end
 
@@ -812,13 +819,13 @@ function mask.install(deps)
             if can_contact_home_court(session) and owner_of(envoy.form.subtype) == envoy.form.faction then
                 local assessment = exposure.assess(pair, session, envoy.plan, allied)
                 local scandal = exposure.expose(pair, session, assessment)
-                local lines = { "Посланник вернулся из «" .. label(envoy.form.faction)
-                    .. "». Настоящий правитель опроверг полномочия самозванца. Двор разоблачил облик. Сделка отклонена.",
-                    "Сделки под этим обликом доступны с хода " .. pair.exposed_until .. "." }
+                local lines = { tr("Посланник вернулся из «", "The envoy returned from “") .. label(envoy.form.faction)
+                    .. tr("». Настоящий правитель опроверг полномочия самозванца. Двор разоблачил облик. Сделка отклонена.", "”. The true ruler denied the impostor's authority. The court exposed the disguise. Deal rejected."),
+                    tr("Сделки под этим обликом доступны с хода ", "Deals under this disguise are available from turn ") .. pair.exposed_until .. "." }
                 if scandal then announce_scandal(session, scandal, lines) end
-                remember(session, "Облик раскрыт.", table.concat(lines, " "))
+                remember(session, tr("Облик раскрыт.", "Disguise exposed."), table.concat(lines, " "))
             else
-                remember(session, envoy.line, "Посланник не смог подтвердить личность правителя. Сделка отменена.")
+                remember(session, envoy.line, tr("Посланник не смог подтвердить личность правителя. Сделка отменена.", "The envoy could not verify the ruler's identity. Deal cancelled."))
             end
             if panel_state and panel_state.target == envoy.target and ruler.counterpart == envoy.target then
                 draw_request = { target = envoy.target }
@@ -867,11 +874,11 @@ function mask.install(deps)
             local third = third_wars[outcome] and session.third or nil
             local suffix = third and (" | third=" .. third) or ""
             log(source .. " / " .. target .. " -> " .. outcome .. " applied=" .. tostring(applied) .. suffix)
-            if third then result = result .. " Цель: " .. third_name .. "." end
+            if third then result = result .. tr(" Цель: ", " Target: ") .. third_name .. "." end
             results[#results + 1] = result
             if not applied then
-                if completed > 0 then results[#results + 1] = "Сделка выполнена частично." end
-                if #plan > completed + 1 then results[#results + 1] = "Остальные условия не применены." end
+                if completed > 0 then results[#results + 1] = tr("Сделка выполнена частично.", "Deal partially completed.") end
+                if #plan > completed + 1 then results[#results + 1] = tr("Остальные условия не применены.", "The remaining terms were not applied.") end
                 break
             end
             completed = completed + 1
@@ -882,9 +889,9 @@ function mask.install(deps)
 
     local function settle(session, plan, line, assessment, background)
         local result = apply_plan(session, plan, assessment)
-        if session.envoy_recalled then result = "Двор принял уточнение и отозвал посланника.\n" .. result end
+        if session.envoy_recalled then result = tr("Двор принял уточнение и отозвал посланника.\n", "The court accepted the clarification and recalled its envoy.\n") .. result end
         remember(session, line, result)
-        report(display_name(session.target), { "Облик: " .. display_name(session.form.faction,session.identity), "", line, "", result }, background, { lines = {} })
+        report(display_name(session.target), { tr("Облик: ", "Disguise: ") .. display_name(session.form.faction,session.identity), "", line, "", result }, background, { lines = {} })
     end
 
     local function finish(session, err, response)
@@ -896,7 +903,7 @@ function mask.install(deps)
         if not session_is_current(session) then
             log("ignored stale dialogue for " .. session.form.faction .. " / " .. session.target)
             if ruler.counterpart == session.target and (not panel or not panel.ready() or can_use_mask()) then
-                report("Маска", { "Облик или ситуация изменились. Итог отменён." }, true)
+                report(tr("Маска", "Mask"), { tr("Облик или ситуация изменились. Итог отменён.", "The disguise or situation changed. Outcome cancelled.") }, true)
             end
             return
         end
@@ -908,21 +915,21 @@ function mask.install(deps)
         local text = ok and type(decision) == "table" and trim_line(decision.line) or ""
         if text == "" then
             log("invalid Codex reply: " .. tostring(err or "invalid response"))
-            if ruler.counterpart == session.target then report("Маска", { "Ответ не получен. Дипломатия не изменилась." }, true) end
+            if ruler.counterpart == session.target then report(tr("Маска", "Mask"), { tr("Ответ не получен. Дипломатия не изменилась.", "No reply received. Diplomacy has not changed.") }, true) end
             return
         end
         local plan = validate_plan(session, decision.outcomes)
         if not plan then
             log("rejected unavailable or inconsistent action plan")
-            local result = "Условия сделки недоступны или противоречат друг другу. Дипломатия не изменилась."
+            local result = tr("Условия сделки недоступны или противоречат друг другу. Дипломатия не изменилась.", "The deal's terms are unavailable or conflicting. Diplomacy has not changed.")
             remember(session, text, result)
-            return report(display_name(session.target), { "Облик: " .. display_name(session.form.faction,session.identity), "", text, "", result }, true, { lines = {} })
+            return report(display_name(session.target), { tr("Облик: ", "Disguise: ") .. display_name(session.form.faction,session.identity), "", text, "", result }, true, { lines = {} })
         end
         local pair = pair_state(session)
         local assessment = exposure.assess(pair, session, plan, allied)
         if session.envoy and not needs_check(assessment) then
             if not assessment.deal then
-                return report(display_name(session.target), { text, "Двор по-прежнему ждёт посланника." }, true)
+                return report(display_name(session.target), { text, tr("Двор по-прежнему ждёт посланника.", "The court is still waiting for its envoy.") }, true)
             end
             pair.envoy = nil
             session.envoy = nil
@@ -931,7 +938,7 @@ function mask.install(deps)
         end
         if session.forced then
             if assessment.deal then return show_pending(session, plan, text, assessment, true) end
-            return report("Маска", { "В реплике не распознано доступное предложение. Дипломатия не изменилась." }, true)
+            return report(tr("Маска", "Mask"), { tr("В реплике не распознано доступное предложение. Дипломатия не изменилась.", "No available proposal was recognized in the message. Diplomacy has not changed.") }, true)
         end
         if needs_check(assessment) then return show_pending(session, plan, text, assessment, true) end
         for _, outcome in ipairs(plan) do
@@ -945,11 +952,11 @@ function mask.install(deps)
     local function talk(form, target, text, envoy)
         resolve_envoys()
         if active or ruler.awaiting[target] then
-            report("Маска", { "Дождись ответа на предыдущую реплику." })
+            report(tr("Маска", "Mask"), { tr("Дождись ответа на предыдущую реплику.", "Wait for a reply to the previous message.") })
             return
         end
         if target == changeling or target == form.faction or not world.exists(target) then
-            report("Маска", { "Для переговоров под этим обликом нужна другая действующая фракция." })
+            report(tr("Маска", "Mask"), { tr("Для переговоров под этим обликом нужна другая действующая фракция.", "Negotiating under this disguise requires another active faction.") })
             return
         end
         if pending and (pending.session.target ~= target or not session_is_current(pending.session)) then
@@ -965,27 +972,27 @@ function mask.install(deps)
         end
         if pending then
             if pending.checking then
-                return report("Маска", { "Двор ждёт ответа. Нажми «Отправить объяснение», «Отозвать предложение» или «Настоять»." })
+                return report(tr("Маска", "Mask"), { tr("Двор ждёт ответа. Нажми «Отправить объяснение», «Отозвать предложение» или «Настоять».", "The court awaits a reply. Click Send explanation, Withdraw offer or Insist.") })
             end
-            return report("Маска", { "Сделка ждёт решения. Нажми «Подтвердить» или «Отказаться»." })
+            return report(tr("Маска", "Mask"), { tr("Сделка ждёт решения. Нажми «Подтвердить» или «Отказаться».", "The deal awaits your decision. Click Confirm or Decline.") })
         end
         incident = nil
         if state.data then
             local pair = exposure.pair(state.data, exposure.form_key(form), target)
             local until_turn = exposure.blocked_until(pair, cm:turn_number())
             if until_turn then
-                return report("Маска", { "Двор уже разоблачил этот облик. Сделки доступны с хода " .. until_turn .. "." })
+                return report(tr("Маска", "Mask"), { tr("Двор уже разоблачил этот облик. Сделки доступны с хода ", "The court has already exposed this disguise. Deals available from turn ") .. until_turn .. "." })
             end
         end
         local third, speech, third_error = select_third(text, form.faction, target)
-        if third_error then return report("Маска", { third_error }) end
+        if third_error then return report(tr("Маска", "Mask"), { third_error }) end
         text = speech
         log("trace: visitor snapshot")
         local visitor = ruler.snapshot(form.faction)
         log("trace: recipient snapshot")
         local recipient = ruler.snapshot(target)
         if not (visitor.ok and recipient.ok and state.data) then
-            report("Маска", { "Не удалось прочитать состояние обеих фракций." })
+            report(tr("Маска", "Mask"), { tr("Не удалось прочитать состояние обеих фракций.", "Could not read both factions' status.") })
             return
         end
         log("trace: visitor identity")
@@ -1014,7 +1021,7 @@ function mask.install(deps)
 
         local language = deps.lang or TALKHAMMER_LANG
         log("trace: language rule")
-        local language_rule = language and language.rule(text) or "Use the language of the visitor's message."
+        local language_rule = language and type(language.rule) == "function" and language.rule(text) or "Use the language of the visitor's message."
         log("trace: attitude")
         local attitude = world.attitude and world.attitude(target, form.faction)
         session.attitude = tonumber(attitude)
@@ -1076,7 +1083,7 @@ function mask.install(deps)
         log("request prepared " .. form.faction .. " -> " .. target)
         active = session
         ruler.awaiting[target] = session.started
-        report("Маска", { "Облик: " .. display_name(session.form.faction,session.identity), "Собеседник обдумывает ответ…" }, false, { lines = {} })
+        report(tr("Маска", "Mask"), { tr("Облик: ", "Disguise: ") .. display_name(session.form.faction,session.identity), tr("Собеседник обдумывает ответ…", "The other ruler is considering a reply…") }, false, { lines = {} })
         ruler.publish_status(nil, { busy = true, activity = "mask diplomacy" })
         log("request " .. form.subtype .. " | " .. form.faction .. " -> " .. target)
         local ok, error = pcall(deps.p2.post, "/chat/completions", request,
@@ -1098,7 +1105,7 @@ function mask.install(deps)
         if not can_use_mask() then return original_talk(target, text) end
         if equipped_subtype then log("trace: dialogue form lookup") end
         local form, reason = selected_form()
-        if reason then return report("Маска", { reason }) end
+        if reason then return report(tr("Маска", "Mask"), { reason }) end
         if not form then return original_talk(target, text) end
         return talk(form, target, text)
     end
@@ -1115,20 +1122,20 @@ function mask.install(deps)
         local check = pending
         if not check or deps.actions.blocked or not session_is_current(check.session) then
             pending, incident = nil, nil
-            return report("Маска", { "Нет сделки, ожидающей решения. Начни новые переговоры." })
+            return report(tr("Маска", "Mask"), { tr("Нет сделки, ожидающей решения. Начни новые переговоры.", "No deal is awaiting a decision. Start new negotiations.") })
         end
         if check.checking and mode == "confirm" then
-            return report("Маска", { "Двор ждёт объяснений. Нажми «Отправить объяснение», «Отозвать предложение» или «Настоять»." })
+            return report(tr("Маска", "Mask"), { tr("Двор ждёт объяснений. Нажми «Отправить объяснение», «Отозвать предложение» или «Настоять».", "The court awaits an explanation. Click Send explanation, Withdraw offer or Insist.") })
         end
         if not check.checking and (mode == "insist" or mode == "explain") then
-            return report("Маска", { "Сделка ждёт решения. Нажми «Подтвердить» или «Отказаться»." })
+            return report(tr("Маска", "Mask"), { tr("Сделка ждёт решения. Нажми «Подтвердить» или «Отказаться».", "The deal awaits your decision. Click Confirm or Decline.") })
         end
         if mode == "explain" and explanation == "" then
-            return report("Маска", { "Введи новое предложение и нажми «Отправить объяснение»." })
+            return report(tr("Маска", "Mask"), { tr("Введи новое предложение и нажми «Отправить объяснение».", "Enter a new proposal and click Send explanation.") })
         end
         local session = check.session
         if session.envoy and mode == "insist" then
-            return report("Маска", { "Двор приостановил сделку до возвращения посланника.", describe_envoy(session.envoy) })
+            return report(tr("Маска", "Mask"), { tr("Двор приостановил сделку до возвращения посланника.", "The court suspended the deal until its envoy returns."), describe_envoy(session.envoy) })
         end
         pending, incident = nil, nil
         if mode == "withdraw" then
@@ -1136,11 +1143,11 @@ function mask.install(deps)
                 pair_state(session).envoy = nil
                 state.save()
             end
-            return report("Маска", { "Предложение отозвано. Дипломатия не изменилась." })
+            return report(tr("Маска", "Mask"), { tr("Предложение отозвано. Дипломатия не изменилась.", "Offer withdrawn. Diplomacy has not changed.") })
         end
         if mode == "explain" then return talk(session.form, session.target, explanation, session.envoy) end
         local plan = validate_plan(session, check.plan)
-        if not plan then return report("Маска", { "Условия больше недоступны. Сделка отменена." }) end
+        if not plan then return report(tr("Маска", "Mask"), { tr("Условия больше недоступны. Сделка отменена.", "The terms are no longer available. Deal cancelled.") }) end
         local pair = pair_state(session)
         local assessment = exposure.assess(pair, session, plan, allied)
         if not check.checking then
@@ -1154,10 +1161,10 @@ function mask.install(deps)
         end
         local scandal = exposure.expose(pair, session, assessment)
         local lines = describe_clues(assessment)
-        table.insert(lines, 1, "Двор разоблачил облик " .. display_name(session.form.faction,session.identity) .. ". Сделка отклонена.")
-        lines[#lines + 1] = "Сделки под этим обликом доступны с хода " .. pair.exposed_until .. "."
+        table.insert(lines, 1, tr("Двор разоблачил облик ", "The court exposed the disguise of ") .. display_name(session.form.faction,session.identity) .. tr(". Сделка отклонена.", ". Deal rejected."))
+        lines[#lines + 1] = tr("Сделки под этим обликом доступны с хода ", "Deals under this disguise are available from turn ") .. pair.exposed_until .. "."
         if scandal then announce_scandal(session, scandal, lines) end
-        remember(session, "Облик раскрыт.", table.concat(lines, " "))
+        remember(session, tr("Облик раскрыт.", "Disguise exposed."), table.concat(lines, " "))
         log("exposed " .. exposure.form_key(session.form) .. " at " .. session.target)
         tell_incident(session, lines, false, { lines = {}, warning = assessment.warning and pair.warning })
     end
@@ -1169,19 +1176,19 @@ function mask.install(deps)
         if command.cmd == "cheat" then
             observe_court()
             if cm:get_local_faction_name(true) ~= changeling then
-                return report("Воля Тзинча", { "Команда доступна в кампании Перевёртыша." })
+                return report(tr("Воля Тзинча", "Tzeentch's will"), { tr("Команда доступна в кампании Перевёртыша.", "This command is available in The Changeling's campaign.") })
             end
             local text = u8.lower(trim_line(command.text))
             if text == "off" then
                 cheat = nil
-                return report("Воля Тзинча", { "Принуждение отменено." })
+                return report(tr("Воля Тзинча", "Tzeentch's will"), { tr("Принуждение отменено.", "Compulsion cancelled.") })
             end
             if text ~= "" then
-                return report("Воля Тзинча", { "Введи /cheat перед предложением или /cheat off для отмены." })
+                return report(tr("Воля Тзинча", "Tzeentch's will"), { tr("Введи /cheat перед предложением или /cheat off для отмены.", "Enter /cheat before a proposal, or /cheat off to cancel.") })
             end
             local target = ruler.counterpart
             if not target or target == changeling or not world.exists(target) or not state.data then
-                return report("Воля Тзинча", { "Сначала выбери собеседника." })
+                return report(tr("Воля Тзинча", "Tzeentch's will"), { tr("Сначала выбери собеседника.", "Select a ruler to speak to first.") })
             end
             resolve_envoys()
             local form = can_use_mask() and selected_form()
@@ -1190,11 +1197,11 @@ function mask.install(deps)
                 restore_envoy(pair, cm:turn_number())
             end
             if deps.actions.blocked or pending or active or ruler.awaiting[target] then
-                return report("Воля Тзинча", { "Принуждение доступно перед новой сделкой, когда действия разрешены." })
+                return report(tr("Воля Тзинча", "Tzeentch's will"), { tr("Принуждение доступно перед новой сделкой, когда действия разрешены.", "Compulsion is available before a new deal when actions are enabled.") })
             end
             cheat = { target = target, turn = cm:turn_number(), campaign = state.data }
-            return report("Воля Тзинча", { "Следующая реплика для «" .. label(target)
-                .. "» получит принудительное согласие. Сформулируй условия сделки. /cheat off — отмена." })
+            return report(tr("Воля Тзинча", "Tzeentch's will"), { tr("Следующая реплика для «", "Your next message to “") .. label(target)
+                .. tr("» получит принудительное согласие. Сформулируй условия сделки. /cheat off — отмена.", "” will compel agreement. State the deal's terms. /cheat off cancels.") })
         end
         if command.cmd ~= "mask" then
             local result = original_command(command)
@@ -1203,7 +1210,7 @@ function mask.install(deps)
             return result
         end
         if cm:get_local_faction_name(true) ~= changeling then
-            return report("Маска", { "Режим доступен в кампании Перевёртыша." })
+            return report(tr("Маска", "Mask"), { tr("Режим доступен в кампании Перевёртыша.", "This mode is available in The Changeling's campaign.") })
         end
         local text = trim_line(command.text)
         local split = 1
@@ -1212,21 +1219,21 @@ function mask.install(deps)
         local argument = trim_line(u8.sub(text, split + 1))
         if mode == "debug" then
             if argument ~= "" and argument ~= "on" and argument ~= "off" then
-                if not preview then return report("Маска", { "Используй /mask debug или /mask debug off." }) end
+                if not preview then return report(tr("Маска", "Mask"), { tr("Используй /mask debug или /mask debug off.", "Use /mask debug or /mask debug off.") }) end
                 return
             end
             if argument == "off" then trace_ui("debug", "off") end
             debug_ui = argument ~= "off"
             if debug_ui then trace_ui("debug", "on") end
             if not preview then
-                return report("Маска", { debug_ui and "Диагностика включена. Ищи TH|MASK|UI| в журнале игры."
-                    or "Диагностика выключена." })
+                return report(tr("Маска", "Mask"), { debug_ui and tr("Диагностика включена. Ищи TH|MASK|UI| в журнале игры.", "Diagnostics enabled. Look for TH|MASK|UI| in the game log.")
+                    or tr("Диагностика выключена.", "Diagnostics disabled.") })
             end
             return
         end
         if mode == "preview" then
             if preview_control then return preview_control(argument) end
-            return report("Маска", { "Панель предпросмотра недоступна." })
+            return report(tr("Маска", "Mask"), { tr("Панель предпросмотра недоступна.", "The preview panel is unavailable.") })
         end
         if preview then return end
         if mode == "on" or mode == "off" then
@@ -1236,17 +1243,17 @@ function mask.install(deps)
                 return ruler.show_conversation(ruler.counterpart)
             end
         end
-        if not can_use_mask() then return report("Маска", { "Режим выключен. Нажми «Надеть маску», чтобы включить его." }) end
+        if not can_use_mask() then return report(tr("Маска", "Mask"), { tr("Режим выключен. Нажми «Надеть маску», чтобы включить его.", "This mode is disabled. Click Wear mask to enable it.") }) end
         if mode == "explain" or mode == "withdraw" or mode == "insist" or mode == "confirm" then
             return answer_pending(mode, argument)
         end
         log("trace: mask status form lookup")
         local form, reason = selected_form()
         log("trace: mask status text")
-        local status = form and ("Облик: " .. display_name(form.faction,ruler.identity(form.faction)))
-            or (reason or "Облик не выбран. Переговоры идут от лица Перевёртыша.")
+        local status = form and (tr("Облик: ", "Disguise: ") .. display_name(form.faction,ruler.identity(form.faction)))
+            or (reason or tr("Облик не выбран. Переговоры идут от лица Перевёртыша.", "No disguise selected. Negotiating as The Changeling."))
         log("trace: mask status display")
-        report("Маска", { status, "Нажми «Снять маску», чтобы вернуться к обычным переговорам." })
+        report(tr("Маска", "Mask"), { status, tr("Нажми «Снять маску», чтобы вернуться к обычным переговорам.", "Click Remove mask to return to ordinary negotiations.") })
     end
 
     local function observe_after(callback)
@@ -1285,31 +1292,31 @@ function mask.install(deps)
             local scene = preview.scene
             local check = scene == "check" or scene == "envoy"
             local direct = scene == "direct"
-            local line = check and "Я не откажусь от власти, пока ты не объяснишь, почему изменились условия."
-                or "Хар Ганет согласен обсудить твои условия."
-            local history = { "Предпросмотр · учебный разговор",
-                { text = "Хар Ганет сохранит владения и получит защиту Хаг Грефа.", reply = line } }
+            local line = check and tr("Я не откажусь от власти, пока ты не объяснишь, почему изменились условия.", "I will not relinquish power until you explain why the terms have changed.")
+                or tr("Хар Ганет согласен обсудить твои условия.", "Har Ganeth is willing to discuss your terms.")
+            local history = { tr("Предпросмотр · учебный разговор", "Preview · practice conversation"),
+                { text = tr("Хар Ганет сохранит владения и получит защиту Хаг Грефа.", "Har Ganeth will retain its lands and gain Hag Graef's protection."), reply = line } }
             local data = {
                 preview = true, masked = not direct,
-                identity = direct and "Перевёртыш" or "Малус Тёмный Клинок",
-                faction = direct and "Обманщики" or "Хаг Греф",
+                identity = direct and tr("Перевёртыш", "The Changeling") or tr("Малус Тёмный Клинок", "Malus Darkblade"),
+                faction = direct and tr("Обманщики", "The Deceivers") or tr("Хаг Греф", "Hag Graef"),
                 attitude = scene == "deal" and 28 or -32,
-                history = history, detail = { "Торговое соглашение действует." }, notice = {},
+                history = history, detail = { tr("Торговое соглашение действует.", "Trade agreement active.") }, notice = {},
             }
             if scene == "deal" or check then
                 data.pending = { checking = check, line = line }
-                data.deal = "Конфедерация\nХар Ганет → Хаг Греф"
-                if check then data.detail = { "Двор требует объяснить расхождение с прежними договорённостями." } end
+                data.deal = tr("Конфедерация\nХар Ганет → Хаг Греф", "Confederation\nHar Ganeth → Hag Graef")
+                if check then data.detail = { tr("Двор требует объяснить расхождение с прежними договорённостями.", "The court demands an explanation for the discrepancy with earlier agreements.") } end
                 if scene == "envoy" then
                     data.envoy_turn = preview.turn + 2
-                    data.detail[#data.detail + 1] = "Посланник вернётся на ходу " .. data.envoy_turn .. "."
+                    data.detail[#data.detail + 1] = tr("Посланник вернётся на ходу ", "The envoy returns on turn ") .. data.envoy_turn .. "."
                 end
             elseif scene == "exposed" then
                 data.blocked = preview.turn + 5
-                history[#history + 1] = "Облик раскрыт. Сделка отменена."
-                data.detail = { "Двор сверил личность с настоящим правителем." }
+                history[#history + 1] = tr("Облик раскрыт. Сделка отменена.", "Disguise exposed. Deal cancelled.")
+                data.detail = { tr("Двор сверил личность с настоящим правителем.", "The court verified the identity with the true ruler.") }
             elseif scene == "complete" then
-                history[#history + 1] = "Конфедерация заключена · Хар Ганет вошёл в Хаг Греф."
+                history[#history + 1] = tr("Конфедерация заключена · Хар Ганет вошёл в Хаг Греф.", "Confederation concluded · Har Ganeth joined Hag Graef.")
             end
             if preview.notice then data.notice[1] = preview.notice end
             trace_ui("preview", scene)
@@ -1324,16 +1331,16 @@ function mask.install(deps)
                 if item == scene then known = true; break end
             end
             if not known then
-                local help = "Режимы: direct, talk, deal, check, envoy, exposed, complete, off."
+                local help = tr("Режимы: direct, talk, deal, check, envoy, exposed, complete, off.", "Modes: direct, talk, deal, check, envoy, exposed, complete, off.")
                 if preview then preview.notice = help; return draw_preview() end
-                return report("Маска", { help })
+                return report(tr("Маска", "Mask"), { help })
             end
             if not preview then
                 if active or (ruler.awaiting and ruler.awaiting[ruler.counterpart]) then
-                    return report("Маска", { "Дождись ответа собеседника, затем открой предпросмотр." })
+                    return report(tr("Маска", "Mask"), { tr("Дождись ответа собеседника, затем открой предпросмотр.", "Wait for the ruler's reply before opening the preview.") })
                 end
                 local draft = panel.begin_preview()
-                if not draft then return report("Маска", { "Не удалось открыть предпросмотр." }) end
+                if not draft then return report(tr("Маска", "Mask"), { tr("Не удалось открыть предпросмотр.", "Could not open the preview.") }) end
                 button_action, draw_request = nil, nil
                 ui.pending_accept = nil
                 preview = { target = ruler.counterpart, turn = cm:turn_number(), campaign = state.data,
@@ -1361,13 +1368,13 @@ function mask.install(deps)
                 return preview_control(scene == "deal" and "complete" or "envoy")
             elseif mode == "withdraw" then
                 preview.scene = "talk"
-                preview.notice = "Учебное предложение отозвано."
+                preview.notice = tr("Учебное предложение отозвано.", "Practice offer withdrawn.")
             elseif mode == "explain" then
                 if trim_line(panel.take_text()) == "" then
-                    preview.notice = "Введи учебное объяснение."
+                    preview.notice = tr("Введи учебное объяснение.", "Enter a practice explanation.")
                 else
                     preview.scene = "talk"
-                    preview.notice = "Двор принял учебное объяснение."
+                    preview.notice = tr("Двор принял учебное объяснение.", "The court accepted the practice explanation.")
                 end
             end
             return draw_preview()
@@ -1423,7 +1430,7 @@ function mask.install(deps)
                 if command == "mask" then
                     ruler.handle_command({ cmd = "mask", text = argument })
                 elseif typed ~= "" then
-                    preview.notice = "Учебная реплика принята."
+                    preview.notice = tr("Учебная реплика принята.", "Practice message accepted.")
                     draw_preview()
                 end
                 return false
@@ -1567,7 +1574,7 @@ function mask.install(deps)
         function(context) return context:faction():name() == changeling end,
         resolve_envoys, true)
     queue_refresh()
-    log("installed (cached form reader; advanced diplomacy)")
+    log("installed test.19 (RU/EN interface; cached form reader; advanced diplomacy)")
 end
 
 return mask

@@ -12,6 +12,10 @@ local labels = { "regard", "status", "deal_heading", "ledger_heading", "hint" }
 
 function panel.new(deps)
     local ui, ruler = deps.ui, deps.ruler
+    local function tr(ru, en)
+        local language = deps.lang or TALKHAMMER_LANG
+        return language and language.code == "ru" and ru or en
+    end
     if not ui or not ui.show_history then return end
     local u8 = deps.u8 or TALKHAMMER_U8
     local components, shown, root = {}, {}
@@ -77,13 +81,13 @@ function panel.new(deps)
             view.release_speak()
         end
         local checking = decision == "check" or decision == "envoy"
-        set_button("toggle", available and (enabled and "Снять маску" or "Надеть маску") or nil)
-        set_button("explain", checking and "Отправить объяснение" or nil)
-        set_button("withdraw", checking and "Отозвать предложение" or (decision == "confirm" and "Отказаться" or nil))
-        set_button("insist", decision == "check" and "Настоять" or nil)
-        set_button("confirm", decision == "confirm" and "Подтвердить" or nil)
-        set_button("preview_next", preview and "Далее" or nil)
-        set_button("preview_exit", preview and "Выйти" or nil)
+        set_button("toggle", available and (enabled and tr("Снять маску", "Remove mask") or tr("Надеть маску", "Wear mask")) or nil)
+        set_button("explain", checking and tr("Отправить объяснение", "Send explanation") or nil)
+        set_button("withdraw", checking and tr("Отозвать предложение", "Withdraw offer") or (decision == "confirm" and tr("Отказаться", "Decline") or nil))
+        set_button("insist", decision == "check" and tr("Настоять", "Insist") or nil)
+        set_button("confirm", decision == "confirm" and tr("Подтвердить", "Confirm") or nil)
+        set_button("preview_next", preview and tr("Далее", "Next") or nil)
+        set_button("preview_exit", preview and tr("Выйти", "Exit") or nil)
     end
 
     function view.command(id)
@@ -172,12 +176,12 @@ function panel.new(deps)
     end
 
     function view.render(data)
-        local label = data.preview and "Ведьма Хелеброн" or (deps.display_name and deps.display_name(data.target) or ruler.label_for(data.target))
+        local label = data.preview and tr("Ведьма Хелеброн", "Crone Hellebron") or (deps.display_name and deps.display_name(data.target) or ruler.label_for(data.target))
         local checking = data.pending and data.pending.checking
         local envoy_turn = data.envoy_turn
         local has_deal = ui.set_deal and (not ui.has_deal or ui.has_deal())
         local has_ledger = ui.set_ledger and (not ui.has_ledger or ui.has_ledger())
-        local author = data.identity or "Перевёртыш"
+        local author = data.identity or tr("Перевёртыш", "The Changeling")
         local from, reply = coloured("you", author .. " — "), coloured("ruler", label .. " — ")
         local lines = {}
         for _, entry in ipairs(data.history) do
@@ -191,11 +195,11 @@ function panel.new(deps)
             lines[#lines + 1] = ""
         end
         if data.speech then append(lines, from .. data.speech) end
-        if data.waiting then lines[#lines + 1] = label .. " обдумывает ответ…" end
+        if data.waiting then lines[#lines + 1] = label .. tr(" обдумывает ответ…", " is considering a reply…") end
         if data.pending then
             append(lines, reply .. data.pending.line)
         end
-        if #lines == 0 then lines[1] = data.fallback or "Введи реплику и нажми «Сказать»." end
+        if #lines == 0 then lines[1] = data.fallback or tr("Введи реплику и нажми «Сказать».", "Enter a message and click Speak.") end
         for _, note in ipairs(data.notice) do append(lines, note) end
         if not has_deal then append(lines, data.deal) end
         if not has_ledger then
@@ -216,7 +220,7 @@ function panel.new(deps)
             if identity and data.faction and not u8.index_of(identity, data.faction) then
                 identity = identity .. " · " .. data.faction
             end
-            ui.set_sub(identity and ("От имени: " .. identity) or "Выбери облик правителя")
+            ui.set_sub(identity and (tr("От имени: ", "Speaking as: ") .. identity) or tr("Выбери облик правителя", "Select a ruler's disguise"))
         end
         if data.preview and ui.set_image then
             ui.set_image("crest")
@@ -227,9 +231,9 @@ function panel.new(deps)
             ui.set_image("crest", facts.crest)
             ui.set_image("portrait", facts.portrait)
         end
-        local status = data.blocked and ("Облик раскрыт · сделки с хода " .. data.blocked)
-            or (envoy_turn and ("Посланник в пути · ответ на ходу " .. envoy_turn))
-            or (checking and "Двор требует объяснений") or (data.pending and "Ожидает подтверждения") or nil
+        local status = data.blocked and (tr("Облик раскрыт · сделки с хода ", "Disguise exposed · deals from turn ") .. data.blocked)
+            or (envoy_turn and (tr("Посланник в пути · ответ на ходу ", "Envoy travelling · reply on turn ") .. envoy_turn))
+            or (checking and tr("Двор требует объяснений", "The court demands an explanation")) or (data.pending and tr("Ожидает подтверждения", "Awaiting confirmation")) or nil
         view.controls(true, data.masked ~= false,
             data.pending and (envoy_turn and "envoy" or checking and "check" or "confirm") or "talk", data.preview)
         use_header(components.regard ~= nil)
@@ -239,18 +243,18 @@ function panel.new(deps)
             attitude = (data.attitude < 0 and points > 0 and "-" or "") .. points
         end
         if components.regard then
-            set_label("regard", data.faction and ("Отношение к " .. data.faction .. " · " .. attitude))
+            set_label("regard", data.faction and (tr("Отношение к ", "Attitude towards ") .. data.faction .. " · " .. attitude))
             set_label("status", status)
         elseif ui.set_badge then
-            ui.set_badge("att", "ОТНОШЕНИЕ\n" .. attitude)
-            ui.set_badge("reg", data.blocked and "Облик раскрыт" or "")
+            ui.set_badge("att", tr("ОТНОШЕНИЕ\n", "ATTITUDE\n") .. attitude)
+            ui.set_badge("reg", data.blocked and tr("Облик раскрыт", "Disguise exposed") or "")
             ui.set_badge("mood", status or "")
         end
-        set_label("deal_heading", has_deal and "На столе" or nil)
-        local detail_heading = envoy_turn and "Проверка личности" or checking and "Что заметил двор" or "Этот разговор"
+        set_label("deal_heading", has_deal and tr("На столе", "On the table") or nil)
+        local detail_heading = envoy_turn and tr("Проверка личности", "Identity check") or checking and tr("Что заметил двор", "Court's observations") or tr("Этот разговор", "This conversation")
         set_label("ledger_heading", has_ledger and detail_heading or nil)
-        set_label("hint", data.blocked and "Сними маску, чтобы продолжить разговор."
-            or checking and "Обоснуй предложение или предложи другие условия." or nil)
+        set_label("hint", data.blocked and tr("Сними маску, чтобы продолжить разговор.", "Remove the mask to continue the conversation.")
+            or checking and tr("Обоснуй предложение или предложи другие условия.", "Justify the proposal or offer different terms.") or nil)
         if (data.pending or data.blocked) and ui.speak_btn then
             pcall(function()
                 if ui.speak_btn:Visible() then
@@ -261,8 +265,8 @@ function panel.new(deps)
         else
             view.release_speak()
         end
-        local deal = data.deal or "Условий сделки пока нет."
-        if has_deal then ui.set_deal(components.deal_heading and deal or "На столе\n" .. deal) end
+        local deal = data.deal or tr("Условий сделки пока нет.", "No deal terms yet.")
+        if has_deal then ui.set_deal(components.deal_heading and deal or tr("На столе\n", "On the table\n") .. deal) end
         local ledger_shown
         if has_ledger then
             local detail = table.concat(data.detail, "\n")

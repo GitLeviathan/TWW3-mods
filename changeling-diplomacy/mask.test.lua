@@ -115,7 +115,10 @@ local parley = { apply = function(action, from, to)
     if action == "defensive_alliance" and engine_accepts then alliances[to .. "|" .. from] = "defensive" end
     return true
 end }
-local world = { keys = { "reikland", "kislev", "gelt" },
+local faction_names = {reikland='Рейкланд', kislev='Кислев', gelt='Гельт', reikland_enemy='Враг Рейкланда',
+    bystander='Наблюдатель', military_ally='Военный союзник', defensive_ally='Оборонительный союзник'}
+local function localized(key) return faction_names[key] or 'Неизвестная фракция' end
+local world = { name_of=localized, keys = { "reikland", "kislev", "gelt" },
     factions = { reikland = { leader_subtype = "emp_karl_franz" }, kislev = { leader_subtype = "ksl_katarin", subculture = "emp" }, gelt = { subculture = "emp" }, reikland_enemy = {} },
     exists = function(key) return factions[key] or key == "reikland_enemy" end,
     resolve = function(name) if name == "Enemy" then return "reikland_enemy" end end, attitude = function() return masked_attitude end }
@@ -191,6 +194,7 @@ local u8 = TALKHAMMER_U8 or {
     sub = native_sub, lower = string.lower,
 }
 local install_deps={
+    lang = {code="ru", rule=function() return "Use Russian." end},
     u8 = u8, cm = cm, core = core, context_value = value, ruler = ruler, state = state, actions = actions,
     world = world, parley = parley, orders = orders, p2 = p2, exposure = exposure, ui = ui, panel = panel,
     json = { decode = function(content) return content end },
@@ -218,7 +222,7 @@ ruler.handle_command({ cmd = "mask", text = " \t" })
 string.find, string.match = native_find, native_match
 assert(context_reads == reads_before, "/mask queried game UI contexts inside diplomacy")
 assert(#faction_reads == 1 and faction_reads[1] == "reikland", "/mask read unrelated live factions")
-assert(last:find('Облик:',1,true) and last:find('reikland',1,true) and not last:find('emp_karl_franz',1,true),
+assert(last:find('Облик:',1,true) and last:find('Рейкланд',1,true) and not last:find('emp_karl_franz',1,true),
     'Mask status names the equipped ruler without a machine subtype')
 
 dispatch("ComponentLClickUp", "button_shapeshift")
@@ -430,15 +434,15 @@ assert_pair("war", "gelt", "reikland_enemy")
 ruler.talk_to("gelt", "Kislev will join your war. [цель: Enemy]")
 assert(has_outcome("join_recipient_war"), "The visitor cannot join the recipient war")
 reply("join_recipient_war")
-assert(last:find("Вступает в войну — kislev", 1, true)
-    and last:find("На стороне — gelt", 1, true) and last:find("Против — reikland_enemy", 1, true))
+assert(last:find("Вступает в войну — Кислев", 1, true)
+    and last:find("На стороне — Гельт", 1, true) and last:find("Против — Враг Рейкланда", 1, true))
 mask_command("confirm")
 assert_pair("war", "kislev", "reikland_enemy")
 wars["gelt|reikland_enemy"] = false
 ruler.talk_to("gelt", "Join our war. [цель: Enemy]")
 assert(has_outcome("join_visitor_war"), "The recipient cannot join the visitor war")
 reply("join_visitor_war")
-assert(last:find("Вступает в войну — gelt", 1, true) and last:find("На стороне — kislev", 1, true))
+assert(last:find("Вступает в войну — Гельт", 1, true) and last:find("На стороне — Кислев", 1, true))
 mask_command("confirm")
 assert_pair("war", "gelt", "reikland_enemy")
 
@@ -476,7 +480,7 @@ assert_pair("confederation", "kislev", "gelt")
 absorbed.gelt = nil
 ruler.talk_to("gelt", "Kislev will join your confederation.")
 reply("join_confederation")
-assert(last:find("Поглощает — gelt", 1, true) and last:find("Входит в состав — kislev", 1, true))
+assert(last:find("Поглощает — Гельт", 1, true) and last:find("Входит в состав — Кислев", 1, true))
 mask_command("confirm")
 assert_pair("confederation", "gelt", "kislev")
 
@@ -592,7 +596,7 @@ assert(#bonuses == 1, "Reusing the response command applied the penalty twice")
 
 state.data = copy_save(state.data)
 negotiate("defensive_ally", "Sign a pact.", "non_aggression")
-assert(not applied and last:find("gelt", 1, true), "A defensive ally lost its warning after reloading the save")
+assert(not applied and last:find(localized("gelt"), 1, true), "A defensive ally lost its warning after reloading the save")
 dismiss_narration()
 mask_command("withdraw")
 negotiate("bystander", "Sign a pact.", "non_aggression")
@@ -605,7 +609,7 @@ assert(not exposure.pair(state.data, exposure.form_key({ subtype = form, faction
 for _, identity in ipairs({ { "ksl_katarin", "kislev" }, { "emp_karl_franz", "reikland" } }) do
     change_form(identity[1], identity[2])
     negotiate("military_ally", "Sign a pact.", "non_aggression")
-    assert(not applied and last:find("gelt", 1, true), "A military ally was not warned about both forms")
+    assert(not applied and last:find(localized("gelt"), 1, true), "A military ally was not warned about both forms")
     dismiss_narration()
     mask_command("insist")
     assert_pair("non_aggression", "military_ally", owner)
@@ -762,9 +766,9 @@ do
     assert(facts.portrait:find("hef_alarielle_campaign_0.png", 1, true)
         and facts.crest == "ui/flags/wh2_main_hef_avelorn/mon_256.png")
 end
-assert(native_draws == 0 and ui_portrait == "gelt-portrait" and ui_sub:find(owner, 1, true),
+assert(native_draws == 0 and ui_portrait == "gelt-portrait" and ui_sub:find(localized(owner), 1, true),
     "Opening a masked audience used the ordinary conversation view")
-assert(buttons.th_mask_regard.visible and buttons.th_mask_regard.text:find(owner, 1, true)
+assert(buttons.th_mask_regard.visible and buttons.th_mask_regard.text:find(localized(owner), 1, true)
     and buttons.th_mask_regard.text:find("-20", 1, true), "The header must tie the attitude to the masked faction")
 assert(ui_sub:find("От имени:", 1, true) and buttons.th_mask_deal_heading.visible,
     "The active speaker and deal heading belong to the masked view")
@@ -772,7 +776,7 @@ for _, example in ipairs({ { 181.24761962891, "181" }, { -19.6, "-20" }, { -0.1,
     masked_attitude = example[1]
     ruler.show_conversation("gelt")
     ruler.tick()
-    assert(buttons.th_mask_regard.text == "Отношение к " .. owner .. " · " .. example[2],
+    assert(buttons.th_mask_regard.text == "Отношение к " .. localized(owner) .. " · " .. example[2],
         "The masked header must show the rounded attitude or a dash")
 end
 masked_attitude = -20
@@ -794,7 +798,7 @@ assert(ui_lines:find("Legacy conversation", 1, true), "The panel dropped the old
 change_form("ksl_katarin", "kislev")
 ruler.tick()
 assert(not ui_lines:find("Masked greeting.", 1, true), "Switching masks exposed another mask's conversation")
-assert(ui_sub == "От имени: kislev", "The header kept the previous speaker after changing masks")
+assert(ui_sub == "От имени: Кислев", "The header kept the previous speaker after changing masks")
 
 local function click(button)
     dispatch("ComponentLClickUp", "th_mask_" .. button)
@@ -811,12 +815,12 @@ ruler.press_accept()
 assert(native_accepts == 1)
 click("toggle")
 assert(native_draws == 1 and not ui_accept and buttons.th_mask_toggle.text == "Снять маску")
-assert(ui_sub == "От имени: kislev")
+assert(ui_sub == "От имени: Кислев")
 
 prepare_peace_reversal("gelt")
 ruler.tick()
 assert(buttons.th_mask_explain.visible and buttons.th_mask_withdraw.visible and buttons.th_mask_insist.visible)
-assert(ui_deal:find("Объявляет войну — " .. owner, 1, true), "The panel did not show what the player was asked to confirm")
+assert(ui_deal:find("Объявляет войну — " .. localized(owner), 1, true), "The panel did not show what the player was asked to confirm")
 assert(not ui_lines:find("Объявляет войну — ", 1, true) and not buttons.speak.visible,
     "The check must leave the terms in the right column and use the explanation action")
 assert(ui_lines:find("I have questions about this.", 1, true) and not ui_ledger:find("I have questions about this.", 1, true),
@@ -898,7 +902,7 @@ ruler.tick()
 negotiate("gelt", "Declare war on us.", "war")
 assert(not applied, "A declaration of war reached the engine before the player confirmed")
 ruler.tick()
-assert(ui_deal:find("Объявляет войну — gelt", 1, true) and ui_deal:find("Цель — " .. owner, 1, true),
+assert(ui_deal:find("Объявляет войну — Гельт", 1, true) and ui_deal:find("Цель — " .. localized(owner), 1, true),
     "The card did not name the attacker and defender")
 assert(buttons.th_mask_confirm.visible and buttons.th_mask_confirm.text == "Подтвердить"
     and buttons.th_mask_withdraw.text == "Отказаться"
@@ -908,7 +912,7 @@ assert(not applied and not buttons.th_mask_confirm.visible, "Rejecting a card di
 
 negotiate("gelt", "We declare war.", "declare_war")
 ruler.tick()
-assert(ui_deal:find("Объявляет войну — " .. owner, 1, true) and ui_deal:find("Цель — gelt", 1, true))
+assert(ui_deal:find("Объявляет войну — " .. localized(owner), 1, true) and ui_deal:find("Цель — Гельт", 1, true))
 click("confirm")
 assert_pair("war", owner, "gelt")
 assert(#applied_actions == 1 and not buttons.th_mask_confirm.visible)
@@ -920,15 +924,15 @@ wars["gelt|reikland_enemy"], wars[owner .. "|reikland_enemy"] = false, false
 negotiate("gelt", "Attack Enemy and grant us passage. [цель: Enemy]", { "attack_third", "military_access" })
 ruler.tick()
 assert(not applied and not access["gelt|" .. owner], "A term escaped the card's confirmation")
-assert(ui_deal:find("Цель — reikland_enemy", 1, true) and ui_deal:find("Военный доступ", 1, true))
+assert(ui_deal:find("Цель — Враг Рейкланда", 1, true) and ui_deal:find("Военный доступ", 1, true))
 wars["gelt|reikland_enemy"] = true
 click("confirm")
 assert(not applied and not access["gelt|" .. owner], "A stale war card applied another term of its package")
 
 negotiate("gelt", "Enter our confederation.", "confederate")
 ruler.tick()
-assert(not applied and ui_deal:find("Поглощает — " .. owner, 1, true)
-    and ui_deal:find("Входит в состав — gelt", 1, true))
+assert(not applied and ui_deal:find("Поглощает — " .. localized(owner), 1, true)
+    and ui_deal:find("Входит в состав — Гельт", 1, true))
 dispatch("ComponentLClickUp", "th_mask_confirm")
 turn = turn + 1
 ruler.tick()
@@ -994,7 +998,7 @@ local summary_form = exposure.form_key({ subtype = form, faction = owner })
 exposure.warn(state.data, "gelt", { summary_form }, "bystander", turn)
 ruler.show_conversation("gelt")
 ruler.tick()
-assert(not ui_ledger:find("bystander", 1, true), "The summary exposed a warning the court had not announced")
+assert(not ui_ledger:find(localized("bystander"), 1, true), "The summary exposed a warning the court had not announced")
 pacts["gelt|" .. owner] = nil
 ruler.talk_to("gelt", "Sign a pact.")
 ruler.tick()
@@ -1011,21 +1015,21 @@ assert(not exposure.pair(state.data, summary_form, "gelt").warning.seen, "A fail
 ledger_ok = true
 ruler.show_conversation("gelt")
 ruler.tick()
-assert(ui_ledger:find("bystander", 1, true) and not ui_ledger:find("доступ для фракции облика", 1, true),
+assert(ui_ledger:find(localized("bystander"), 1, true) and not ui_ledger:find("доступ для фракции облика", 1, true),
     "The live check did not take priority over the summary")
 click("withdraw")
-assert(ui_ledger:find("bystander", 1, true) and ui_ledger:find("доступ для фракции облика", 1, true)
+assert(ui_ledger:find(localized("bystander"), 1, true) and ui_ledger:find("доступ для фракции облика", 1, true)
     and ui_lines:find("Предложение отозвано", 1, true), "The summary did not return with the seen warning")
 state.data = copy_save(state.data)
 ruler.show_conversation("gelt")
 ruler.tick()
-assert(ui_ledger:find("bystander", 1, true), "A disclosed warning was forgotten after loading")
+assert(ui_ledger:find(localized("bystander"), 1, true), "A disclosed warning was forgotten after loading")
 
 exposure.warn(state.data, "gelt", { summary_form }, "military_ally", turn + 1)
 turn = turn + 1
 ruler.show_conversation("gelt")
 ruler.tick()
-assert(not ui_ledger:find("bystander", 1, true) and not ui_ledger:find("military_ally", 1, true),
+assert(not ui_ledger:find(localized("bystander"), 1, true) and not ui_ledger:find(localized("military_ally"), 1, true),
     "Replacing a warning exposed the new source before the court named it")
 local summary_pair = exposure.pair(state.data, summary_form, "gelt")
 exposure.mark_warning_seen(summary_pair, turn, "military_ally")
@@ -1039,7 +1043,7 @@ assert(not ui_ledger:find("105", 1, true), "The summary leaked an exposure from 
 change_form("ksl_katarin", "kislev")
 turn = 106
 ruler.tick()
-assert(not ui_ledger:find("105", 1, true) and not ui_ledger:find("military_ally", 1, true),
+assert(not ui_ledger:find("105", 1, true) and not ui_ledger:find(localized("military_ally"), 1, true),
     "The summary showed an expired block or warning")
 
 state.data, pacts["gelt|" .. owner] = {}, nil
@@ -1057,7 +1061,7 @@ assert(not exposure.known_warning(exposure.pair(state.data, summary_form, "gelt"
 mask_command("insist")
 ruler.tick()
 ruler.tick()
-assert(ui_lines:find("bystander", 1, true) and ui_ledger:find("bystander", 1, true)
+assert(ui_lines:find(localized("bystander"), 1, true) and ui_ledger:find(localized("bystander"), 1, true)
     and ui_ledger:find("Облик раскрыт", 1, true), "A warning shown in the exposure result was not recorded")
 dismiss_narration()
 
@@ -1081,8 +1085,8 @@ assert(has_outcome("become_vassal") and has_outcome("vassalize"), "Vassalage was
 applied = nil
 reply("become_vassal")
 ruler.tick()
-assert(not applied and ui_deal:find("Сюзерен — gelt", 1, true)
-    and ui_deal:find("Вассал — " .. owner, 1, true), "Offering submission skipped or misstated its confirmation")
+assert(not applied and ui_deal:find("Сюзерен — Гельт", 1, true)
+    and ui_deal:find("Вассал — " .. localized(owner), 1, true), "Offering submission skipped or misstated its confirmation")
 click("confirm")
 assert_pair("vassal", "gelt", owner)
 assert(masters[owner] == "gelt" and not masters.gelt)
@@ -1093,7 +1097,7 @@ reply("none")
 masters[owner] = nil
 negotiate("gelt", "Станьте нашими вассалами.", "vassalize")
 ruler.tick()
-assert(not applied and ui_deal:find("Сюзерен — " .. owner, 1, true) and ui_deal:find("Вассал — gelt", 1, true))
+assert(not applied and ui_deal:find("Сюзерен — " .. localized(owner), 1, true) and ui_deal:find("Вассал — Гельт", 1, true))
 click("withdraw")
 assert(not applied and not masters.gelt)
 negotiate("gelt", "Станьте нашими вассалами и подпишем пакт.", { "vassalize", "non_aggression" })
@@ -1174,7 +1178,7 @@ do
         dismiss_narration()
         ruler.tick()
         assert(not applied and pacts[deal_key] and ui_ledger:find("посланник", 1, true)
-            and ui_ledger:find(owner, 1, true), "A suspicious court with a trade route did not send an envoy")
+            and ui_ledger:find(localized(owner), 1, true), "A suspicious court with a trade route did not send an envoy")
     end
 
     turn = 160
@@ -1310,5 +1314,47 @@ do
         'Mask transcript headers and identity subtitle use localized display names')
     assert(rendered:find('Ответ остаётся прежним.',1,true),'Display localization must not rewrite ruler speech')
     world.name_of,world.leader_name=original_name,original_leader
+end
+do
+    install_deps.lang={code='en'}
+    mask_command('preview check')
+    ruler.tick()
+    assert(buttons.th_mask_toggle.text=='Remove mask', 'English mask toggle was not localized')
+    assert(buttons.th_mask_explain.text=='Send explanation', 'English explanation button was not localized')
+    assert(ui_sub:find('Speaking as:',1,true) and ui_lines:find('Preview',1,true), 'English preview text missing')
+    assert(ui_ledger:find('court',1,true), 'English check details missing')
+    click('preview_exit')
+    install_deps.lang={code='unknown'}
+    mask_command('preview talk'); ruler.tick()
+    assert(buttons.th_mask_toggle.text=='Remove mask', 'Unknown language must fall back to English')
+    click('preview_exit')
+    install_deps.lang=nil
+    TALKHAMMER_LANG=nil
+    mask_command('preview talk'); ruler.tick()
+    assert(buttons.th_mask_toggle.text=='Remove mask', 'Absent language must fall back to English')
+    TALKHAMMER_LANG={code='ru'}
+    mask_command('preview talk'); ruler.tick()
+    assert(buttons.th_mask_toggle.text=='Снять маску', 'Late Russian language must replace fallback')
+    click('preview_exit')
+    TALKHAMMER_LANG=nil
+    for _, sample in ipairs({
+        {'en', 'Non-aggression pact concluded.', 'recent peace', 'Declaring war'},
+        {'ru', 'Заключён договор о ненападении.', 'недавнего мира', 'Объявляет войну'},
+    }) do
+        install_deps.lang={code=sample[1]}
+        state.data={}
+        turn=turn+100
+        at_war=false
+        pacts['gelt|reikland']=nil
+        change_form('emp_karl_franz', 'reikland')
+        ruler.select('gelt'); ruler.show_conversation('gelt')
+        negotiate('gelt', 'Sign a pact.', 'non_aggression')
+        ruler.tick()
+        assert(ui_lines:find(sample[2],1,true), 'Outcome labels must follow the current language')
+        prepare_peace_reversal('gelt'); ruler.tick()
+        assert(ui_ledger:find(sample[3],1,true) and ui_deal:find(sample[4],1,true),
+            'Evidence and deal terms must follow the current language')
+        mask_command('withdraw'); ruler.tick()
+    end
 end
 print("Mask diplomacy tests passed")

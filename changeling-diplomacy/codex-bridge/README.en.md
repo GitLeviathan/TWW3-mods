@@ -24,6 +24,6 @@ The bridge uses that sign-in over HTTPS. Its connection settings apply only to C
 
 To return to Player2, close the bridge window and start the standard Companion. Do not run both bridges against the same game folder at once.
 
-This guide does not translate the mod's custom in-game labels. Voice work is deferred in the current mod documentation.
+The Mask supports Russian and English custom labels using TalkHammer's language selection. Voice work is deferred in the current mod documentation.
 
 [English Mask guide](../README.en.md) · [All Changeling mods](../../docs/changeling-mods.en.md)

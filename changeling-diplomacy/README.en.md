@@ -31,11 +31,11 @@ Requires the original TalkHammer and a working dialogue bridge. The submod must 
 
 ## Language
 
-This is an English guide and Workshop description. It does not translate the mod's in-game interface; some custom labels remain Russian. English button names in this text describe their function.
+Mask labels, buttons, tooltips, statuses and messages support Russian and English using TalkHammer's language selection. An unknown language falls back to English. Dialogue language remains governed by TalkHammer's dialogue rules and the player's message language.
 
 ## Current status
 
-Mask test.18 is recorded as installed, with offline checks completed. Its latest Russian labels and appearance still need confirmation in a campaign. Voice work is deferred and is not included in the current implementation.
+Mask test.19 adds RU/EN interface support. Installation and campaign testing of this build are deferred at the user's request. Voice work is deferred and is not included in the current implementation.
 
 ## Building and checks
 
@@ -45,7 +45,7 @@ Run from the repository root with Node.js 24+ and the game installed:
 node changeling-diplomacy/build.mjs "path/to/talkhammer.pack"
 ```
 
-Exact check commands, asset preparation, detailed rules and previous build history are preserved in the [technical documentation (Russian)](DEVELOPMENT.md). This is a documentation update; no new game pack was built.
+Exact check commands, asset preparation, detailed rules and previous build history are preserved in the [technical documentation (Russian)](DEVELOPMENT.md). See the [runtime language release notes](../docs/changeling-runtime-english.md) for the new builds.
 
 [English Workshop description](steam-workshop-description.en.txt) · [All Changeling mods](../docs/changeling-mods.en.md)
 
