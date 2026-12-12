@@ -24,9 +24,9 @@ The Mask requires TalkHammer and its dialogue bridge. The other six mods do not 
 
 Each README.en.md is an English player guide. Russian guides have links to switch languages. English Workshop text is in steam-workshop-description.en.txt; Russian text remains in steam-workshop-description.txt. Paste the appropriate text into the corresponding Steam language field. These files have not been published as Workshop items.
 
-This update translates the player documentation and descriptions, not in-game custom labels. Some controls remain Russian. DEVELOPMENT.md preserves the original technical notes and build history in Russian.
+In-game custom labels also support Russian and English. Static .loc text in the staff and teleport mods uses language-specific package builds; see the [runtime language release notes](changeling-runtime-english.md). DEVELOPMENT.md preserves the original technical notes and build history in Russian.
 
-The 3D preview remains experimental: 69 records are unsupported and the visual result of test.9 is unconfirmed. Other pending campaign checks are listed in the guides. CURRENT-VERSIONS.md is a historical snapshot from 21 November, not a current installation inventory.
+The 3D preview remains experimental: 69 records are unsupported and language build test.10 retains the earlier visual limitations and its installation is deferred. Other pending campaign checks are listed in the guides. CURRENT-VERSIONS.md is a historical snapshot from 21 November, not a current installation inventory.
 
 ## Related mods
 

@@ -28,7 +28,7 @@ The fix is based on an investigation of game version 9.0.5. Game updates and cha
 
 ## Language
 
-This is an English guide and Workshop description. It does not translate the mod's in-game interface; some custom labels remain Russian. English button names in this text describe their function.
+The mod adds no custom labels or localization files: building names and descriptions come from the game and already support Russian and English. No separate language build is required.
 
 ## Current status
 
@@ -42,6 +42,10 @@ Run from the repository root with Node.js 24+ and the game installed:
 node changeling-chaos-cult-construction/build.mjs
 ```
 
-Exact check commands, asset preparation, detailed rules and previous build history are preserved in the [technical documentation (Russian)](DEVELOPMENT.md). This is a documentation update; no new game pack was built.
+Exact check commands, asset preparation, detailed rules and previous build history are preserved in the [technical documentation (Russian)](DEVELOPMENT.md). See the [runtime language release notes](../docs/changeling-runtime-english.md) for the new builds.
 
 [English Workshop description](steam-workshop-description.en.txt) · [All Changeling mods](../docs/changeling-mods.en.md)
+
+## Current game data
+
+The installed game database now already contains all 32 cult permissions. The historical builder reports that no extra rows are required; no new fix pack was built for this language update. The existing game installation was left unchanged.
