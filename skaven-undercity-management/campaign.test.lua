@@ -129,7 +129,15 @@ controls.skaven_undercity_management.stale=true;click('open')
 assert(ui_errors[#ui_errors]:find('Панель подземных городов недоступна',1,true),'An unrecoverable native panel produces an actionable error instead of successful partial render')
 expected_ui_error=false;factory_unavailable=false;controls.root.find_failure=false;click('open')
 assert(controls.umgr_queue_items.text~='','A later valid root can recover the panel')
-jobs[4].level=p..'annexation_war_camp_1'
+local raw_find=string.find
+string.find=function(value,needle,...)
+ if needle=='doomsday' or needle=='war_camp' then error('Live project warning string search did not return') end
+ return raw_find(value,needle,...)
+end
+local project_job
+for _,job in ipairs(jobs) do if job.slot==4 then project_job=job end end
+assert(project_job,'Project fixture is located by stable slot identity after inventory refresh')
+project_job.level=p..'annexation_war_camp_1'
 render_logs={};click('projects')
 assert(controls.umgr_all.text=='Только ручной выбор','Actual war-camp project must finish rendering its navigation/footer')
 local stages=table.concat(render_logs,'\n')
@@ -137,5 +145,9 @@ local warning=assert(stages:find('|row1_warning_ready|',1,true))
 local tooltip=assert(stages:find('|row1_tooltip_ready',1,true))
 assert(warning<tooltip and stages:find('|all_ready',1,true) and stages:find('|end',1,true),'Diagnostic stages distinguish warning computation, native tooltip and footer completion')
 assert(#render_logs<=64,'Rendering diagnostics have a fixed per-click budget')
+assert(controls.umgr_pick1.tooltip:find('Военный лагерь:',1,true),'War-camp warning is preserved without substring searches: '..tostring(controls.umgr_pick1.tooltip))
+project_job.level=p..'annexation_doomsday_1';click('projects')
+assert(controls.umgr_pick1.tooltip:find('Сфера Рока:',1,true),'Doomsday warning is preserved without substring searches')
+string.find=raw_find
 click('preset');assert(controls.umgr_preset_heading.visible,'Direct preset transition remains available after actual war-camp rendering')
 print('Skaven campaign: cross-tab queue, review/submit, stale jobs, partial acceptance, explicit projects, fixed presets and safe auto mode passed')

@@ -185,10 +185,12 @@ local function price_text(job)
  for key,amount in pairs(job.resources or {}) do lines[#lines+1]=amount..' '..text('pooled_resources_display_name_'..key,key) end
  return table.concat(lines,'\n')
 end
+local project_warnings={
+ wh2_dlc12_under_empire_annexation_doomsday='Сфера Рока: завершение уничтожает поселение и подземный город.',
+ wh2_dlc12_under_empire_annexation_war_camp='Военный лагерь: завершение создаёт армию, уничтожает город и может объявить войну.',
+}
 local function project_warning(b)
- if b.chain:find('doomsday',1,true) then return 'Сфера Рока: завершение уничтожает поселение и подземный город.' end
- if b.chain:find('war_camp',1,true) then return 'Военный лагерь: завершение создаёт армию, уничтожает город и может объявить войну.' end
- return 'Особый проект запускает штатное действие клана при завершении. Проверь описание здания.'
+ return project_warnings[b.chain] or 'Особый проект запускает штатное действие клана при завершении. Проверь описание здания.'
 end
 local function queue_summary()
  local f=management.forecast(selection,sites,catalog.builds,balances,false)
@@ -482,5 +484,5 @@ cm:add_first_tick_callback(function()
   core:add_listener('skaven_undercity_management_'..event,event,true,schedule_refresh,true)
  end
  if preset.mode=='auto' then cm:real_callback(drain_presets,500) end
- log('ready|test.4|'..faction_key)
+ log('ready|test.5|'..faction_key)
 end)
