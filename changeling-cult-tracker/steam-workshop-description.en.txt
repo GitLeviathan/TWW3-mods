@@ -1,0 +1,34 @@
+See where the Deceivers have taken root and where their influence can spread next. Cult Map adds available-target counters and a settlement marker toggle.
+
+[h2]Features[/h2]
+[list]
+[*]Each cult shows its eligible neighbouring settlements, with names and spread chances in a tooltip.
+[*]The province list counts shared targets only once.
+[*]ON shows cults. OFF hides blue cult icons and shows grey markers for settlements without a cult.
+[*]Grey markers also appear at the strategic map zoom level; the selected mode is saved with the campaign.
+[/list]
+
+[h2]Getting started[/h2]
+[olist]
+[*]Open the Provinces list.
+[*]Use the round button in its header to switch map modes.
+[*]Hover over a cult or province counter to inspect targets and chances. The counter is hidden when no targets are available.
+[/olist]
+
+[h2]Requirements[/h2]
+Total War: WARHAMMER III and access to the Changeling campaign. The other mods in this series are not required dependencies.
+
+[h2]Compatibility[/h2]
+The mod changes the settlement and province-list panels. Mods replacing the same panels may override its layout. Multiplayer and arbitrary map changes have not been separately tested.
+
+[h2]Language[/h2]
+This is an English guide and Workshop description. It does not translate the mod's in-game interface; some custom labels remain Russian. English button names in this text describe their function.
+
+[h2]Current status[/h2]
+Data comes from the current campaign, including existing cults. Logic checks do not confirm every icon at every zoom level and interface theme.
+
+[h2]Installing a local build[/h2]
+Local pack name: changeling_cult_tracker [Codex].pack. With the game fully closed, place it in the game's data folder and keep a backup of the version being replaced. This is a Mod pack: enable it in the mod-manager profile you use. Do not leave a second copy under the previous name.
+
+[h2]Feedback[/h2]
+For a bug report, include the game and mod versions, your active mod list, reproduction steps and a screenshot. For script errors, include the relevant log excerpt.

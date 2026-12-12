@@ -1,0 +1,33 @@
+Appear wherever the next scheme is taking shape. This mod lets armies of the Deceivers make a long jump to a settlement selected on the campaign map.
+
+[h2]Features[/h2]
+[list]
+[*]Select a settlement on the map and confirm before moving the army.
+[*]The jump uses the army's remaining movement points.
+[*]After researching the Teleportation technology, the jump no longer costs Winds of Magic.
+[/list]
+
+[h2]Getting started[/h2]
+[olist]
+[*]Select an army of the Deceivers and enter Teleport stance.
+[*]Click the small icon next to the movement stance button.
+[*]Select a settlement, check the destination and confirm the jump.
+[/olist]
+
+[h2]Requirements[/h2]
+Total War: WARHAMMER III and access to the Changeling campaign. The other mods in this series are not required dependencies.
+
+[h2]Compatibility[/h2]
+Changes to movement controls or other teleport handlers need separate compatibility checks. Support for arbitrary custom maps and multiplayer campaigns has not been confirmed.
+
+[h2]Language[/h2]
+This is an English guide and Workshop description. It does not translate the mod's in-game interface; some custom labels remain Russian. English button names in this text describe their function.
+
+[h2]Current status[/h2]
+The mechanic is implemented. This description does not certify compatibility with every mod setup.
+
+[h2]Installing a local build[/h2]
+Local pack name: changeling_teleport_range [Codex].pack. With the game fully closed, place it in the game's data folder and keep a backup of the version being replaced. This is a Mod pack: enable it in the mod-manager profile you use. Do not leave a second copy under the previous name.
+
+[h2]Feedback[/h2]
+For a bug report, include the game and mod versions, your active mod list, reproduction steps and a screenshot. For script errors, include the relevant log excerpt.

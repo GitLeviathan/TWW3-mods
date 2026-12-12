@@ -1,0 +1,33 @@
+Weave a new scheme every turn. Equipping the Trickster's Staff reduces the cooldown of nine Changing of the Ways actions to one turn.
+
+[h2]Features[/h2]
+[list]
+[*]Five ritual actions and four diplomatic categories receive a one-turn cooldown.
+[*]The effect is tied to the equipped staff.
+[*]Reveal Shroud retains its normal cooldowns; the original item description is preserved.
+[/list]
+
+[h2]Getting started[/h2]
+[olist]
+[*]Equip the Trickster's Staff.
+[*]Use available Changing of the Ways actions through their normal interface.
+[*]Check the cooldown after using an action. The mod does not edit timers already running in a saved campaign.
+[/olist]
+
+[h2]Requirements[/h2]
+Total War: WARHAMMER III and access to the Changeling campaign. The other mods in this series are not required dependencies.
+
+[h2]Compatibility[/h2]
+Other mods that change the staff's effects or Changing of the Ways cooldowns may affect the final result. Compatibility with them and multiplayer has not been separately confirmed.
+
+[h2]Language[/h2]
+This is an English guide and Workshop description. It does not translate the mod's in-game interface; some custom labels remain Russian. English button names in this text describe their function.
+
+[h2]Current status[/h2]
+The builder checks all nine actions, the resulting cooldown and the Reveal Shroud exclusion. Table checks do not replace campaign testing.
+
+[h2]Installing a local build[/h2]
+Local pack name: tricksters_staff_transfer_settlement [Codex].pack. With the game fully closed, place it in the game's data folder and keep a backup of the version being replaced. This is a Mod pack: enable it in the mod-manager profile you use. Do not leave a second copy under the previous name.
+
+[h2]Feedback[/h2]
+For a bug report, include the game and mod versions, your active mod list, reproduction steps and a screenshot. For script errors, include the relevant log excerpt.

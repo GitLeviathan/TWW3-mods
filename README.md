@@ -1,6 +1,6 @@
 # Моды для Перевёртыша в Total War: WARHAMMER III
 
-[Руководства и описания всех модов Перевёртыша](docs/changeling-mods.md).
+[Руководства и описания всех модов Перевёртыша](docs/changeling-mods.md) · [English guides and descriptions](docs/changeling-mods.en.md).
 
 - [Дальний прыжок](changeling-teleport/README.md) добавляет армиям Обманщиков прыжок к выбранному поселению на карте кампании.
 - [TalkHammer: True Changeling Roleplay](changeling-diplomacy/README.md) позволяет Перевёртышу вести переговоры от лица фракции выбранного облика.

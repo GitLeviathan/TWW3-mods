@@ -1,0 +1,33 @@
+Inspect a chosen disguise in The Formless Horror before your next transformation. This experimental mod adds a switch between unit statistics and a 3D preview.
+
+[h2]Features[/h2]
+[list]
+[*]A dedicated scene for the selected form, without requiring its owner to be present on the campaign map.
+[*]Rotate in 30-degree steps: twelve views for a full turn.
+[*]Model and animation indexing takes the installed game and active mods into account.
+[/list]
+
+[h2]Getting started[/h2]
+[olist]
+[*]Open The Formless Horror and select a form.
+[*]Use the button on the right to switch from statistics to the preview.
+[*]Use the rotation buttons; switch back to return to statistics.
+[/olist]
+
+[h2]Requirements[/h2]
+Total War: WARHAMMER III and access to the Changeling campaign. The other mods in this series are not required dependencies.
+
+[h2]Compatibility[/h2]
+Reskins, new forms and animation changes may require an updated manifest and rebuild. The number of generated scenes does not guarantee that they render correctly.
+
+[h2]Language[/h2]
+This is an English guide and Workshop description. It does not translate the mod's in-game interface; some custom labels remain Russian. English button names in this text describe their function.
+
+[h2]Current status[/h2]
+Experimental test.9: 1,362 individual scenes have been prepared from 1,432 records, and one compound scene is preserved; 69 records remain unsupported. Earlier campaign testing found invisible forms, clipping, deformation and material defects. The visual result of test.9 has not been confirmed; campaign testing is paused at the user's request.
+
+[h2]Installing a local build[/h2]
+Local pack name: 00_changeling_formless_model_preview [Codex].pack. With the game fully closed, place it in the game's data folder and keep a backup of the version being replaced. This is a Mod pack: enable it in the mod-manager profile you use. Do not leave a second copy under the previous name.
+
+[h2]Feedback[/h2]
+For a bug report, include the game and mod versions, your active mod list, reproduction steps and a screenshot. For script errors, include the relevant log excerpt.
