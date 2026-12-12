@@ -637,5 +637,5 @@ cm:add_first_tick_callback(function()
   core:add_listener('skaven_undercity_management_'..event,event,true,schedule_refresh,true)
  end
  if preset.mode=='auto' then cm:real_callback(drain_presets,500) end
- log('ready|test.7|'..faction_key)
+ log('ready|test.8|'..faction_key)
 end)

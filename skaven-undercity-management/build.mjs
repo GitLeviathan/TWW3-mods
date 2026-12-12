@@ -26,7 +26,14 @@ function symbolTexture(symbol,inactive){
  return texture('button_'+symbol+(inactive?'_inactive':''),width,height,pixels);
 }
 const symbols=Object.fromEntries(['left','right','close'].map(symbol=>[symbol,[symbolTexture(symbol,false),symbolTexture(symbol,true)]]));
-const palette={window:pixel('window','1b2419'),row:pixel('row','24301f'),alt:pixel('alt','202a1c'),selected:pixel('selected','40522b'),line:pixel('line','66734d'),queue:pixel('queue','151e12')};
+const palette={
+ window:pixel('window','261812'),
+ row:pixel('row','273121'),
+ alt:pixel('alt','242c1e'),
+ selected:pixel('selected','40522b'),
+ line:pixel('line','66734d'),
+ queue:pixel('queue','1b2217'),
+};
 const guid=key=>{const h=createHash('sha256').update('skaven-undercity-management:'+key).digest('hex').slice(0,32).toUpperCase();return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16)}`;};
 let links=[],components=[];
 function component(id,x,y,w,h,{text=true,action=false,interactive=action,art=[],size=14,color='#EEE7CFFF',layer=5,position='',callbacks='',align='Left'}={}){
@@ -41,7 +48,7 @@ function component(id,x,y,w,h,{text=true,action=false,interactive=action,art=[],
 }
 const frames=['active','selected','inactive'].map(s=>[skin+'button_square_medium_text_'+s+'.png','0.00,25.00,0.00,25.00',s]);
 const label=(id,x,y,w,h,opts={})=>component('umgr_'+id,x,y,w,h,opts);
-const button=(id,x,y,w,h)=>label(id,x,y,w,h,{action:true,size:12,art:[['active',palette.alt],['selected',palette.selected],['inactive',palette.queue]].map(([state,path])=>[path,'',state])});
+const button=(id,x,y,w,h,size=14)=>label(id,x,y,w,h,{action:true,size,art:frames});
 const iconButton=(id,x,y,w,h,symbol)=>label(id,x,y,w,h,{action:true,text:false,art:[...frames,...['active','selected','inactive'].map(state=>[symbols[symbol][state==='inactive'?1:0],'',state,symbol==='close'?[12,12]:[26,14]])]});
 const tile=(id,x,y,side=72)=>label(id,x,y,side,side,{text:false,action:true,art:[[skin+'building_frame.png'],[skin+'build_slot_empty.png','','',[side-12,side-12,6,6]],[skin+'building_frame_selected.png','','selected']]});
 function layout(owner){const group=links.pop(),r=guid(owner+'root'),s=guid(owner+'rootstate');return `<?xml version="1.0"?><layout version="142"><hierarchy><root this="${r}">${group.replace('/>',`>${links.join('')}</${owner}>`)}</root></hierarchy><components><root this="${r}" id="root" uniqueguid="${r}" currentstate="${s}" defaultstate="${s}"><states><default this="${s}" uniqueguid="${s}" name="default" width="1600" height="900"/></states></root>${components.join('\n')}</components></layout>`;}
@@ -52,7 +59,7 @@ const tabs=[['capture',85],['landmark',173],['projects',181],['stealth',114],['f
 button('view_list',18,122,143,32);button('view_city',168,122,153,32);button('income',340,122,106,32);button('spread',453,122,174,32);button('spread_mode',640,122,220,32);
 button('sort_direction',872,122,116,32);button('horizon',995,122,121,32);button('filters',1123,122,139,32);
 label('sort',228,166,1008,26,{color:'#BAC7A6FF',size:12});
-const filters=[['tier',80],['min_gain',90],['max_cost',100],['max_turns',90],['min_targets',105],['max_discovery',126],['max_payback',116]];let fx=220;for(const [id,w] of filters){button('filter_'+id,fx,166,w,29);fx+=w+4;}button('filter_reset',fx,166,81,29);button('change_type',fx+85,166,190,29);
+const filters=[['tier',80],['min_gain',90],['max_cost',100],['max_turns',90],['min_targets',105],['max_discovery',126],['max_payback',116]];let fx=220;for(const [id,w] of filters){button('filter_'+id,fx,166,w,29,12);fx+=w+4;}button('filter_reset',fx,166,81,29);button('change_type',fx+85,166,190,29);
 label('city_bg',18,166,194,474,{text:false,art:[[palette.queue]],layer:3});button('city_all',24,174,182,32);
 for(let i=1;i<=6;i++)button('city'+i,24,213+(i-1)*53,182,47);
 iconButton('city_previous',24,590,48,30,'left');label('city_page',76,590,78,30,{align:'Center',size:12});iconButton('city_next',158,590,48,30,'right');
@@ -62,9 +69,9 @@ for(let i=1;i<=5;i++){
  label('row_bg'+i,18,y,1244,75,{text:false,art:[[i%2?palette.row:palette.alt]],layer:1});
  label('row_selection'+i,18,y,1244,75,{text:false,art:[[palette.selected]],layer:2});
  label('income_bg'+i,18,y,1244,129,{text:false,art:[[i%2?palette.row:palette.alt]],layer:1});label('income_selection'+i,18,y,1244,129,{text:false,art:[[palette.selected]],layer:2});
- label('place'+i,28,y,190,26,{size:16,color:'#D6BD83FF'});label('building'+i,310,y,300,31,{size:13});
+ label('place'+i,28,y,190,26,{size:17,color:'#D6BD83FF'});label('building'+i,310,y,300,31,{size:13});
  label('effect'+i,310,y+31,400,52,{size:12,color:'#CEDDB9FF'});label('price'+i,310,y+83,240,41,{size:12,color:'#D6BD83FF'});button('pick'+i,610,y+92,94,28);
- button('project_slot'+i,625,y+3,80,27);label('current'+i,28,y+28,190,62,{size:12,color:'#BAC7A6FF'});button('detail'+i,28,y+94,150,26);
+ button('project_slot'+i,625,y+3,80,27,12);label('current'+i,28,y+28,190,62,{size:12,color:'#BAC7A6FF'});button('detail'+i,28,y+94,150,26);
  label('alt_building'+i,800,y,320,31,{size:13});label('alt_effect'+i,800,y+31,400,52,{size:12,color:'#CEDDB9FF'});label('alt_price'+i,800,y+83,240,41,{size:12,color:'#D6BD83FF'});button('alt_pick'+i,1138,y+92,106,28);
 }
 label('empty',230,270,1000,100,{size:16,color:'#BAC7A6FF'});
