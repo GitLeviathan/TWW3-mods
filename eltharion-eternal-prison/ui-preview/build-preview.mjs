@@ -1,0 +1,41 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+
+const here=path.dirname(fileURLToPath(import.meta.url));
+const mod=path.resolve(here,'..');
+const {index,bytes}=await import(pathToFileURL(path.join(mod,'data.mjs')));
+const manifest=JSON.parse(fs.readFileSync(path.join(mod,'.build-cache/manifest.json')));
+const game=process.argv[2]??'D:/Steam/steamapps/common/Total War WARHAMMER III/data';
+const loc=new Map();
+for(const language of ['en','ru']){
+ const pack=path.join(game,`local_${language}.pack`);
+ for(const entry of index(pack).filter(e=>e.name.endsWith('.loc'))){
+  const b=bytes(entry);let p=14;
+  for(let n=0;n<b.readUInt32LE(10);n++){
+   let len=b.readUInt16LE(p);p+=2;const key=b.toString('utf16le',p,p+len*2);p+=len*2;
+   len=b.readUInt16LE(p);p+=2;const text=b.toString('utf16le',p,p+len*2);p+=len*2+1;
+   if(text&&!text.includes('{{tr:'))loc.set(key,text);
+  }
+ }
+}
+const images=new Map();
+for(const pack of fs.readdirSync(game).filter(n=>/^ui\d*\.pack$/.test(n)).sort()){
+ for(const entry of index(path.join(game,pack)))images.set(entry.name.replaceAll('\\','/'),entry);
+}
+const assets=path.join(here,'assets');fs.mkdirSync(assets,{recursive:true});
+function extract(key,file){
+ const entry=images.get(key);if(!entry)return null;
+ fs.writeFileSync(path.join(assets,file),bytes(entry));return 'assets/'+file;
+}
+const art={};
+for(const state of ['active','selected','inactive','hover'])art[state]=extract('ui/skins/default/button_square_medium_text_'+state+'.png','button-'+state+'.png');
+art.prison=extract('ui/skins/warhammer2/dungeon_header_icon.png','prison.png');
+let count=0;
+const rows=manifest.catalog.map((row,i)=>{
+ const portrait=extract(row.portrait,'portrait-'+i+'.png');if(portrait)count++;
+ const raceName=loc.get('cultures_subcultures_name_'+row.race)||loc.get('cultures_name_'+row.race.replace('_sc_','_'))||'Другая раса';
+ return {key:row.key,name:loc.get(row.name_key)||row.name,race:row.race,raceName,portrait,searchName:row.name};
+}).sort((a,b)=>a.name.localeCompare(b.name,'ru'));
+fs.writeFileSync(path.join(here,'data.js'),'window.PRISON_PREVIEW_DATA='+JSON.stringify({rows,art,baseline:manifest.version})+';\n');
+console.log(`Preview: ${rows.length} lords, ${new Set(rows.map(r=>r.race)).size} races, ${count} portraits. No game files changed.`);

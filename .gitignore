@@ -22,3 +22,7 @@
 /talkhammer-diplomacy-expansion/*.pack
 /.superpowers/
 /eltharion-eternal-prison/*.pack
+
+# Local-only UI exploration assets
+/eltharion-eternal-prison/ui-preview/assets/
+/eltharion-eternal-prison/ui-preview/data.js
