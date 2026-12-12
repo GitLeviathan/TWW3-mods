@@ -32,11 +32,11 @@ Cult-building overhauls and mods replacing the province list need separate compa
 
 ## Language
 
-This is an English guide and Workshop description. It does not translate the mod's in-game interface; some custom labels remain Russian. English button names in this text describe their function.
+Custom labels, tooltips, filters, presets and queue messages support Russian and English. Russian is selected from the game's native Russian text; English is used for English and other locales. Detection is retried if the game APIs are not ready.
 
 ## Current status
 
-This guide describes the test.29 source interface. Window position retention, button readability and some upgrade displays still need campaign checks; details remain in the technical documentation.
+Test.30 adds RU/EN interface support; installation is deferred at the user's request. Window position retention, button readability and some upgrade displays still need campaign checks; details remain in the technical documentation.
 
 ## Building and checks
 
@@ -46,7 +46,7 @@ Run from the repository root with Node.js 24+ and the game installed:
 node changeling-cult-management/build.mjs
 ```
 
-Exact check commands, asset preparation, detailed rules and previous build history are preserved in the [technical documentation (Russian)](DEVELOPMENT.md). This is a documentation update; no new game pack was built.
+Exact check commands, asset preparation, detailed rules and previous build history are preserved in the [technical documentation (Russian)](DEVELOPMENT.md). See the [runtime language release notes](../docs/changeling-runtime-english.md) for the new builds.
 
 [English Workshop description](steam-workshop-description.en.txt) · [All Changeling mods](../docs/changeling-mods.en.md)
 

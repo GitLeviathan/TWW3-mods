@@ -25,10 +25,10 @@ Total War: WARHAMMER III and access to the Changeling campaign. The other mods i
 Cult-building overhauls and mods replacing the province list need separate compatibility checks. The game determines prices and construction times. Multiplayer support has not been confirmed.
 
 [h2]Language[/h2]
-This is an English guide and Workshop description. It does not translate the mod's in-game interface; some custom labels remain Russian. English button names in this text describe their function.
+Custom labels, tooltips, filters, presets and queue messages support Russian and English. Russian is selected from the game's native Russian text; English is used for English and other locales. Detection is retried if the game APIs are not ready.
 
 [h2]Current status[/h2]
-This guide describes the test.29 source interface. Window position retention, button readability and some upgrade displays still need campaign checks; details remain in the technical documentation.
+Test.30 adds RU/EN interface support; installation is deferred at the user's request. Window position retention, button readability and some upgrade displays still need campaign checks; details remain in the technical documentation.
 
 [h2]Installing a local build[/h2]
 Local pack name: changeling_cult_management [Codex].pack. With the game fully closed, place it in the game's data folder and keep a backup of the version being replaced. This is a Mod pack: enable it in the mod-manager profile you use. Do not leave a second copy under the previous name.

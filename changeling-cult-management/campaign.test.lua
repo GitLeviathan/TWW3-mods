@@ -84,7 +84,11 @@ function open:Dimensions() return 44,44 end
 function open:PropagatePriority(value) self.priority = value end
 local env = setmetatable({catalog=catalog, management=management}, {__index=_G})
 env.out = function() end
-env.common = {get_localised_string=function(name) return name end}
+env.common = {get_localised_string=function(name)
+    if name=="factions_screen_name_wh3_main_ksl_the_ice_court" then return "Ледяной Двор" end
+    return name
+end}
+env.localization = setfenv(assert(loadfile("localization.lua")),env)()
 env.find_uicomponent = function(parent,id)
     if parent == root then
         if id == "tab_regions" then return provinces end
@@ -662,3 +666,4 @@ enqueued[1200]=true;flush()
 assert(panel.x==180 and panel.y==120,"Rendering, scanning and queue changes never recenter the moved panel")
 print("Cult management campaign: branch columns, change-type alternatives, shared queue, independent sorting/paging/filters, presets and target revalidation passed")
 math.huge=standard_huge
+return {env=env,ui=ui,click=click,rescan=rescan,job=job,open=open}

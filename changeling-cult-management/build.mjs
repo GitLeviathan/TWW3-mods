@@ -270,7 +270,7 @@ component(open, 0, 0, 44, 44, {action:true, text:false, position:'visible="false
     [round + 'inactive.png', '', 'inactive']]});
 assets.set(entryPath(prefix + '/open.twui.xml'), Buffer.from(layout(open)));
 
-const parts = await Promise.all(['catalog', 'management', 'native'].map(async name =>
+const parts = await Promise.all(['localization', 'catalog', 'management', 'native'].map(async name =>
   `local ${name} = (function()\n${await readFile(new URL(`${name}.lua`, folder), 'utf8')}\nend)()\n`));
 parts.push(await readFile(new URL('campaign.lua', folder), 'utf8'));
 assets.set('script\\campaign\\mod\\changeling_cult_management.lua', Buffer.from(parts.join('\n')));
