@@ -33,7 +33,15 @@ el('search').events.input({target:{value:'нет такого лорда'}});ass
 click({clear:true});assert.equal(api.getRows().length,112);
 click({tab:'captured'});assert.equal(api.getRows().length,3);click({tab:'native'});assert.equal(api.getRows().length,2);
 const selected=state().selected;assert(state().native.includes(selected));click({},'transfer');assert(state().captured.includes(selected));assert(!state().native.includes(selected));assert.equal(api.getRows().length,1);
-click({},'buy');assert.equal(state().chambers,7);assert.equal(state().treasury,1500);assert.equal(el('buy').disabled,true);
+// An accidental navigation-like click must never spend treasury.
+click({},'buy');assert.equal(state().chambers,6);assert.equal(state().treasury,4500);
+assert.equal(el('purchase-confirmation').hidden,false);
+click({},'cancel-purchase');assert.equal(state().chambers,6);assert.equal(state().treasury,4500);
+assert.equal(el('purchase-confirmation').hidden,true);
+click({},'buy');click({},'confirm-purchase');
+assert.equal(state().chambers,7);assert.equal(state().treasury,1500);assert.equal(el('buy').disabled,true);
+click({},'confirm-purchase');click({},'buy');
+assert.equal(state().chambers,7);assert.equal(state().treasury,1500);
 click({},'reset');assert.equal(state().chambers,6);assert.equal(state().captured.length,3);assert.equal(state().variant,'sidebar');
 el('sort').events.change({target:{value:'race'}});assert.equal(state().sort,'race');
 assert(html.includes('align-items:center;justify-content:center;text-align:center'));
