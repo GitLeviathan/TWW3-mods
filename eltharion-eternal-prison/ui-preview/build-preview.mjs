@@ -35,6 +35,14 @@ for(const state of ['active','selected','inactive','hover']){
    ??extract('ui/skins/default/'+name,'button-'+state+'.png');
 }
 art.prison=extract('ui/skins/warhammer2/dungeon_header_icon.png','prison.png');
+const athelArt={cellEmpty:'athel_tamarha_prison_empty.png',cellHover:'athel_tamarha_prison_hover.png',
+ cellSelected:'athel_tamarha_prison_selected.png',circle:'athel_tamarha_building_frame_active.png',
+ circleSelected:'athel_tamarha_building_frame_selected.png',panel:'athel_tamarha_tooltip_shards_bg.png',
+ shards:'athel_tamarha_top_shards.png',ring:'dungeon_outer_ring.png',background:'dungeon_of_athel_tamarha_bg.png'};
+for(const [key,name]of Object.entries(athelArt)){
+ art[key]=extract('ui/skins/warhammer2/'+name,'athel-'+key+'.png');
+ if(!art[key])throw Error('Missing native prison art: '+name);
+}
 let count=0;
 const rows=manifest.catalog.map((row,i)=>{
  // The catalog's matching unit icon for Malus is a shipped placeholder.

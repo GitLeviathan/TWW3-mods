@@ -4,7 +4,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
-const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png'};
+const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png'};
 
 export function createPreviewServer(){
   return http.createServer(async(req,res)=>{
@@ -18,7 +18,7 @@ export function createPreviewServer(){
     catch{res.writeHead(400);res.end('Bad URL');return;}
     // Serve only the prototype and its generated art, never repository files.
     if(name==='/')name='/index.html';
-    if(!['/index.html','/data.js'].includes(name)&&!/^\/assets\/[a-zA-Z0-9_-]+\.png$/.test(name)){
+    if(!['/index.html','/version-1.html','/athel.css','/data.js'].includes(name)&&!/^\/assets\/[a-zA-Z0-9_-]+\.png$/.test(name)){
       res.writeHead(404);res.end('Not found');return;
     }
     try{

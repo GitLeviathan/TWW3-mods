@@ -11,6 +11,10 @@ test('local preview serves portraits and rejects files outside the prototype',as
     assert.equal(page.status,200);
     assert.match(page.headers.get('content-type'),/^text\/html/);
     assert((await page.text()).includes('data-variant="sidebar"'));
+    const frozen=await fetch(base+'/version-1.html');
+    assert.equal(frozen.status,200);assert(!(await frozen.text()).includes('data-design='));
+    const style=await fetch(base+'/athel.css');
+    assert.equal(style.status,200);assert.match(style.headers.get('content-type'),/^text\/css/);
     const data=await fetch(base+'/data.js');
     assert.equal(data.status,200);
     assert((await data.text()).includes('PRISON_PREVIEW_DATA'));
