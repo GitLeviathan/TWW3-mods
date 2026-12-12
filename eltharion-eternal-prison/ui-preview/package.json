@@ -1,0 +1,13 @@
+{
+  "name": "eltharion-prison-ui-preview",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Interactive local layouts for Eltharion's legendary prisoner collection",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.mjs",
+    "prepare:data": "node build-preview.mjs",
+    "test": "node preview.test.mjs && node --test server.test.mjs"
+  }
+}

@@ -29,13 +29,21 @@ function extract(key,file){
  fs.writeFileSync(path.join(assets,file),bytes(entry));return 'assets/'+file;
 }
 const art={};
-for(const state of ['active','selected','inactive','hover'])art[state]=extract('ui/skins/default/button_square_medium_text_'+state+'.png','button-'+state+'.png');
+for(const state of ['active','selected','inactive','hover']){
+ const name='button_square_medium_text_'+state+'.png';
+ art[state]=extract('ui/skins/wh3_main_theme_caledor_sky/'+name,'button-'+state+'.png')
+   ??extract('ui/skins/default/'+name,'button-'+state+'.png');
+}
 art.prison=extract('ui/skins/warhammer2/dungeon_header_icon.png','prison.png');
 let count=0;
 const rows=manifest.catalog.map((row,i)=>{
- const portrait=extract(row.portrait,'portrait-'+i+'.png');if(portrait)count++;
+ // The catalog's matching unit icon for Malus is a shipped placeholder.
+ const portraitPath=row.key==='wh2_dlc14_def_malus_darkblade'
+   ?'ui/portraits/faction_leaders/def_malus_0.png':row.portrait;
+ const portrait=extract(portraitPath,'portrait-'+i+'.png');if(portrait)count++;
  const raceName=loc.get('cultures_subcultures_name_'+row.race)||loc.get('cultures_name_'+row.race.replace('_sc_','_'))||'Другая раса';
  return {key:row.key,name:loc.get(row.name_key)||row.name,race:row.race,raceName,portrait,searchName:row.name};
 }).sort((a,b)=>a.name.localeCompare(b.name,'ru'));
 fs.writeFileSync(path.join(here,'data.js'),'window.PRISON_PREVIEW_DATA='+JSON.stringify({rows,art,baseline:manifest.version})+';\n');
+fs.writeFileSync(path.join(here,'.runtime-node.txt'),process.execPath+'\n');
 console.log(`Preview: ${rows.length} lords, ${new Set(rows.map(r=>r.race)).size} races, ${count} portraits. No game files changed.`);
