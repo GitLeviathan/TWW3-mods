@@ -54,7 +54,7 @@ for test in tests:
     args = ()
     if test.name == 'gift-chronicle.test.lua':
         args = (entries['script\\talkhammer\\lib\\chronicle.lua'], entries['script\\talkhammer\\lib\\lang_ru.lua'])
-    if test.name == 'packed-dialogue.test.lua':
+    if test.name in {'packed-dialogue.test.lua', 'host-audience.test.lua'}:
         args = (entries['script\\talkhammer\\lib\\ruler.lua'],)
     if test.name == 'packed-scroll-ticker.test.lua':
         args = (entries['script\\talkhammer\\main.lua'],)

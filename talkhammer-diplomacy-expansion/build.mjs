@@ -45,6 +45,7 @@ const blocMediation = await readFile(new URL('./bloc-mediation.lua', import.meta
 const mediationUi = await readFile(new URL('./mediation-ui.lua', import.meta.url));
 const conversationScroll = await readFile(new URL('./conversation-scroll.lua', import.meta.url));
 const playerLabels = await readFile(new URL('./player-labels.lua', import.meta.url));
+const hostAudience = (await readFile(new URL('./host-audience.lua', import.meta.url), 'utf8')).trimEnd();
 const giftChronicle = (await readFile(new URL('./gift-chronicle.lua', import.meta.url), 'utf8')).trimEnd();
 
 function activate(text, pattern, replacement) {
@@ -63,7 +64,7 @@ end)()(getfenv(1), function(why, message)
     file:close()
 end)
 local function log(msg) safe_out(TAG .. tostring(msg)) end
-log("DIPLOMACY|Expansion test.40")`);
+log("DIPLOMACY|Expansion test.41")`);
 main = activate(main, /^or ui\.pending_moved\) then$/m,
   'or ui.pending_moved or (ui.needs_scroll_tick and ui.needs_scroll_tick())) then');
 main = activate(main, /^local env_ok, env_why = pcall\(setfenv, chunk, getfenv\(1\)\)$/m,
@@ -165,6 +166,34 @@ end
 events.init({`);
 
 let ruler = source;
+// Remove the fight-audience hooks after upstream binds the spoken price to the actual host offer.
+ruler = activate(ruler, /^function ruler\.accept_offer\(key, me, offer\)\r?\nme = me or ruler\.snapshot\(\)$/m, `$&
+local host=ruler.expansion_host_audience()
+if host.is_bound(offer) and not host.valid(key,me,offer) then
+    state.clear_offer(key)
+    return false, host.unavailable(), "host_audience_unavailable"
+end`);
+ruler = activate(ruler, /^function ruler\.why_short\(note, why\)$/m, `$&
+if why=="host_audience_unavailable" then return note end`);
+ruler = activate(ruler, /^if offer\.treaty == "send host" and armies and armies\.deliver_paid then$/m, `$&
+local host=ruler.expansion_host_audience()
+if host.is_bound(offer) and not host.valid(faction_key,me,offer) then
+    local refund=give_back()
+    local note=host.unavailable()
+    state.clear_offer(faction_key)
+    state.remember(faction_key,turn,note..refund,"note",{short=note})
+    return false,nil
+end`);
+const reactionStart = ruler.indexOf('function ruler.react(reason, faction_key, event_name, opts)');
+assert(reactionStart >= 0);
+ruler = ruler.slice(0, reactionStart) + activate(ruler.slice(reactionStart), /^ruler\.counterpart = faction_key$/m, `$&
+if event_name == "Audience" and opts.meta and opts.meta.kind == "fight" then
+    local line=ruler.expansion_host_audience().offer(faction_key,me,opts.meta,them)
+    state.faction(faction_key).subject_turn=me.turn
+    add_transcript("event", faction_key .. " " .. tostring(reason))
+    ruler.expansion_host_show(faction_key,me,line)
+    return
+end`);
 const askStart = ruler.indexOf('local function ask(');
 const askEnd = ruler.indexOf('response_format = response_schema(', askStart);
 assert(askEnd > askStart);
@@ -193,6 +222,33 @@ assert(talkStart >= 0 && talkEnd > talkStart);
 let talk = ruler.slice(talkStart, talkEnd);
 talk = activate(talk, /^function ruler\.talk_to\(faction_key, text\)$/m, 'function ruler.talk_to(faction_key, text, selection)');
 talk = activate(talk, /^ruler\.awaiting\[faction_key\] = os\.clock\(\)$/m, `if not selection then
+    local host=ruler.expansion_host_audience()
+    local standing=state.offer and state.offer(faction_key,me.turn)
+    local previous=standing or state.faction(faction_key).offer
+    if host.is_bound(previous) then
+        local words=table.concat(u8.words(text)," ")
+        local reject=words=="нет" or words=="отказываюсь" or words=="no" or words=="i decline"
+        local accept=ruler.plain_yes(text) or words=="да хочу мы договорились" or words=="да хочу"
+        if reject or accept then
+            ruler.counterpart=faction_key
+            add_transcript("you",text)
+            state.remember(faction_key,me.turn,text,"you")
+            local line
+            if not standing then
+                line=host.unavailable()
+            elseif reject then
+                ruler.settle(faction_key,false,me)
+                line=host.declined()
+            elseif standing.amount==0 then
+                local agreed=ruler.settle(faction_key,true,me)
+                line=agreed and host.sent() or host.unavailable()
+            else
+                line=host.reminder(standing)
+            end
+            ruler.expansion_host_show(faction_key,me,line)
+            return
+        end
+    end
     local ok, handled = pcall(diplomacy_expansion.handle, faction_key, text, me.key, me.turn)
     if not ok then
         log("EXPANSION|order failed: " .. tostring(handled))
@@ -234,15 +290,50 @@ if diplomacy_expansion.finish_conversation(conversation_request,decision) then
     ruler.publish_status(nil,diplomacy_expansion.conversation_status(faction_key))
     return
 end
+local standing=state.offer and state.offer(faction_key,me.turn)
+local host=ruler.expansion_host_audience()
+if host.is_bound(standing) and (decision.army_order and decision.army_order~="" or decision.army_cancel==true
+    or decision.action=="turn_against" or decision.action=="counter_offer" or decision.claims_deal==true
+    or decision.answer=="accept" or (tonumber(decision.paid) or 0)>0) then
+    ruler.expansion_host_show(faction_key,me,host.reminder(standing))
+    return
+end
 deliver(faction_key, them, decision)`);
 talk = activate(talk, /^end, text([^\r\n]*)\)$/m,
   (_line, args) => 'end, text' + args + ', expansion_proposal, conversation_request)');
 ruler = ruler.slice(0, talkStart) + talk + ruler.slice(talkEnd);
 
+ruler = activate(ruler, /^if ok then subject, subject_meta = got, meta$/m, `$&
+if type(subject_meta)=="table" and subject_meta.kind=="fight" then subject,subject_meta=nil,nil end`);
+
 ruler = activate(ruler, /^ok, note, why_code = ruler\.settle\(key, true, me\)$/m,
   'ok, note, why_code = ruler.settle(key, true, me, spec.expansion and spec.print or nil)');
 
 ruler = activate(ruler, /^return ruler\s*$/m, () => `do
+local create_host_audience = (function()
+${hostAudience}
+end)()
+function ruler.expansion_host_audience()
+    return create_host_audience({cm=cm,armies=armies,state=state,actions=actions,
+        regard=function(key,them,me)
+            return disposition and disposition.score(key,me.key,them,me,state.faction(key)) or 0
+        end,
+        region_label=function(key)
+            local loc_key="regions_onscreen_"..key
+            local value=common.get_localised_string(loc_key)
+            if value and value~="" and value~=loc_key then return value end
+            return TALKHAMMER_LANG and TALKHAMMER_LANG.code=="ru" and "вражеское поселение" or "the enemy settlement"
+        end,
+        russian=function() return TALKHAMMER_LANG and TALKHAMMER_LANG.code=="ru" end})
+end
+function ruler.expansion_host_show(key,me,line)
+    add_transcript(key,line)
+    state.remember(key,me.turn,line,"ruler")
+    state.save()
+    log("HOST_AUDIENCE|"..key.." "..line)
+    if ui then ruler.show_conversation(key) end
+    ruler.publish_status(me,{activity="idle"})
+end
 local expansion = (function()
 ${module}
 end)()
