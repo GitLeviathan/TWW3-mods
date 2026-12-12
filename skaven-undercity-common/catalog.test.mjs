@@ -21,5 +21,8 @@ assert(unique.builds.new_unique_level,'New clan-specific foreign chain must be d
 assert.equal(unique.builds.new_unique_level.variants.clan_unique.icon,'ui/buildings/icons/unique_icon.png');
 assert.equal(unique.builds.new_unique_level.label_key,'unique_loc');
 assert.equal(unique.builds.new_unique_level.generic_variant,false);
+assert.equal(c.builds.wh2_dlc12_under_empire_annexation_war_camp_1.name_key,'building_culture_variants_name_wh2_dlc12_under_empire_annexation_war_camp_1wh2_main_skv_skavenwh2_main_sc_skv_skaven');
+assert.equal(c.builds.wh2_dlc14_under_empire_annexation_plague_cauldron_1.variants.wh2_main_skv_clan_pestilens.name_key,'building_culture_variants_name_wh2_dlc14_under_empire_annexation_plague_cauldron_1wh2_main_skv_skavenwh2_main_skv_clan_pestilens');
+assert.equal(unique.builds.new_unique_level.variants.clan_unique.name_key,'building_culture_variants_name_new_unique_levelwh2_main_skv_skavenclan_unique');
 assert.equal(c.builds.wh2_dlc14_under_empire_annexation_plague_cauldron_1.generic_variant,false);
 console.log(`Skaven catalog: ${Object.keys(c.builds).length} levels, real economy/discovery and protected projects passed`);

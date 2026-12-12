@@ -37,7 +37,8 @@ env.out=function(message)
  if expected_ui_error then ui_errors[#ui_errors+1]=message;return end
  if not message:find("ready|",1,true) then error("Unexpected campaign error: "..message) end
 end
-env.common={get_localised_string=function(k)return k end}
+local localized={}
+env.common={get_localised_string=function(k)return localized[k] or k end}
 env.UIComponent=function(pointer) assert(pointer.component,'Expected Pointer<Component>');return pointer.component end
 env.is_uicomponent=function(value)return false end -- Reproduce the reported global predicate failure.
 local stock_errors=0
@@ -138,7 +139,9 @@ local project_job
 for _,job in ipairs(jobs) do if job.slot==4 then project_job=job end end
 assert(project_job,'Project fixture is located by stable slot identity after inventory refresh')
 project_job.level=p..'annexation_war_camp_1'
+localized['building_culture_variants_name_'..project_job.level..'wh2_main_skv_skavenwh2_main_sc_skv_skaven']='Крысиный король'
 render_logs={};click('projects')
+assert(controls.umgr_building1.text=='Крысиный король I','Use the native level title rather than the generic chain label')
 assert(controls.umgr_all.text=='Только ручной выбор','Actual war-camp project must finish rendering its navigation/footer')
 local stages=table.concat(render_logs,'\n')
 local warning=assert(stages:find('|row1_warning_ready|',1,true))
@@ -146,6 +149,10 @@ local tooltip=assert(stages:find('|row1_tooltip_ready',1,true))
 assert(warning<tooltip and stages:find('|all_ready',1,true) and stages:find('|end',1,true),'Diagnostic stages distinguish warning computation, native tooltip and footer completion')
 assert(#render_logs<=64,'Rendering diagnostics have a fixed per-click budget')
 assert(controls.umgr_pick1.tooltip:find('Военный лагерь:',1,true),'War-camp warning is preserved without substring searches: '..tostring(controls.umgr_pick1.tooltip))
+local warcamp=catalog.builds[project_job.level]
+warcamp.variants[key]={name_key='fixture_clan_building_title'};localized.fixture_clan_building_title='Клановый лагерь'
+click('projects');assert(controls.umgr_building1.text=='Клановый лагерь I','Clan-specific localized title has priority over the generic cultural name')
+warcamp.variants[key]=nil
 project_job.level=p..'annexation_doomsday_1';click('projects')
 assert(controls.umgr_pick1.tooltip:find('Сфера Рока:',1,true),'Doomsday warning is preserved without substring searches')
 string.find=raw_find

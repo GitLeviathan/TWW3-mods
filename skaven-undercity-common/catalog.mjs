@@ -10,6 +10,7 @@ export function createCatalog(gameData='D:/Steam/steamapps/common/Total War WARH
  return buildCatalog(tables);
 }
 export function buildCatalog(tables){
+ const nameKey=v=>'building_culture_variants_name_'+v.building+v.culture+(v.subculture??'')+(v.faction??'');
  const table=t=>tables[t]??[];
  const effects=table('building_effects_junction'),factors=table('campaign_building_level_factorial_effect_junctions'),variants=table('building_culture_variants');
  const permitted=table('slot_template_permitted_building_chains').filter(r=>['wh2_dlc12_underempire','wh2_dlc12_underempire_laboratory'].includes(r.slot_template)&&!r.remove);
@@ -36,7 +37,8 @@ export function buildCatalog(tables){
   const v=all.find(v=>!v.faction&&!v.disables)??all.find(v=>!v.disables);
   b.generic_variant=all.some(v=>!v.faction&&!v.disables);
   b.label_key=v?.short_description??key;
-  b.variants=Object.fromEntries(all.filter(v=>v.faction).map(v=>[v.faction,{icon:'ui/buildings/icons/'+v.icon+'.png',label_key:v.short_description,disabled:v.disables}]));
+  b.name_key=v?nameKey(v):null;
+  b.variants=Object.fromEntries(all.filter(v=>v.faction).map(v=>[v.faction,{icon:'ui/buildings/icons/'+v.icon+'.png',label_key:v.short_description,name_key:nameKey(v),disabled:v.disables}]));
   b.icon='ui/buildings/icons/'+(v?.icon??'skaven_under_empire_warren')+'.png';
   b.categories=[];
   if(!b.project&&!b.protected){

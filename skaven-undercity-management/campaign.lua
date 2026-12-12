@@ -45,8 +45,10 @@ local function label(key)
  local b=catalog.builds[key]
  if not b then return key or 'Пусто' end
  local variant=b.variants and b.variants[faction_key]
- local loc=variant and variant.label_key or b.label_key or key
- return text('building_culture_variants_name_'..loc,text('building_levels_onscreen_name_'..key,b.label))..' '..(({'I','II','III','IV','V'})[b.tier] or tostring(b.tier))
+ local fallback=text('building_levels_onscreen_name_'..key,b.label)
+ local name=b.name_key and text(b.name_key,fallback) or fallback
+ if variant and variant.name_key then name=text(variant.name_key,name) end
+ return name..' '..(({'I','II','III','IV','V'})[b.tier] or tostring(b.tier))
 end
 local function signed(n)
  if type(n)~='number' then return 'нет данных' end
@@ -175,7 +177,7 @@ local function effect_text(job)
  if tab=='spread' or tab=='remove' then lines[#lines+1]='Соседей '..job.site.targets..' · шанс '..signed(d.spread)..' п. п.' end
  local s=job.site
  if s.discovered then lines[#lines+1]='ГОРОД УЖЕ ОБНАРУЖЕН' end
- lines[#lines+1]='Обнаруж.: '..(type(s.discovery)=='number' and s.discovery..' → '..(s.discovery+d.discovery)..' / '..tostring(s.threshold or '?') or 'нет данных')
+ lines[#lines+1]='Обнаруж.: '..(type(s.discovery)=='number' and s.discovery..'; будет '..(s.discovery+d.discovery)..' / '..tostring(s.threshold or '?') or 'нет данных')
  if tab=='gold' then lines[#lines+1]=job.payback<1/0 and 'Окупится за '..math.ceil(job.payback)..' х.' or 'Сейчас не окупается' end
  return table.concat(lines,'\n')
 end
@@ -202,7 +204,7 @@ local function queue_summary()
  write('queue_items',#list>0 and table.concat(list,'\n\n') or 'Выбери работы в списке слева.\nВыбор сохраняется между вкладками.')
  write('queue_page',queue_page..' / '..pages);icon_button('queue_previous','Предыдущая страница очереди',not busy and queue_page>1);icon_button('queue_next','Следующая страница очереди',not busy and queue_page<pages)
  local changes=f.unknown and 'Эффекты: оценка недоступна' or 'Золото '..signed(f.gold)..' · пища '..signed(f.food)..'\nВарп-камень '..(balances.warp_available and signed(f.warp) or 'недоступен клану')..'\nСодержание '..signed(f.upkeep)..' золота/ход'
- local discovery_lines={};for key,city in pairs(f.cities) do discovery_lines[#discovery_lines+1]=sites[key].name..': обнаруж. '..tostring(city.before or '?')..' → '..tostring(city.after or '?')..' / '..tostring(city.threshold or '?') end
+ local discovery_lines={};for key,city in pairs(f.cities) do discovery_lines[#discovery_lines+1]=sites[key].name..': обнаруж. '..tostring(city.before or '?')..'; будет '..tostring(city.after or '?')..' / '..tostring(city.threshold or '?') end
  table.sort(discovery_lines)
  if #discovery_lines>0 then changes=changes..'\n'..discovery_lines[1]..(#discovery_lines>1 and ' · ещё '..(#discovery_lines-1) or '') end
  control('total'):SetTooltipText(changes..'\n'..table.concat(discovery_lines,'\n'),true)
@@ -484,5 +486,5 @@ cm:add_first_tick_callback(function()
   core:add_listener('skaven_undercity_management_'..event,event,true,schedule_refresh,true)
  end
  if preset.mode=='auto' then cm:real_callback(drain_presets,500) end
- log('ready|test.5|'..faction_key)
+ log('ready|test.6|'..faction_key)
 end)
