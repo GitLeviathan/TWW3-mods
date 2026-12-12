@@ -4,9 +4,36 @@ import crypto from 'node:crypto';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {reskinScenes} from './reskin-scenes.mjs';
+import {refreshInstalled, readPack} from './refresh-installed.mjs';
 
 const here = new URL('./', import.meta.url);
 const key = 'ui\\campaign ui\\dlc24_formless_horror.twui.xml';
+if (process.argv[2] === '--installed') {
+  const source = process.argv[3];
+  assert(source, 'Provide the installed preview pack path after --installed');
+  const baseline = fs.readFileSync(source);
+  const template = fs.readFileSync(new URL('./preview.lua', here), 'utf8');
+  const result = refreshInstalled(baseline, template);
+  const original = readPack(baseline);
+  const changed = [...result.entries].filter(([name, content]) => !original.get(name)?.equals(content)).map(([name]) => name);
+  assert(changed.every(name => name === key || name === 'script\\campaign\\mod\\tww3_mask_direct_asset_preview.lua'));
+  const models = JSON.parse(fs.readFileSync(new URL('./model-manifest.json', here))).models;
+  const supported = Object.keys(models).filter(unit => result.entries.has(`ui\\campaign ui\\tww3_mask_models\\${unit}.twui.xml`));
+  const unsupported = Object.fromEntries(Object.keys(models).filter(unit => !supported.includes(unit))
+    .map(unit => [unit, 'Excluded by the preserved installed baseline']));
+  const privateScenes = supported.filter(unit => result.entries.has(`composite_scene\\tww3_mask_preview\\${unit}_00.csc`));
+  const sha256 = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+  fs.writeFileSync(new URL('./preview.generated.lua', here), result.lua);
+  fs.writeFileSync(new URL('./dlc24_formless_horror.twui.xml', here), result.layout);
+  fs.writeFileSync(new URL('./00_changeling_formless_model_preview.pack', here), result.pack);
+  fs.writeFileSync(new URL('./verification.json', here), JSON.stringify({source, sourceSha256:sha256(baseline),
+    sha256:sha256(result.pack), buildMode:'installed-localization-refresh', entries:result.entries.size, changed,
+    models:Object.keys(models).length, supportedModels:supported.length, unsupportedModels:unsupported,
+    reskinScenes:privateScenes.length, rotationSteps:12,
+    assetsPreservedByteForByte:true, modelMapsPreserved:true, inGameVerified:false}, null, 2) + '\n');
+  console.log('Built 00_changeling_formless_model_preview.pack ' + sha256(result.pack));
+  process.exit(0);
+}
 const source = process.argv[2] ?? 'D:/Steam/steamapps/common/Total War WARHAMMER III/data/ui3.pack';
 const bytes = fs.readFileSync(source);
 assert.equal(bytes.toString('ascii', 0, 4), 'PFH5');
@@ -58,9 +85,9 @@ let button = clone(native, 'button_shapeshift', '5CF36C3D-36D4-437F-9E1901E5B34F
     `<callbacks_with_context><callback_with_context callback_id="ContextCommandLeftClick" context_function_id="${esc(command)}"/></callbacks_with_context>`);
 let label = clone(native, 'button_txt', '3AD45381-AABA-4F98-9C5D2BE8CC5A3204', 'button_txt', ids.label)
   .replace('dimensions="187.00,30.00"', 'dimensions="270.00,30.00"')
-  .replaceAll('Assume for Battle', 'Показать 3D-модель')
+  .replaceAll('Assume for Battle', 'Show 3D model')
   .replace(/\s+text_label="[^"]+"/g, '')
-  .replace(/<localised_text\s+text="Показать 3D-модель"\/>/, '<localised_text text="Показать 3D-модель" is_text_localised="false"/>');
+  .replace(/<localised_text\s+text="Show 3D model"\/>/, '<localised_text text="Show 3D model" is_text_localised="false"/>');
 
 let renderer = clone(equipment, '_3d_character_window', '7B70D1A3-A1FB-4B07-B7F0D1F34C48652D', 'mask_model_renderer', ids.renderer)
   .replace('id="3D_character_window"','id="mask_model_renderer"')
@@ -83,14 +110,14 @@ const remap = new Map();
 for (const m of unavailable.matchAll(/\bthis="([A-F0-9-]+)"/g)) if(m[1]!==ids.unavailable) remap.set(m[1],guid('unavailable:'+m[1]));
 for (const [old, next] of remap) unavailable = unavailable.replaceAll(old,next);
 unavailable = unavailable.replace('offset="0.00,510.00"','offset="0.00,245.00"')
-  .replace('text="dy_name"', 'text="Загрузка модели формы…"')
+  .replace('text="dy_name"', 'text="Loading form model…"')
   .replace(/\s+textlabel="[^"]+"/g, '')
   .replace(/<callbackwithcontextlist>[\s\S]*?<\/callbackwithcontextlist>/, '');
 const page = `<mask_model_page this="${ids.page}" id="mask_model_page" uniqueguid="${ids.page}" visible="false" offset="0.00,40.00" allowhorizontalresize="false" updatewhennotvisible="true" currentstate="${guid('page-state')}" defaultstate="${guid('page-state')}">
   <states><default this="${guid('page-state')}" name="default" uniqueguid="${guid('page-state')}" width="470" height="550"/></states>
 </mask_model_page>`;
 const rotationComponents=[],rotationHierarchy=[];
-for(const [direction,text,x] of [['left','Повернуть влево',35],['right','Повернуть вправо',250]]) {
+for(const [direction,text,x] of [['left','Rotate left',35],['right','Rotate right',250]]) {
   const id='mask_rotate_'+direction,lid=id+'_txt',bid=guid(id),tid=guid(lid);
   const b=clone(native,'button_shapeshift','5CF36C3D-36D4-437F-9E1901E5B34F2C53',id,bid)
     .replace('dimensions="240.00,34.00"',`dimensions="185.00,34.00" offset="${x}.00,5.00" priority="120" visible="false"`)

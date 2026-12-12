@@ -28,20 +28,22 @@ Reskins, new forms and animation changes may require an updated manifest and reb
 
 ## Language
 
-This is an English guide and Workshop description. It does not translate the mod's in-game interface; some custom labels remain Russian. English button names in this text describe their function.
+Preview and rotation captions and unavailable-model messages switch between Russian and English based on the game's language. Language does not affect model availability, cameras or materials; the experimental limitations remain.
 
 ## Current status
 
-Experimental test.9: 1,362 individual scenes have been prepared from 1,432 records, and one compound scene is preserved; 69 records remain unsupported. Earlier campaign testing found invisible forms, clipping, deformation and material defects. The visual result of test.9 has not been confirmed; campaign testing is paused at the user's request.
+Experimental test.10 with RU/EN interface support: 1,362 individual scenes have been prepared from 1,432 records, and one compound scene is preserved; 69 records remain unsupported. Earlier campaign testing found invisible forms, clipping, deformation and material defects. This update does not claim to fix the earlier visual defects. Installation of test.10 and campaign testing are deferred at the user's request.
 
 ## Building and checks
 
 Run from the repository root with Node.js 24+ and the game installed:
 
 ```text
-node changeling-form-preview/build.mjs
+node changeling-form-preview/build.mjs --installed "path/to/00_changeling_formless_model_preview [Codex].pack"
 ```
 
-Exact check commands, asset preparation, detailed rules and previous build history are preserved in the [technical documentation (Russian)](DEVELOPMENT.md). This is a documentation update; no new game pack was built.
+Exact check commands, asset preparation, detailed rules and previous build history are preserved in the [technical documentation (Russian)](DEVELOPMENT.md). See the [runtime language release notes](../docs/changeling-runtime-english.md) for the new builds.
 
 [English Workshop description](steam-workshop-description.en.txt) · [All Changeling mods](../docs/changeling-mods.en.md)
+
+The localization refresh preserves the installed scenes and geometry. Rebuilding scenes from the current game assets is a separate task; the older reskin generator currently fails on changed game data.

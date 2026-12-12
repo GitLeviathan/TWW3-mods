@@ -29,10 +29,13 @@ label={SetText=function(self,text) caption=text end}
 notice={SetText=function(self,text) message=text end,SetVisible=function(self,v) notice_visible=v end}
 name={GetContextObjectId=function(self,t) assert(t=='CcoMainUnitRecord');return 'context' end,
  GetContextObject=function(self,t) assert(t=='CcoMainUnitRecord');return live_context and { key=selected } or nil end}
-common={get_context_value=function(t,id,fn) assert(t=='CcoMainUnitRecord' and fn=='Key');return selected end}
+locale='ru'
+common={get_localised_string=function(key) return locale=='ru' and 'Ледяной Двор' or locale=='en' and 'The Ice Court' or nil end, get_context_value=function(t,id,fn) assert(t=='CcoMainUnitRecord' and fn=='Key');return selected end}
 rotation_buttons={}
+rotation_captions={}
 for _,direction in ipairs({'left','right'}) do
  local id='mask_rotate_'..direction
+ rotation_captions[id..'_txt']={SetText=function(self,text) self.text=text end}
  rotation_buttons[id]={id=id,Address=function(self) return self.id end,
  Visible=function(self) return self.visible==true end,
  SetVisible=function(self,v) self.visible=v end,SetState=function(self,v) self.state=v; self.state_calls=(self.state_calls or 0)+1 end}
@@ -42,7 +45,7 @@ core={get_ui_root=function() return {} end,add_listener=function(self,id,event,f
 cm={add_first_tick_callback=function(self,fn) fn() end,repeat_real_callback=function(self,fn,ms) assert(ms==200);poll=fn end,real_callback=function(self,fn,ms) assert(ms==50);fn() end}
 function out(s) table.insert(logs,s) end
 function find_uicomponent(parent,id,child)
- if rotation_buttons[id] then return rotation_buttons[id] elseif id=='mask_model_page' then return page elseif id=='button_mask_view' then return label
+ if rotation_captions[id] then return rotation_captions[id] elseif rotation_buttons[id] then return rotation_buttons[id] elseif id=='mask_model_page' then return page elseif id=='button_mask_view' then return label
  elseif id=='mask_model_name' then return name elseif id=='mask_asset_holder' then return holder
  elseif id=='mask_model_renderer' then return not (missing_viewport or direct_viewport) and viewport or nil
  elseif id=='mask_model_unavailable' then return notice end
@@ -70,6 +73,27 @@ assert(not notice_visible and bound_context and bound_context.key==selected, 'Na
 live_context=false; selected='wh_dlc06_dwf_cha_belegar_ironhammer_0'; poll()
 assert(notice_visible and logs[#logs]:find('no main-unit context',1,true), 'Requested native scene lost its context')
 assert(caption=='Показать характеристики')
+-- Runtime localization also works before any selection and without TalkHammer.
+locale='en'; poll(); assert(caption=='Show stats', 'English preview caption missing')
+assert(rotation_captions.mask_rotate_left_txt.text=='Rotate left' and rotation_captions.mask_rotate_right_txt.text=='Rotate right')
+selected='unknown_form'; poll(); assert(message=='3D preview is not available for this form yet')
+locale='ru'; poll(); assert(message=='3D-просмотр этой формы пока недоступен', 'Late locale must refresh an unchanged unavailable model')
+assert(rotation_captions.mask_rotate_left_txt.text=='Повернуть влево')
+locale=nil; common.get_localised_string=nil; poll(); assert(caption=='Show stats', 'Missing localization API must fall back to English')
+common.get_localised_string=function() error('not ready') end
+poll(); assert(caption=='Show stats', 'Unavailable API must not break preview')
+common.get_localised_string=function(key)
+ if key=='uied_component_texts_localised_string_tx_total_attitude_NewState_Text_5c0047' then return 'Общий уровень отношения:' end
+ return key
+end
+poll(); assert(caption=='Показать характеристики', 'Secondary Russian fingerprint must work')
+TALKHAMMER_LANG={code='ru'}
+common.get_localised_string=function() return 'Unknown language' end
+poll(); assert(caption=='Show stats', 'Unknown game locale must use English without depending on TalkHammer')
+shown=false; poll(); assert(caption=='Show 3D model', 'The switch caption must update before opening the model page')
+shown=true
+common.get_localised_string=function() return 'Ледяной Двор' end
+poll(); assert(caption=='Показать характеристики', 'Load-time fallback must not persist')
 -- Scene rotation changes the selected form's view, never its campaign state.
 live_context=true; selected='wh_dlc01_chs_cha_prince_sigvald_the_magnificent'; poll()
 local rotate=listeners['tww3_mask_preview_rotate']

@@ -25,7 +25,7 @@ assert not any('text_label' in e.attrib for e in label.iter())
 assert 'ComponentText_60607fac' not in ET.tostring(label, encoding='unicode')
 fallback = next(c for c in added if c.get('id') == 'mask_model_unavailable')
 assert 'dy_name' not in ET.tostring(fallback, encoding='unicode')
-assert 'Показать 3D-модель' in ET.tostring(label, encoding='unicode')
+assert 'Show 3D model' in ET.tostring(label, encoding='unicode')
 script = (HERE / 'preview.generated.lua').read_text(encoding='utf8')
 assert 'Показать характеристики' in script
 assert 'HasCharacter' not in script and 'CharacterContext' not in script

@@ -4,6 +4,41 @@ local native_scenes = __NATIVE_SCENE_MAP__
 local rotations = __ROTATION_MAP__
 local current_key, current_page
 local current_rotation = 0
+local current_notice
+local messages = {
+    stats = {'Показать характеристики', 'Show stats'},
+    model = {'Показать 3D-модель', 'Show 3D model'},
+    loading = {'Загрузка модели формы…', 'Loading form model…'},
+    missing = {'Не удалось определить выделенную форму', 'Could not identify the selected form'},
+    unsupported = {'3D-просмотр этой формы пока недоступен', '3D preview is not available for this form yet'},
+    failed = {'Не удалось загрузить модель формы', 'Could not load the form model'},
+    left = {'Повернуть влево', 'Rotate left'},
+    right = {'Повернуть вправо', 'Rotate right'},
+}
+local function russian()
+    if not common or type(common.get_localised_string) ~= 'function' then return false end
+    -- Read at use time: localization can be unavailable while campaign scripts load.
+    for _, sample in ipairs({
+        {'factions_screen_name_wh3_main_ksl_the_ice_court', 'Ледяной Двор', 'The Ice Court'},
+        {'uied_component_texts_localised_string_tx_total_attitude_NewState_Text_5c0047', 'Общий уровень отношения:', 'Total attitude value:'},
+    }) do
+        local ok, value = pcall(common.get_localised_string, sample[1])
+        if ok and value == sample[2] then return true end
+        if ok and value == sample[3] then return false end
+    end
+    return false
+end
+local function text(key)
+    local pair = messages[key]
+    return pair[russian() and 1 or 2]
+end
+local function show_notice(notice, key)
+    current_notice = key
+    if notice then
+        if key then notice:SetText(text(key)) end
+        notice:SetVisible(key ~= nil)
+    end
+end
 local function log(text) if out then out('MASK_PREVIEW|' .. text) end end
 local function describe(label, component)
     local x,y=component:Position()
@@ -29,12 +64,18 @@ end
 local function update(rotation_delta)
     local root = core:get_ui_root()
     local page = find_uicomponent(root, 'mask_model_page')
-    if not page or not page:Visible() then current_key, current_page = nil, nil; current_rotation = 0; return end
     local label = find_uicomponent(root, 'button_mask_view', 'button_txt')
-    if label then label:SetText('Показать характеристики') end
+    if label then label:SetText(text(page and page:Visible() and 'stats' or 'model')) end
+    if not page then current_key, current_page = nil, nil; current_rotation = 0; return end
+    for _, direction in ipairs({'left', 'right'}) do
+        local caption = find_uicomponent(page, 'mask_rotate_' .. direction .. '_txt')
+        if caption then caption:SetText(text(direction)) end
+    end
+    if not page:Visible() then current_key, current_page = nil, nil; current_rotation = 0; return end
     local name = find_uicomponent(page, 'mask_model_name')
     local holder = find_uicomponent(page, 'mask_asset_holder')
     local notice = find_uicomponent(page, 'mask_model_unavailable')
+    if notice then notice:SetText(text(current_notice or 'loading')) end
     if not name or not holder then return end
     local key = selected_key(page)
     rotation_controls(page, key)
@@ -42,7 +83,7 @@ local function update(rotation_delta)
         if current_key ~= 'no-key' then
             holder:DestroyChildren()
             current_key, current_page = 'no-key', nil
-            if notice then notice:SetText('Не удалось определить выделенную форму'); notice:SetVisible(true) end
+            show_notice(notice, 'missing')
             log('selection context missing')
         end
         return
@@ -61,7 +102,7 @@ local function update(rotation_delta)
     current_key, current_page = key, address
     local layout = rotations[key] and rotations[key][current_rotation + 1] or models[key]
     if not layout then
-        if notice then notice:SetText('3D-просмотр этой формы пока недоступен'); notice:SetVisible(true) end
+        show_notice(notice, 'unsupported')
         log('unsupported|' .. tostring(key))
         return
     end
@@ -90,15 +131,12 @@ local function update(rotation_delta)
         describe(direct and 'viewport-direct' or 'viewport-child', viewport)
         return address
     end)
-    if notice then
-        notice:SetVisible(not (ok and created))
-        if not ok or not created then notice:SetText('Не удалось загрузить модель формы') end
-    end
+    show_notice(notice, not (ok and created) and 'failed' or nil)
     log((ok and created and 'loaded|' or 'failed|') .. tostring(key) .. '|' .. tostring(layout))
     if not ok then log('create-error|' .. tostring(created)) end
 end
 cm:add_first_tick_callback(function()
-    log('form preview v11 general selected-form scenes and validated body animations')
+    log('form preview test.10 RU/EN interface; general selected-form scenes and validated body animations')
     cm:repeat_real_callback(function()
         local ok, err = pcall(update)
         if not ok then
@@ -127,7 +165,7 @@ cm:add_first_tick_callback(function()
                 local root = core:get_ui_root()
                 local page = find_uicomponent(root, 'mask_model_page')
                 local label = find_uicomponent(root, 'button_mask_view', 'button_txt')
-                if page and label then label:SetText(page:Visible() and 'Показать характеристики' or 'Показать 3D-модель') end
+                if page and label then label:SetText(text(page:Visible() and 'stats' or 'model')) end
                 update()
             end, 50)
         end, true)
