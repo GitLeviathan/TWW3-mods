@@ -6,7 +6,7 @@ import {readEntry} from '../mod-tools/pack.mjs';
 const root=new URL('./',import.meta.url);
 const file=new URL('eltharion_eternal_prison.pack',root);
 const manifest=JSON.parse(readFileSync(new URL('.build-cache/manifest.json',root)));
-assert.equal(manifest.version,'0.1.0-test.2');
+assert.equal(manifest.version,'0.1.0-test.3');
 assert(!manifest.entries.some(n=>n.endsWith('\\open.twui.xml')),'standalone launcher must be absent');
 assert(!manifest.entries.includes('ui\\campaign ui\\dungeon_of_athel_tamarha.twui.xml'),'native prison layout must not be overwritten');
 assert(manifest.catalog.length>50,'full legendary-lord catalog missing');

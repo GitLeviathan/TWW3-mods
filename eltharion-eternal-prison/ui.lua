@@ -1,6 +1,8 @@
 local M={}
 local folder="ui/campaign ui/codex_eltharion_prison/"
-local native_id="dungeon_of_athel_tamarha"
+-- lib_campaign_ui.lua lists both the runtime panel and layout identifiers.
+local native_ids={"dungeon_of_athel_tamarha","athel_tamarha_dungeon"}
+local native_events={dungeon_of_athel_tamarha=true,athel_tamarha_dungeon=true}
 local native_groups={"centre_holder","out_ring_mask","outer_ring_content_holder"}
 local function localise(key,fallback)
     local value=common.get_localised_string(key)
@@ -12,6 +14,7 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
     local page_address,tabs_address
     local layout_kind
     local open_epoch=0
+    local last_diagnostic
     local native_visibility={}
     local per_page=8
     local page_rows={}
@@ -47,7 +50,29 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
         return cm:get_local_faction_name(true)=="wh2_main_hef_yvresse" and cm:is_local_players_turn()
     end
     local function native_window()
-        return find_uicomponent(core:get_ui_root(),native_id)
+        local fallback,previous
+        local root=core:get_ui_root()
+        for _,id in ipairs(native_ids)do
+            local host=find_uicomponent(root,id)
+            if host then
+                local content=true
+                for _,group_id in ipairs(native_groups)do
+                    if not find_uicomponent(host,group_id)then content=false;break end
+                end
+                if content then
+                    if host:Visible()then return host end
+                    if host:Address()==mounted_address then previous=host end
+                    fallback=fallback or host
+                end
+            end
+        end
+        return previous or fallback
+    end
+    local function diagnostic(message)
+        if message~=last_diagnostic then
+            last_diagnostic=message
+            if out then out("ELTHARION_PRISON|ui_"..message)end
+        end
     end
     local function desired_layout(host)
         local w,h=host:Dimensions()
@@ -96,7 +121,7 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
         button("previous","Назад",self.page>1)
         button("next","Далее",self.page<last)
         text("feedback",controller.status or "")
-        text("disclosure","test.2 · Переманивание и бонусы пока недоступны")
+        text("disclosure","test.3 · Переманивание и бонусы пока недоступны")
         if self.race~="" then
             local k,n,complete=collection.progress(state,catalog,self.race)
             text("progress",string.format("Коллекция расы: %d / %d%s",k,n,complete and " · Собрана!" or ""))
@@ -196,11 +221,17 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
         end
         panel,tabs=nil,nil
         native_visibility={}
-        for _,id in ipairs(native_groups)do if not find_uicomponent(host,id)then return false end end
+        for _,id in ipairs(native_groups)do
+            if not find_uicomponent(host,id)then
+                diagnostic("wait|host="..host:Id().."|missing="..id)
+                return false
+            end
+        end
         -- Parent explicitly: neither component is allowed on the campaign root.
         panel=core:get_or_create_component("codex_eltharion_prison",folder..(wanted=="compact"and "panel_compact.twui.xml"or "panel.twui.xml"),host)
         tabs=core:get_or_create_component("codex_eltharion_prison_tabs",folder.."tabs.twui.xml",host)
         if not panel or not tabs then
+            diagnostic("create_failed|host="..host:Id().."|page="..tostring(panel~=false and panel~=nil).."|tabs="..tostring(tabs~=false and tabs~=nil))
             if panel then panel:SetVisible(false)end
             panel,tabs=nil,nil
             return false
@@ -213,6 +244,8 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
         panel:SetVisible(false);tabs:SetVisible(true)
         panel:PropagatePriority(50);tabs:PropagatePriority(60)
         place(host);navigation()
+        local w,h=host:Dimensions()
+        diagnostic("attached|host="..host:Id().."|size="..w.."x"..h.."|layout="..wanted)
         return true
     end
     function self.select_section(section)
@@ -275,14 +308,15 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
                 if not ok and out then out("ELTHARION_PRISON|ui_error|"..tostring(problem))end
             end
         end
-        core:add_listener("codex_ep_panel_open","PanelOpenedCampaign",function(ctx)return ctx.string==native_id end,
-            guarded(function()
+        core:add_listener("codex_ep_panel_open","PanelOpenedCampaign",function(ctx)return native_events[ctx.string]==true end,
+            guarded(function(ctx)
+                diagnostic("open|event="..ctx.string)
                 open_epoch=open_epoch+1
                 local epoch=open_epoch
                 self.detach()
                 cm:real_callback(guarded(function()if epoch==open_epoch then self.sync()end end),100)
             end),true)
-        core:add_listener("codex_ep_panel_close","PanelClosedCampaign",function(ctx)return ctx.string==native_id end,
+        core:add_listener("codex_ep_panel_close","PanelClosedCampaign",function(ctx)return native_events[ctx.string]==true end,
             guarded(function()open_epoch=open_epoch+1;self.detach()end),true)
         core:add_listener("codex_ep_click","ComponentLClickUp",function(ctx)return ctx.string:sub(1,4)=="epr_"end,
             guarded(function(ctx)self.click(ctx.string)end),true)

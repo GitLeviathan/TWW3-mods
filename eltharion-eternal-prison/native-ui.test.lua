@@ -19,6 +19,7 @@ local function component(id,parent,w,h)
     function v:Dimensions()alive(self);return self.w,self.h end
     function v:Position()alive(self);return self.x,self.y end
     function v:Address()alive(self);return self.address end
+    function v:Id()alive(self);return self.id end
     function v:MoveTo(x,y)alive(self);self.x,self.y=x,y end
     function v:PropagatePriority()alive(self)end
     function v:Destroy()
@@ -48,7 +49,7 @@ local cm={get_local_faction_name=function()return 'wh2_main_hef_yvresse'end,
     real_callback=function(_,fn)callbacks[#callbacks+1]=fn end}
 local core={get_ui_root=function()return root end,
     get_or_create_component=function(_,id,file,parent)
-        assert(parent and parent.id=='dungeon_of_athel_tamarha','New UI must be a child of the native prison')
+        assert(parent and (parent.id=='dungeon_of_athel_tamarha' or parent.id=='athel_tamarha_dungeon'),'New UI must be a child of the native prison')
         if parent.children[id]then return parent.children[id],false end
         created=created+1
         local is_tabs=file:find('tabs.twui.xml',1,true)
@@ -67,8 +68,8 @@ local function fire(event,id)
         if listener.event==event and (listener.condition==true or listener.condition(ctx))then listener.fn(ctx)end
     end
 end
-local function native_window()
-    local host=component('dungeon_of_athel_tamarha',root,1600,900);host.x,host.y=50,40
+local function native_window(id)
+    local host=component(id or 'dungeon_of_athel_tamarha',root,1600,900);host.x,host.y=50,40
     for _,id in ipairs({'centre_holder','out_ring_mask','outer_ring_content_holder','movie_holder','button_close','button_info_holder'})do component(id,host)end
     host.children.out_ring_mask.visible=false
     return host
@@ -155,4 +156,15 @@ fire('PanelClosedCampaign','dungeon_of_athel_tamarha');rebuilt.visible=false
 rebuilt.w,rebuilt.h=1600,900;rebuilt.visible=true
 fire('PanelOpenedCampaign','dungeon_of_athel_tamarha');flush();ui.click('epr_section_collection')
 eq(rebuilt.children.codex_eltharion_prison.h,672)
+-- The native campaign library recognizes this runtime panel name as well as
+-- the layout filename's name. Either instance/event name must mount the page.
+destroy(rebuilt);root.children.dungeon_of_athel_tamarha=nil
+local runtime_host=native_window('athel_tamarha_dungeon')
+component('dungeon_of_athel_tamarha',root,40,40) -- A same-name UI entry is not the prison content.
+fire('PanelOpenedCampaign','athel_tamarha_dungeon');flush();repeat_sync()
+assert(runtime_host.children.codex_eltharion_prison,'Runtime-name prison was not mounted')
+ui.click('epr_section_collection')
+eq(runtime_host.children.codex_eltharion_prison.visible,true)
+fire('PanelClosedCampaign','athel_tamarha_dungeon')
+eq(runtime_host.children.centre_holder.visible,true)
 print('ui: native parenting, tabs, visibility restoration, reopen/rebuild and existing actions PASS')
