@@ -2,18 +2,16 @@
   'use strict';
 
   const signedNumber = /[+−]\d+(?:[,.]\d+)?/g;
-  const readNumber = value => Number(value.replace('−', '-').replace(',', '.'));
   const formatNumber = new Intl.NumberFormat('ru-RU', {maximumFractionDigits: 1});
 
   function currentEffect(bonus, caught, total) {
     if (!bonus.approved || caught === 0) return '';
     if (caught === 1) return bonus.first;
     if (caught === total) return bonus.last;
-    const limits = [...bonus.last.matchAll(signedNumber)].map(match => readNumber(match[0]));
     let index = 0;
-    return bonus.first.replace(signedNumber, value => {
-      const first = readNumber(value);
-      const result = first + (limits[index++] - first) * (caught - 1) / (total - 1);
+    return bonus.first.replace(signedNumber, () => {
+      const first = bonus.starts[index];
+      const result = first + (bonus.ends[index++] - first) * (caught - 1) / (total - 1);
       return (result < 0 ? '−' : '+') + formatNumber.format(Math.abs(result));
     });
   }

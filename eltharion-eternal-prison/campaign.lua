@@ -9,6 +9,11 @@ cm:add_first_tick_callback(function()
     -- mod does not silently change a completed collection's denominator.
     if next(state.catalog) then catalog=state.catalog
     else for key,definition in pairs(catalog)do state.catalog[key]=definition end end
+    for key,race in pairs(patrons)do
+        for _,group in ipairs({state.catalog,state.prisoners,state.pending})do
+            if group[key] then group[key].race=race end
+        end
+    end
     local function changed()
         cm:set_saved_value(save_key,state)
         if view then view.render()end
@@ -16,8 +21,8 @@ cm:add_first_tick_callback(function()
     controller=adapter.new(cm,core,collection,state,catalog,changed)
     controller.install_listeners()
     controller.reconcile()
-    view=ui.new(cm,core,collection,state,catalog,controller,changed)
+    view=ui.new(cm,core,collection,state,catalog,controller,changed,bonus_ui,bonus_definitions)
     view.install()
     cm:add_saving_game_callback(function(context)cm:save_named_value(save_key,state,context)end)
-    out("ELTHARION_PRISON|ready|test.4|captured="..collection.count(state).."|chambers="..state.chambers)
+    out("ELTHARION_PRISON|ready|test.5|captured="..collection.count(state).."|chambers="..state.chambers)
 end)

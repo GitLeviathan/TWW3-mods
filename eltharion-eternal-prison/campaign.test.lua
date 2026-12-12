@@ -37,9 +37,13 @@ assert(saved.catalog.wh2_main_def_malekith.name_key)
 assert(not saved.catalog.wh2_dlc15_hef_eltharion)
 saved.chambers=5
 saved.prisoners.wh2_main_def_malekith={key='wh2_main_def_malekith',race='wh2_main_sc_def_dark_elves'}
+local valkia='wh3_dlc20_kho_valkia'
+saved.catalog[valkia].race='wh_main_sc_chs_chaos'
+saved.prisoners[valkia]={key=valkia,race='wh_main_sc_chs_chaos'}
 boot(false,'wh2_main_hef_yvresse')
 assert(saved.chambers==5 and saved.prisoners.wh2_main_def_malekith)
 assert(saved.catalog.wh2_main_def_malekith.name_key)
+assert(saved.catalog[valkia].race=='wh3_main_sc_kho_khorne' and saved.prisoners[valkia].race=='wh3_main_sc_kho_khorne')
 boot(true,'wh2_main_hef_yvresse');assert(created==0)
 boot(false,'wh2_main_hef_eataine');assert(created==0)
 print('campaign: packaged loader, persistent reload and faction/multiplayer scope PASS')

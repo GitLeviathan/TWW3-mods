@@ -1,9 +1,12 @@
 -- Strict UI tree: missing children are not invented, destroyed handles fail.
 local U=dofile('ui.lua')
 local c=dofile('collection.lua')
+local B=dofile('bonus-ui.lua')
 local function eq(a,b)assert(a==b,tostring(a)..' ~= '..tostring(b))end
 local state=c.new()
 local cat={a={key='a',race='r1',name='A'},b={key='b',race='r2',name='B'}}
+local bonuses={r1={name='Одна раса',first='+5% к эффекту',last='+5% к эффекту',reward='Особая награда',approved=true,starts={5},ends={5}},
+    r2={name='Другая раса',first='Черновик',last='Черновик',reward='Черновик',approved=false}}
 local sequence=0
 local function component(id,parent,w,h)
     sequence=sequence+1
@@ -49,6 +52,12 @@ local cm={get_local_faction_name=function()return 'wh2_main_hef_yvresse'end,
     real_callback=function(_,fn)callbacks[#callbacks+1]=fn end}
 local core={get_ui_root=function()return root end,
     get_or_create_component=function(_,id,file,parent)
+        if parent and parent.id=='hud_campaign' then
+            if parent.children[id] then return parent.children[id],false end
+            local panel=component(id,parent,id=='codex_prison_bonus_hud' and 38 or 480,351)
+            for _,part in ipairs({'toggle','title','note','page','prev','next','details','close','race1','effect1','reward1'})do component('epr_hud_'..part,panel)end
+            return panel,true
+        end
         assert(parent and (parent.id=='dungeon_of_athel_tamarha' or parent.id=='athel_tamarha_dungeon'),'New UI must be a child of the native prison')
         if parent.children[id]then return parent.children[id],false end
         created=created+1
@@ -57,7 +66,7 @@ local core={get_ui_root=function()return root end,
         local panel=component(id,parent,is_tabs and 109 or compact and 980 or 1100,is_tabs and 109 or compact and 552 or 672)
         if is_tabs then component('epr_section_collection',panel)
         else
-            for _,part in ipairs({'title','capacity','back','buy','race_previous','race','race_next','all','captured','native','progress','page','previous','next','feedback','disclosure','selected_name','selected_race','selected_status','selected_rule','selected_bonus','transfer','selected_portrait'})do component('epr_'..part,panel)end
+            for _,part in ipairs({'title','capacity','back','buy','confirm_buy','cancel_buy','race_previous','race','race_next','all','captured','native','bonuses','progress','page','previous','next','feedback','disclosure','selected_name','selected_race','selected_status','selected_rule','selected_bonus','transfer','selected_portrait','bonus_title','bonus_current','bonus_reward','bonus_filter'})do component('epr_'..part,panel)end
             for i=1,8 do for _,part in ipairs({'card','portrait','name','status'})do component('epr_'..part..i,panel)end end
         end
         return panel,true
@@ -78,7 +87,7 @@ local function native_window(id)
 end
 local transferred
 local controller={status='',native_prisoners=function()return {a={}}end,transfer=function(key)transferred=key;return true end}
-local ui=U.new(cm,core,c,state,cat,controller,function()end)
+local ui=U.new(cm,core,c,state,cat,controller,function()end,B,bonuses)
 ui.install();eq(created,0);ui.click('epr_buy');eq(paid,0)
 local host=native_window();fire('PanelOpenedCampaign','dungeon_of_athel_tamarha');flush();eq(created,2)
 local page=host.children.codex_eltharion_prison
@@ -95,7 +104,9 @@ eq(page.visible,true);eq(tabs.visible,false);eq(host.children.centre_holder.visi
 eq(host.children.movie_holder.visible,true);eq(host.children.button_close.visible,true)
 assert(page.x>=host.x and page.x+page.w<=host.x+host.w)
 assert(page.y>=host.y+70 and page.y+page.h<=host.y+host.h-70)
-ui.click('epr_buy');eq(state.chambers,2);eq(paid,500)
+ui.click('epr_buy');eq(state.chambers,1);eq(paid,0)
+ui.click('epr_cancel_buy');ui.click('epr_confirm_buy');eq(paid,0)
+ui.click('epr_buy');ui.click('epr_confirm_buy');eq(state.chambers,2);eq(paid,500)
 ui.click('epr_buy');eq(state.chambers,2);eq(paid,500)
 flush();treasury=0;ui.click('epr_buy');eq(state.chambers,2)
 turn=false;treasury=10000;ui.click('epr_buy');ui.click('epr_transfer');eq(transferred,nil)
@@ -104,6 +115,9 @@ ui.click('epr_race_next');assert(ui.race~='');for _,row in ipairs(ui.rows())do e
 state.pending.a={key='a',race='r1',fm=17};ui.selected='a';ui.render();eq(page.children.epr_transfer.enabled,true);state.pending.a=nil
 assert(c.reserve(state,{key='a',race='r1'}));assert(c.commit(state,'a'))
 ui.race='';ui.click('epr_captured');eq(page.children.epr_progress.text,'Поймано: 1 / 2')
+eq(page.children.epr_all.text,'Все лорды  1 / 2');eq(page.children.epr_captured.text,'Постоянные узники  1 / 2')
+ui.click('epr_bonuses');eq(page.children.epr_bonus_current.text,'+5% к эффекту')
+eq(page.children.epr_bonus_reward.text,'Особая награда');eq(page.children.epr_card1.visible,false)
 ui.click('epr_native');eq(page.children.epr_progress.text,'Поймано: 1 / 2')
 host.children.centre_holder.visible=true;repeat_sync();eq(host.children.centre_holder.visible,false)
 ui.click('epr_back');eq(page.visible,false);eq(tabs.visible,true);eq(host.children.centre_holder.visible,true);eq(host.children.out_ring_mask.visible,false)
@@ -175,4 +189,25 @@ ui.click('epr_section_collection')
 eq(runtime_host.children.codex_eltharion_prison.visible,true)
 fire('PanelClosedCampaign','athel_tamarha_dungeon')
 eq(runtime_host.children.centre_holder.visible,true)
+runtime_host.visible=false
+local hud=component('hud_campaign',root,1920,1080)
+local resources=component('resources_bar_holder',hud,790,67)
+resources.x,resources.y=400,0
+local anchor=component('button_athel_tamarha_dungeon',hud,48,44)
+anchor.x,anchor.y=1500,820
+function anchor:SimulateLClick()
+    runtime_host.visible=true
+    fire('PanelOpenedCampaign','athel_tamarha_dungeon')
+end
+repeat_sync()
+assert(hud.children.codex_prison_bonus_hud and hud.children.codex_prison_bonus_hud.visible)
+assert(hud.children.codex_prison_bonus_hud.y<resources.h,'Bonus icon stays at the campaign top bar')
+ui.click('epr_hud_toggle')
+local popup=hud.children.codex_prison_bonus_popup
+assert(popup and popup.visible)
+eq(popup.children.epr_hud_effect1.text,'+5% к эффекту')
+ui.click('epr_hud_details');repeat_sync()
+eq(popup.visible,false)
+eq(runtime_host.children.codex_eltharion_prison.visible,true)
+eq(ui.tab,'bonuses')
 print('ui: native ring entry, return, visibility restoration, reopen/rebuild and existing actions PASS')

@@ -5,12 +5,14 @@ import {fileURLToPath} from 'node:url';
 import {crc32,deflateSync} from 'node:zlib';
 import {modPack,readEntry} from '../mod-tools/pack.mjs';
 import {index,decode} from './data.mjs';
+import {patrons,readBonuses} from './bonus-data.mjs';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
 const game=process.argv[2]??'D:/Steam/steamapps/common/Total War WARHAMMER III/data';
 const cache=path.join(here,'.build-cache');fs.mkdirSync(cache,{recursive:true});
 // For structural verification only; vanilla layout is never shipped/replaced.
 fs.writeFileSync(path.join(cache,'native-prison.twui.xml'),readEntry(path.join(game,'ui3.pack'),'ui\\campaign ui\\dungeon_of_athel_tamarha.twui.xml'));
+fs.writeFileSync(path.join(cache,'native-hud.twui.xml'),readEntry(path.join(game,'ui3.pack'),'ui\\campaign ui\\hud_campaign.twui.xml'));
 const assets=new Map();
 const asset=(name,data)=>assets.set(name.replaceAll('/','\\'),Buffer.isBuffer(data)?data:Buffer.from(data));
 const warnings=[];
@@ -72,8 +74,8 @@ for(const row of data.factions.values()){
     if(!previous||row.subculture.length<previous.length)racesByCode.set(code,row.subculture);
   }
 }
-const warriors=new Set(['wh3_dlc20_kho_valkia','wh3_dlc20_nur_festus','wh3_dlc20_sla_azazel','wh3_dlc20_tze_vilitch','wh3_main_dae_belakor']);
-const raceOverrides={'wh3_dlc29_chs_glottkin':'wh3_main_sc_nur_nurgle'};
+const warriors=new Set(['wh3_main_dae_belakor']);
+const raceOverrides={...patrons,'wh3_dlc29_chs_glottkin':'wh3_main_sc_nur_nurgle'};
 const portraitOverrides={
   wh_main_dwf_thorgrim_grudgebearer:'dwf_throne_of_power_0',
   wh_main_emp_karl_franz:'emp_ch_karl_2h_hammer_0',
@@ -139,8 +141,8 @@ function lua(value){
   return String(value);
 }
 const definitions=Object.fromEntries(catalog.map(r=>[r.key,r]));
-const modules=['collection','adapter','ui'].map(name=>`local ${name}=(function()\n${fs.readFileSync(path.join(here,name+'.lua'),'utf8')}\nend)()\n`);
-modules.push('local catalog='+lua(definitions)+'\n',fs.readFileSync(path.join(here,'campaign.lua'),'utf8'));
+const modules=['collection','adapter','bonus_ui','ui'].map(name=>`local ${name}=(function()\n${fs.readFileSync(path.join(here,name.replace('_','-')+'.lua'),'utf8')}\nend)()\n`);
+modules.push('local catalog='+lua(definitions)+'\n','local bonus_definitions='+lua(readBonuses())+'\n','local patrons='+lua(patrons)+'\n',fs.readFileSync(path.join(here,'campaign.lua'),'utf8'));
 asset('script/campaign/mod/codex_eltharion_eternal_prison.lua',modules.join('\n'));
 
 // A private native action only releases the ordinary slot: no execution,
@@ -163,10 +165,11 @@ function pixel(name,color){
   return file;
 }
 const background=pixel('background','122c33'),tile=pixel('tile','24444b');
+const paper=pixel('bonus-background','102631');
 const guid=key=>{const h=crypto.createHash('sha256').update('codex-eltharion-prison:'+key).digest('hex').toUpperCase();return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,32)}`;};
 let components=[],links=[];
 function component(id,x,y,w,h,options={}){
-  const {text=true,button=false,images=[],font=14,align='Left',priority=5}=options;
+  const {text=true,button=false,images=[],font=14,align='Left',priority=5,wrap=false,textY='0.00,0.00'}=options;
   const states=button?['active','selected','inactive']:['active'];
   const imageList=images.map((image,i)=>`<component_image this="${guid(id+'image'+i)}" uniqueguid="${guid(id+'image'+i)}" imagepath="${image}"/>`).join('');
   const stateList=states.map(state=>{
@@ -175,7 +178,7 @@ function component(id,x,y,w,h,options={}){
       if(button&&skinState&&skinState!==state)return '';
       return `<image this="${guid(id+state+'metric'+i)}" uniqueguid="${guid(id+state+'metric'+i)}" componentimage="${guid(id+'image'+i)}" width="${w}" height="${h}"/>`;
     }).join('');
-    const content=text?`<component_text textvalign="Center" texthalign="${align}" texthbehaviour="Never split" textxoffset="4.00,4.00" textyoffset="0.00,0.00" font_m_font_name="body" font_m_size="${font}" font_m_colour="${state==='inactive'?'#899C9EFF':'#F3E9CBFF'}" font_m_leading="2" fontcat_name="body_12"/>`:'';
+    const content=text?`<component_text textvalign="Center" texthalign="${align}" texthbehaviour="${wrap?'Resize':'Never split'}" textxoffset="4.00,4.00" textyoffset="${textY}" font_m_font_name="body" font_m_size="${font}" font_m_colour="${state==='inactive'?'#899C9EFF':'#F3E9CBFF'}" font_m_leading="2" fontcat_name="body_12"/>`:'';
     return `<${state} this="${guid(id+state)}" uniqueguid="${guid(id+state)}" name="${state}" width="${w}" height="${h}" interactive="${button&&state!=='inactive'}">${art?'<imagemetrics>'+art+'</imagemetrics>':''}${content}</${state}>`;
   }).join('');
   components.push(`<${id} this="${guid(id)}" id="${id}" uniqueguid="${guid(id)}" currentstate="${guid(id+'active')}" defaultstate="${guid(id+'active')}" offset="${x}.00,${y}.00" priority="${priority}" tooltipslocalised="false" allowhorizontalresize="false" allowverticalresize="false">${imageList?'<componentimages>'+imageList+'</componentimages>':''}<states>${stateList}</states></${id}>`);
@@ -190,7 +193,7 @@ function layout(owner,w,h,existing=false){
   components=[];links=[];return xml;
 }
 const label=(id,x,y,w,h,o={})=>component('epr_'+id,x,y,w,h,o);
-const button=(id,x,y,w,h)=>label(id,x,y,w,h,{button:true,align:'Center',images:['active','selected','inactive'].map(s=>skin+'button_square_medium_text_'+s+'.png')});
+const button=(id,x,y,w,h)=>label(id,x,y,w,h,{button:true,align:'Center',textY:'0.00,4.00',images:['active','selected','inactive'].map(s=>skin+'button_square_medium_text_'+s+'.png')});
 for(const compact of [false,true]){
   const width=compact?980:1100,height=compact?552:672;
   const gridTop=compact?124:160,navY=compact?63:87,navH=compact?30:34;
@@ -198,11 +201,12 @@ for(const compact of [false,true]){
   label('title',18,compact?6:12,compact?390:472,compact?26:30,{font:compact?18:20});
   button('back',compact?422:508,compact?14:20,compact?210:230,compact?34:40);
   label('capacity',18,compact?34:46,compact?620:720,compact?22:26);
-  button('buy',compact?654:754,compact?14:20,compact?308:328,compact?34:40);
-  button('all',18,navY,130,navH);button('captured',156,navY,214,navH);button('native',378,navY,214,navH);
-  button('race_previous',614,navY,36,navH);label('race',656,navY,compact?254:374,navH,{align:'Center'});
-  button('race_next',compact?920:1040,navY,42,navH);
-  label('progress',18,compact?96:126,800,compact?22:26);
+  button('all',18,navY,208,navH);button('captured',234,navY,270,navH);button('native',512,navY,214,navH);
+  button('bonuses',width-190,navY,172,navH);
+  const raceY=compact?95:125;
+  button('race_previous',width-352,raceY,36,26);label('race',width-310,raceY,245,26,{align:'Center'});
+  button('race_next',width-60,raceY,42,26);
+  label('progress',18,raceY,600,26);
   for(let i=1;i<=8;i++){
     const col=(i-1)%4,row=Math.floor((i-1)/4),x=18+col*(compact?150:174),y=gridTop+row*(compact?161:205);
     label('card'+i,x,y,compact?142:166,compact?152:194,{text:false,button:true,images:[tile,skin+'tooltip_frame.png'],priority:3});
@@ -215,12 +219,49 @@ for(const compact of [false,true]){
   label('selected_portrait',right+(compact?137:136),compact?190:238,compact?50:60,compact?108:130,{text:false,images:[skin+'build_slot_empty.png']});
   label('selected_status',right,compact?312:384,rightWidth,compact?26:28,{font:11});
   label('selected_rule',right,compact?342:420,rightWidth,compact?26:30,{font:10});
-  label('selected_bonus',right,compact?374:458,rightWidth,compact?26:30,{font:10});
+  button('selected_bonus',right,compact?374:458,rightWidth,compact?28:32);
   button('transfer',right,compact?412:512,rightWidth,compact?36:42);
   button('previous',18,footer,105,34);label('page',130,footer,120,34,{align:'Center'});button('next',256,footer,105,34);
-  label('feedback',378,footer,compact?584:704,34,{font:12});
-  label('disclosure',18,compact?510:632,width-36,26,{font:12});
+  label('feedback',18,footer+36,width-36,24,{font:12});
+  button('buy',width-310,footer,292,34);
+  button('confirm_buy',width-450,footer,290,34);
+  button('cancel_buy',width-150,footer,132,34);
+  label('disclosure',18,footer+65,width-36,25,{font:12});
+  const detailX=330, detailWidth=width-detailX-18;
+  label('bonus_backdrop',detailX,gridTop,detailWidth,compact?320:400,{text:false,images:[paper],priority:2});
+  button('bonus_filter',18,gridTop,295,31);
+  for(let i=1;i<=7;i++)button('bonus_race'+i,18,gridTop+39+(i-1)*36,295,33);
+  button('bonus_prev',18,gridTop+297,100,30);
+  label('bonus_page',124,gridTop+297,83,30,{align:'Center'});
+  button('bonus_next',212,gridTop+297,101,30);
+  label('bonus_title',detailX+15,gridTop+10,detailWidth-30,34,{font:20});
+  label('bonus_status',detailX+15,gridTop+45,detailWidth-30,25);
+  ['current','first','last','reward'].forEach((part,i)=>{
+    const y=gridTop+77+i*(compact?58:69);
+    label('bonus_'+part+'_label',detailX+15,y,detailWidth-30,20,{font:13});
+    label('bonus_'+part,detailX+15,y+20,detailWidth-30,compact?36:43,{font:14,wrap:true});
+  });
   asset(prefix+(compact?'panel_compact.twui.xml':'panel.twui.xml'),layout('codex_eltharion_prison',width,height));
+}
+{
+  const sign='ui/skins/warhammer2/dungeon_header_icon.png';
+  label('hud_toggle',0,0,38,38,{button:true,text:false,images:[sign]});
+  asset(prefix+'bonus_hud.twui.xml',layout('codex_prison_bonus_hud',38,38));
+  label('hud_backdrop',0,0,480,351,{text:false,images:[paper],priority:1});
+  label('hud_title',14,8,355,26,{font:18});
+  button('hud_close',398,6,68,28);
+  label('hud_note',14,39,452,25,{font:12});
+  for(let i=1;i<=3;i++){
+    const y=69+(i-1)*72;
+    label('hud_race'+i,14,y,452,19);
+    label('hud_effect'+i,14,y+19,452,28,{font:12,wrap:true});
+    label('hud_reward'+i,14,y+47,452,23,{font:11,wrap:true});
+  }
+  button('hud_prev',14,291,80,25);
+  label('hud_page',102,291,70,25,{align:'Center'});
+  button('hud_next',180,291,84,25);
+  button('hud_details',14,320,452,26);
+  asset(prefix+'bonus_popup.twui.xml',layout('codex_prison_bonus_popup',480,351));
 }
 // Match the native room buttons: dark disk, gold prison rune, luminous frame.
 // Use native art by reference; no game textures or native callbacks are copied.
@@ -246,7 +287,7 @@ const output=path.join(here,'eltharion_eternal_prison.pack');
 const pack=modPack(assets);fs.writeFileSync(output,pack);
 for(const [name,data]of assets)if(!readEntry(output,name).equals(data))throw Error('Roundtrip failed: '+name);
 const sha256=crypto.createHash('sha256').update(pack).digest('hex');
-const manifest={version:'0.1.0-test.4',sha256,catalog,warnings,activeMods:active,entries:[...assets.keys()]};
+const manifest={version:'0.1.0-test.5',sha256,catalog,warnings,activeMods:active,entries:[...assets.keys()]};
 fs.writeFileSync(path.join(cache,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
 fs.writeFileSync(path.join(cache,'entries.json'),JSON.stringify(Object.fromEntries([...assets].filter(([n])=>/\.(lua|xml)$/.test(n)).map(([n,b])=>[n,b.toString('utf8')]))));
 console.log(`Built ${output}\nSHA256 ${sha256}\nCatalog: ${catalog.length} legendary lords, ${new Set(catalog.map(r=>r.race)).size} races; ${warnings.length} warnings`);

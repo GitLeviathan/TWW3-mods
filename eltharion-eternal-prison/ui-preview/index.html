@@ -104,7 +104,8 @@ function render(){
  $('buy').textContent=`Построить камеру · ${price.toLocaleString('ru-RU')} монет`;$('buy').disabled=state.treasury<price||state.purchase!==null;
  $('purchase-confirmation').hidden=state.purchase===null;
  if(state.purchase){$('purchase-description').textContent=`Построить камеру №${state.chambers+1}? Вместимость увеличится с ${state.chambers} до ${state.chambers+1}. В казне останется ${(state.treasury-price).toLocaleString('ru-RU')} монет.`;$('confirm-purchase').textContent=`Потратить ${price.toLocaleString('ru-RU')} монет`;$('confirm-purchase').disabled=state.treasury<price;}
- $('all-count').textContent=catalog.length;$('caught-count').textContent=state.captured.size;$('native-count').textContent=state.native.size;root.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(!bonusPanel.isOpen()&&b.dataset.tab===state.tab)));
+  const caughtCount=`${state.captured.size} / ${catalog.length}`;
+  $('all-count').textContent=caughtCount;$('caught-count').textContent=caughtCount;$('native-count').textContent=state.native.size;root.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(!bonusPanel.isOpen()&&b.dataset.tab===state.tab)));
  $('roster-title').textContent=raceName();const group=catalog.filter(r=>!state.race||r.race===state.race);$('progress').textContent=`Поймано: ${group.filter(r=>state.captured.has(r.key)).length} / ${group.length}`;
  $('page').textContent=`${state.page} / ${pages}`;$('previous').disabled=state.page===1;$('next').disabled=state.page===pages;
  const pageRows=filtered.slice((state.page-1)*perPage,state.page*perPage);

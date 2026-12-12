@@ -6,7 +6,7 @@ import {readEntry} from '../mod-tools/pack.mjs';
 const root=new URL('./',import.meta.url);
 const file=new URL('eltharion_eternal_prison.pack',root);
 const manifest=JSON.parse(readFileSync(new URL('.build-cache/manifest.json',root)));
-assert.equal(manifest.version,'0.1.0-test.4');
+assert.equal(manifest.version,'0.1.0-test.5');
 assert(!manifest.entries.some(n=>n.endsWith('\\tabs.twui.xml')),'top navigation tabs must be absent');
 assert(!manifest.entries.some(n=>n.endsWith('\\open.twui.xml')),'standalone launcher must be absent');
 assert(!manifest.entries.includes('ui\\campaign ui\\dungeon_of_athel_tamarha.twui.xml'),'native prison layout must not be overwritten');
@@ -18,7 +18,8 @@ assert.equal(new Set(manifest.catalog.map(r=>r.key)).size,manifest.catalog.lengt
 assert.equal(manifest.catalog.filter(r=>r.key.startsWith('wh3_main_dae_daemon_prince')).length,1);
 assert(manifest.catalog.some(r=>r.key==='wh3_main_dae_daemon_prince'&&r.race==='wh3_main_sc_dae_daemons'));
 assert.equal(manifest.catalog.find(r=>r.key==='wh3_dlc26_kho_skulltaker').race,'wh3_main_sc_kho_khorne');
-assert.equal(manifest.catalog.find(r=>r.key==='wh3_dlc20_kho_valkia').race,'wh_main_sc_chs_chaos');
+assert.equal(manifest.catalog.find(r=>r.key==='wh3_dlc20_kho_valkia').race,'wh3_main_sc_kho_khorne');
+assert.equal(manifest.catalog.find(r=>r.key==='wh_dlc01_chs_prince_sigvald').race,'wh_main_sc_chs_chaos');
 assert(!manifest.catalog.some(r=>r.key==='vco_wh_main_chs_archaon'));
 assert(!manifest.catalog.some(r=>/malus_darkblade_mp|grimgor_ironhide_quest_battle|skin_wolf_werekin_chieftain/.test(r.key)));
 assert(manifest.catalog.some(r=>r.key==='wh3_dlc23_chd_astragoth'));
@@ -27,6 +28,8 @@ for(const name of ['script\\campaign\\mod\\codex_eltharion_eternal_prison.lua',
     'ui\\campaign ui\\codex_eltharion_prison\\panel.twui.xml',
     'ui\\campaign ui\\codex_eltharion_prison\\panel_compact.twui.xml',
     'ui\\campaign ui\\codex_eltharion_prison\\entry.twui.xml',
+    'ui\\campaign ui\\codex_eltharion_prison\\bonus_hud.twui.xml',
+    'ui\\campaign ui\\codex_eltharion_prison\\bonus_popup.twui.xml',
     'db\\campaign_prison_actions_tables\\codex_eltharion_eternal_transfer']){
     assert(readEntry(file,name).length>20,name);
 }

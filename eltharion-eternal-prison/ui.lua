@@ -8,25 +8,30 @@ local function localise(key,fallback)
     local value=common.get_localised_string(key)
     return type(value)=="string" and value~="" and value~=key and value or fallback
 end
-function M.new(cm,core,collection,state,catalog,controller,changed)
+function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory,bonus_definitions)
     local self={race="",tab="all",page=1,selected=nil,section="native"}
     local panel,entry,mounted_address
     local page_address,entry_address
     local layout_kind
     local open_epoch=0
     local last_diagnostic
+    local last_hud_error
     local native_visibility={}
     local per_page=8
     local page_rows={}
-    local purchase_pending=false
+    local purchase_pending, purchase_quote = false, nil
+    local bonus_request
     local races={""}
     local found={}
     for _,record in pairs(catalog)do found[record.race]=true end
     for race in pairs(found)do races[#races+1]=race end
     table.sort(races)
     local function race_name(race)
-        return race=="" and "Все расы" or localise("cultures_screen_name_"..race:gsub("_sc_","_"),race)
+        if race=="" then return "Все расы" end
+        local definition=bonus_definitions[race]
+        return definition and definition.name or localise("cultures_subcultures_name_"..race,race)
     end
+    local bonus=bonus_factory.new(collection,state,catalog,bonus_definitions,race_name,core)
     local function name(record)
         return record.name_key and localise(record.name_key,record.name or record.key) or record.name or record.key
     end
@@ -49,6 +54,14 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
     local function player_turn()
         return cm:get_local_faction_name(true)=="wh2_main_hef_yvresse" and cm:is_local_players_turn()
     end
+    local function visible(id,value)
+        local item=control(id)
+        if item then item:SetVisible(value)end
+    end
+    local roster_controls={"buy","confirm_buy","cancel_buy","race_previous","race_next","race","progress","page","previous","next","feedback",
+        "selected_name","selected_race","selected_status","selected_rule","selected_bonus","transfer","selected_portrait"}
+    local bonus_controls={"bonus_backdrop","bonus_filter","bonus_prev","bonus_next","bonus_page","bonus_title","bonus_status",
+        "bonus_current_label","bonus_first_label","bonus_last_label","bonus_reward_label","bonus_current","bonus_first","bonus_last","bonus_reward"}
     local function native_window()
         local fallback,previous
         local root=core:get_ui_root()
@@ -102,33 +115,56 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
     end
     function self.render()
         if not active_host() or self.section~="collection" or not panel or not panel:Visible() then return end
+        local show_bonuses=self.tab=="bonuses"
+        for _,id in ipairs(roster_controls)do visible(id,not show_bonuses)end
+        for _,id in ipairs(bonus_controls)do visible(id,show_bonuses)end
+        for i=1,7 do visible("bonus_race"..i,show_bonuses)end
+        local total,caught=0,0
+        for key in pairs(catalog)do
+            total=total+1
+            if state.prisoners[key] then caught=caught+1 end
+        end
+        local count = string.format("  %d / %d", caught, total)
+        button("all","Все лорды"..count,true,self.tab=="all")
+        button("captured","Постоянные узники"..count,true,self.tab=="captured")
+        button("native","Обычная тюрьма",true,self.tab=="native")
+        button("bonuses","Бонусы",true,show_bonuses)
+        text("title","Легендарные узники")
+        local treasury=cm:get_faction("wh2_main_hef_yvresse"):treasury()
+        text("capacity",string.format("Камеры: %d / %d занято  ·  Казна: %d",collection.occupied(state),state.chambers,treasury))
+        text("disclosure",show_bonuses and "Предпросмотр наград · игровые эффекты ещё не включены" or "test.5 · Расовые бонусы можно посмотреть в отдельной вкладке")
+        button("back","В Атель Тамару",true)
+        if show_bonuses then
+            for i=1,per_page do
+                for _,part in ipairs({"card","portrait","name","status"})do visible(part..i,false)end
+            end
+            bonus.render(control,text,button)
+            return
+        end
         local rows=self.rows()
         local last=math.max(1,math.ceil(#rows/per_page))
         self.page=math.min(self.page,last)
         local native=controller.native_prisoners()
-        local treasury=cm:get_faction("wh2_main_hef_yvresse"):treasury()
         local active=player_turn()
-        text("title","Легендарные узники")
-        text("capacity",string.format("Камеры: %d / %d занято  ·  Казна: %d",collection.occupied(state),state.chambers,treasury))
-        button("buy","Новая камера: "..collection.next_price(state),active and not purchase_pending and treasury>=collection.next_price(state))
+        local price=collection.next_price(state)
+        visible("buy",not purchase_quote)
+        visible("confirm_buy",purchase_quote~=nil)
+        visible("cancel_buy",purchase_quote~=nil)
+        button("buy","Построить камеру · "..price.." монет",active and not purchase_pending and treasury>=price)
+        button("confirm_buy",purchase_quote and "Потратить "..purchase_quote.." монет" or "",active and treasury>=price and purchase_quote==price)
+        button("cancel_buy","Отмена",true)
         button("race_previous","‹",true)
         button("race_next","›",true)
         text("race",race_name(self.race))
-        button("all","Все",true,self.tab=="all")
-        button("captured","Постоянные узники",true,self.tab=="captured")
-        button("native","Обычная тюрьма",true,self.tab=="native")
         text("page",self.page.." / "..last)
         button("previous","Назад",self.page>1)
         button("next","Далее",self.page<last)
-        text("feedback",controller.status or "")
-        text("disclosure","test.4 · Переманивание и бонусы пока недоступны")
-        button("back","В Атель Тамару",true)
+        text("feedback",purchase_quote and string.format("Вместимость: %d → %d. В казне останется %d монет.",state.chambers,state.chambers+1,math.max(0,treasury-purchase_quote)) or controller.status or "")
         if self.race~="" then
             local k,n,complete=collection.progress(state,catalog,self.race)
             text("progress",string.format("Коллекция расы: %d / %d%s",k,n,complete and " · Собрана!" or ""))
         else
-            local total=0;for _ in pairs(catalog)do total=total+1 end
-            text("progress","Поймано: "..collection.count(state).." / "..total)
+            text("progress","Поймано: "..caught.." / "..total)
         end
         page_rows={}
         for i=1,per_page do
@@ -154,7 +190,8 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
         text("selected_status",selected and (state.prisoners[selected.key] and "Постоянный узник"
             or native[selected.key] and "Доступен перевод из обычной тюрьмы" or "Лорд ещё не пойман") or "")
         text("selected_rule","Уничтожение фракции не отменяет заточение.")
-        text("selected_bonus","Персональный и расовый бонусы ещё не назначены.")
+        visible("selected_bonus",selected~=nil)
+        button("selected_bonus","Бонусы этой расы",selected~=nil)
         button("transfer",selected and state.pending[selected.key] and "Повторить перевод" or "В постоянную камеру",active and can_transfer or false)
         local portrait=control("selected_portrait")
         if portrait then portrait:SetImagePath(selected and selected.portrait or "ui/skins/default/build_slot_empty.png")end
@@ -216,6 +253,7 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
         layout_kind=nil
         native_visibility={}
         self.section="native"
+        purchase_quote=nil
     end
     function self.mount()
         local host=native_window()
@@ -267,27 +305,62 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
         self.section=section
         if section=="collection"then
             hide_native(host);panel:SetVisible(true);self.render()
-        else restore(host);panel:SetVisible(false)end
+        else purchase_quote=nil;restore(host);panel:SetVisible(false)end
         navigation()
     end
     function self.sync()
         local host=native_window()
+        local hud_ok,hud_error=pcall(bonus.hud_sync,host and host:Visible())
+        if not hud_ok and hud_error~=last_hud_error then
+            last_hud_error=hud_error
+            if out then out("ELTHARION_PRISON|hud_error|"..tostring(hud_error))end
+        elseif hud_ok then last_hud_error=nil end
         if not host or not host:Visible()then
             if mounted_address then self.detach()end
             return
         end
         if not self.mount()then return end
+        if bonus_request then
+            bonus_request=nil
+            self.tab="bonuses"
+            bonus.select()
+            self.select_section("collection")
+        end
         if self.section=="collection"then hide_native(host)end
         place(host)
     end
     function self.click(id)
         local action=id:match("^epr_(.+)$")
+        if action and action:match("^hud_") then
+            if active_host() then return end
+            bonus.hud_click(action,function(anchor)
+                local request={}
+                bonus_request=request
+                cm:real_callback(function() if bonus_request==request then bonus_request=nil end end,2000)
+                anchor:SimulateLClick()
+            end)
+            return
+        end
         if action=="section_collection"then
             self.select_section("collection");return
         end
         if not active_host()or self.section~="collection"or not panel or not panel:Visible()then return end
         if action=="back"then self.select_section("native");return
-        elseif action=="buy" and player_turn() and not purchase_pending then
+        elseif action=="bonuses" or action=="selected_bonus" and self.selected and catalog[self.selected] then
+            self.tab="bonuses"
+            purchase_quote=nil
+            bonus.select(action=="selected_bonus" and catalog[self.selected].race or nil)
+        elseif action=="all" or action=="captured" or action=="native" then
+            self.tab,self.page=action,1
+        elseif self.tab=="bonuses" then
+            if action then bonus.click(action)end
+        elseif action=="buy" and player_turn() and not purchase_pending and not purchase_quote then
+            local price=collection.next_price(state)
+            if cm:get_faction("wh2_main_hef_yvresse"):treasury()>=price then purchase_quote=price end
+        elseif action=="cancel_buy" then
+            purchase_quote=nil
+        elseif action=="confirm_buy" and player_turn() and not purchase_pending and purchase_quote==collection.next_price(state) then
+            purchase_quote=nil
             purchase_pending=true
             cm:real_callback(function()purchase_pending=false;self.render()end,300)
             local faction=cm:get_faction("wh2_main_hef_yvresse")
@@ -299,8 +372,6 @@ function M.new(cm,core,collection,state,catalog,controller,changed)
             changed()
         elseif action=="transfer" and player_turn() and self.selected then
             controller.transfer(self.selected)
-        elseif action=="all" or action=="captured" or action=="native" then
-            self.tab,self.page=action,1
         elseif action=="next" then self.page=math.min(self.page+1,math.max(1,math.ceil(#self.rows()/per_page)))
         elseif action=="previous" then self.page=math.max(1,self.page-1)
         elseif action=="race_next" or action=="race_previous" then

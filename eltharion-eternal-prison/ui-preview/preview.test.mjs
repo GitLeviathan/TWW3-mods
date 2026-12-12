@@ -32,6 +32,7 @@ const beforeDesign=JSON.stringify({...state(),design:null});
 click({design:'classic'});assert.equal(state().design,'classic');assert.equal(JSON.stringify({...state(),design:null}),beforeDesign);
 click({design:'athel'});assert.equal(JSON.stringify({...state(),design:null}),beforeDesign);
 assert.equal(api.getRows().length,112);assert.equal(el('page').textContent,'1 / 14');
+assert.equal(el('all-count').textContent,'3 / 112');assert.equal(el('caught-count').textContent,'3 / 112');
 click({},'next');assert.equal(state().page,2);click({},'previous');assert.equal(state().page,1);
 for(const variant of ['sidebar','dropdown','chips']){click({variant});assert.equal(state().variant,variant);assert.equal(el('sidebar').hidden,variant!=='sidebar');assert.equal(el('chips').hidden,variant!=='chips');assert.equal(el('race-trigger').hidden,variant!=='dropdown');}
 click({variant:'dropdown'});click({},'race-trigger');assert.equal(el('race-menu').hidden,false);
@@ -43,6 +44,7 @@ el('search').events.input({target:{value:'нет такого лорда'}});ass
 click({clear:true});assert.equal(api.getRows().length,112);
 click({tab:'captured'});assert.equal(api.getRows().length,3);click({tab:'native'});assert.equal(api.getRows().length,2);
 const selected=state().selected;assert(state().native.includes(selected));click({},'transfer');assert(state().captured.includes(selected));assert(!state().native.includes(selected));assert.equal(api.getRows().length,1);
+assert.equal(el('all-count').textContent,'4 / 112');assert.equal(el('caught-count').textContent,'4 / 112');
 // An accidental navigation-like click must never spend treasury.
 click({},'buy');assert.equal(state().chambers,6);assert.equal(state().treasury,4500);
 click({design:'classic'});click({design:'athel'});assert.equal(state().purchase.price,3000);assert.equal(state().treasury,4500);

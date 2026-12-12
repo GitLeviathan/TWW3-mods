@@ -38,13 +38,13 @@ if "--package" in sys.argv:
             identifiers = [e.get('id') for e in layout.iter() if e.get('id')]
             assert len(identifiers) == len(set(identifiers)), f'Duplicate component IDs: {name}'
             assert 'epr_open' not in identifiers and 'epr_close' not in identifiers
-            if name.endswith(('panel.twui.xml','panel_compact.twui.xml')):
+            if name.endswith(('panel.twui.xml','panel_compact.twui.xml','bonus_hud.twui.xml','bonus_popup.twui.xml')):
                 elements = [e for e in layout.find('components') if e.get('id')]
-                owner = next(e for e in elements if e.get('id') == 'codex_eltharion_prison')
+                owner = next(e for e in elements if e.get('id').startswith('codex_'))
                 owner_state = next(iter(owner.find('states')))
                 width, height = float(owner_state.get('width')), float(owner_state.get('height'))
                 for element in elements:
-                    if element.get('id') in ('root','codex_eltharion_prison'):
+                    if element is owner or element.get('id') == 'root':
                         continue
                     x,y = map(float,element.get('offset').split(','))
                     state = next(iter(element.find('states')))
@@ -67,4 +67,9 @@ if "--package" in sys.argv:
     native = ET.fromstring((root / '.build-cache/native-prison.twui.xml').read_text(encoding='utf-8'))
     native_ids = {e.get('id') for e in native.iter() if e.get('id')}
     assert {'dungeon_of_athel_tamarha', 'centre_holder', 'out_ring_mask', 'outer_ring_content_holder', 'movie_holder', 'button_close', 'button_info_holder'} <= native_ids
-    print(f"PASS: packaged Lua compiles; 3 XML/GUID layouts; page bounds, native host and round prison entry validated")
+    hud_path = root / '.build-cache/native-hud.twui.xml'
+    hud = ET.fromstring(hud_path.read_text(encoding='utf-8'))
+    native_bar = hud.find('./hierarchy/root/hud_campaign')
+    assert native_bar.find('resources_bar_holder') is not None
+    assert native_bar.find('faction_buttons_docker/button_group_management/button_athel_tamarha_dungeon') is not None
+    print("PASS: packaged Lua compiles; 5 XML layouts and native prison/HUD anchors validated")
