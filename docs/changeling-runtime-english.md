@@ -67,3 +67,14 @@ node changeling-form-preview/build.mjs --installed "путь/к/00_changeling_fo
 Готовый локальный комплект: `D:/ChatGPT/TWW3/releases/changeling-runtime-english-20261212`. В нём папки RU и EN, README.txt, manifest.json и SHA256SUMS.txt. У четырёх модов пакеты в обеих папках одинаковы; у прыжка и посоха отличается только статическая локализация.
 
 Дополнительно подтверждено прежнее падение `test-general-scenes.mjs` на отсутствующем клипе анимации в текущих игровых данных — оно воспроизводится и на исходном установленном пакете. Для языкового обновления сохранены прежние сцены, новая регенерация не заявлена. Для тестов Маски использован LuaJIT 2.1; стандартный Lua 5.1 требует C locale процесса из-за старой байтовой обработки string.lower в стенде.
+
+## Коммиты исходников
+
+| Тег | Коммит |
+| --- | --- |
+| changeling-cult-management-v0.1.0-test.30 | ba2f095cdfe65e11b123739d7f768e1c5c3b1b0b |
+| changeling-cult-tracker-v0.1.0-test.8 | 0ebf32300dfcaa3b81f1f982eaf3df4a3ecf7299 |
+| changeling-diplomacy-v0.1.0-test.19 | a0ceb1b5a737d0a3dadf11285d99f132b370f3f1 |
+| changeling-form-preview-v0.1.0-test.10 | e21e722787883e00c2d377c4d0f38cf445ab6879 |
+| changeling-teleport-v1.0.0-test.2 | 432f51932e2cf01dc3602e52548e503a52e6b963 |
+| changeling-staff-v0.1.0-test.2 | b95d32b44a1ecaff5ca1106e28064ccfd14ed173 |
