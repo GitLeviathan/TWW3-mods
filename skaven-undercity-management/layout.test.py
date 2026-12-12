@@ -72,3 +72,34 @@ components={e.attrib['id']:e for e in panel.find('components')}
 def xpos(name): return float(components['umgr_'+name].attrib['offset'].split(',')[0])
 assert xpos('preset') > xpos('warp'), 'Preset is the rightmost native section'
 assert xpos('alt_building1') > xpos('building1'), 'Income alternatives occupy separate columns'
+
+# The stock frame has an asymmetrical transparent canvas. Check the visible
+# midpoint in every state, independently of the already centered icon.
+frame_count = 0
+for name, component in components.items():
+    images = {image.attrib['this']: image.attrib['imagepath'] for image in component.findall('componentimages/component_image')}
+    for state_name in ['active', 'selected', 'inactive']:
+        state = component.find(f'states/{state_name}')
+        if state is None:
+            continue
+        skin_path = f'ui/skins/default/button_square_medium_text_{state_name}.png'
+        frames = [image for image in state.findall('imagemetrics/image') if images[image.attrib['componentimage']] == skin_path]
+        if not frames:
+            continue
+        assert len(frames) == 1, (name, state_name)
+        frame = frames[0]
+        width, height = int(state.attrib['width']), int(state.attrib['height'])
+        assert (int(frame.attrib['width']), int(frame.attrib['height'])) == (width, height)
+        x, y = map(float, frame.attrib['offset'].split(','))
+        assert abs(y + height * 17.5 / 46 - height / 2) <= 0.5 and x == 0, (name, state_name, 'visible frame off-center')
+        assert y + height * 33 / 46 <= height, (name, state_name, 'visible frame outside control')
+        margins = [float(value) for value in frame.attrib['margin'].split(',')]
+        assert margins[1] == margins[3] and 2 * margins[1] < width, (name, state_name, 'frame caps overlap')
+        caption = state.find('component_text')
+        if caption is not None:
+            assert caption.get('texthalign') == caption.get('textvalign') == 'Center', (name, state_name)
+            left, right = map(float, caption.attrib['textxoffset'].split(','))
+            assert left == right == 8, (name, state_name)
+        frame_count += 1
+assert frame_count > 200, frame_count
+print(f'{frame_count} stock frame states checked for visible centering, fitting caps and symmetric text insets')

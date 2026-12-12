@@ -318,7 +318,7 @@ render=function()
  button('preset','Пресет',not busy,show_preset)
  write('title','Подземные города');write('faction',text('factions_screen_name_'..faction_key,'Скавены')..' · '..(function()local n=0;for _ in pairs(sites) do n=n+1 end;return n end)()..' городов')
  write('balance','Казна '..tostring(balances.gold or '?')..' · пища/ход '..signed(balances.food_net)..' · золото/ход '..signed(balances.gold_net))
- button('view_list','А · Все города',not busy,view=='list');button('view_city','Б · По городам',not busy,view=='city')
+ button('view_list','Все города',not busy,view=='list');button('view_city','По городам',not busy,view=='city')
  local money=tab=='gold';local network=tab=='spread' or tab=='remove';local ordinary=not show_preset and not queue_open and not detail_job
  button('income','Доход',not busy,money);button('spread','Распространение',not busy,network)
  visible('income',not show_preset and (money or network));visible('spread',not show_preset and (money or network))
@@ -339,7 +339,11 @@ render=function()
  write('sort',network and descriptions[tab] or money and 'Сравнение с сохранением постройки · цена и сроки игры · доход хозяина неизменен' or descriptions[tab] or 'Только разрешённые игрой постройки')
  visible('sort',ordinary and not filters_open);move('sort',base,166)
  for _,id in ipairs({'previous','next','page','all'}) do visible(id,ordinary) end
- move('previous',base,610);move('page',base+65,610);move('next',base+166,610);move('all',base+237,610)
+ move('previous',base,600)
+ move('page',base+73,600)
+ move('next',base+174,600)
+ move('all',base+247,600)
+ move('feedback',base,634)
  local page_size=money and (filters_open and 2 or 3) or (filters_open and 4 or 5)
  local pages=math.max(1,math.ceil(#rows/page_size));page=math.min(page,pages);visible_rows,visible_alternatives,visible_groups={},{},{}
  local top=filters_open and 216 or 205
@@ -362,10 +366,12 @@ render=function()
   visible('project_slot'..i,shown and tab=='projects' and job and job.project_options and #job.project_options>1)
   for _,id in ipairs({'alt_building','alt_effect','alt_price','alt_pick'}) do visible(id..i,shown and money and (id~='alt_pick' or alt~=nil)) end
   move('row_bg'..i,18,y);move('row_selection'..i,18,y);move('income_bg'..i,18,y);move('income_selection'..i,18,y)
-  move('place'..i,base,y);move('detail'..i,base,y+(money and 94 or 44))
-  move('current'..i,base,y+28);move('project_slot'..i,first+315,y+3)
-  move('building'..i,first,y);move('effect'..i,first,y+31);move('price'..i,money and first or second,y+(money and 83 or 3));move('pick'..i,money and first+option_width-110 or 1138,y+(money and 92 or 39))
-  move('alt_building'..i,second,y);move('alt_effect'..i,second,y+31);move('alt_price'..i,second,y+83);move('alt_pick'..i,1138,y+92)
+  local action_y=y+(money and 91 or 36)
+  move('place'..i,base,y)
+  move('detail'..i,base,action_y)
+  move('current'..i,base,y+28);move('project_slot'..i,first+307,y+2)
+  move('building'..i,first,y);move('effect'..i,first,y+29);move('price'..i,money and first or second,y+(money and 83 or 3));move('pick'..i,money and first+option_width-116 or 1138,action_y)
+  move('alt_building'..i,second,y);move('alt_effect'..i,second,y+31);move('alt_price'..i,second,y+83);move('alt_pick'..i,1138,action_y)
   if row then
    local site=group and group.site or job.site
    write('place'..i,site.name)
@@ -637,5 +643,5 @@ cm:add_first_tick_callback(function()
   core:add_listener('skaven_undercity_management_'..event,event,true,schedule_refresh,true)
  end
  if preset.mode=='auto' then cm:real_callback(drain_presets,500) end
- log('ready|test.8|'..faction_key)
+ log('ready|test.9|'..faction_key)
 end)
