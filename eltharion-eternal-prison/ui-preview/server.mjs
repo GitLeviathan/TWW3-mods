@@ -18,7 +18,7 @@ export function createPreviewServer(){
     catch{res.writeHead(400);res.end('Bad URL');return;}
     // Serve only the prototype and its generated art, never repository files.
     if(name==='/')name='/index.html';
-    if(!['/index.html','/version-1.html','/athel.css','/data.js'].includes(name)&&!/^\/assets\/[a-zA-Z0-9_-]+\.png$/.test(name)){
+    if(!['/index.html','/version-1.html','/athel.css','/data.js','/bonuses.js'].includes(name)&&!/^\/assets\/[a-zA-Z0-9_-]+\.png$/.test(name)){
       res.writeHead(404);res.end('Not found');return;
     }
     try{

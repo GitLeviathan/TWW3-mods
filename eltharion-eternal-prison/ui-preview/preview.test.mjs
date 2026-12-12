@@ -13,14 +13,14 @@ new vm.Script(app);
 // Small DOM boundary: execute the real page script and its event handlers.
 // This checks interactions and output; it does not claim to test browser layout.
 const elements=new Map();
-function el(id){if(!elements.has(id))elements.set(id,{id,hidden:false,textContent:'',innerHTML:'',value:'',dataset:{},disabled:false,attributes:{},events:{},style:{setProperty(){}},classList:{toggle(){}},setAttribute(k,v){this.attributes[k]=v;},addEventListener(k,f){this.events[k]=f;}});return elements.get(id);}
+function el(id){if(!elements.has(id))elements.set(id,{id,hidden:false,textContent:'',innerHTML:'',value:'',dataset:{},disabled:false,attributes:{},events:{},focus(){},querySelector(){return null;},style:{setProperty(){}},classList:{toggle(){}},setAttribute(k,v){this.attributes[k]=v;},addEventListener(k,f){this.events[k]=f;}});return elements.get(id);}
 const variants=['sidebar','dropdown','chips'].map(variant=>({...el('variant-'+variant),dataset:{variant}}));
 const designs=['classic','athel'].map(design=>({...el('design-'+design),dataset:{design}}));
 const tabs=['all','captured','native'].map(tab=>({...el('tab-'+tab),dataset:{tab}}));
 const root=el('preview');root.querySelectorAll=selector=>selector==='[data-variant]'?variants:selector==='[data-tab]'?tabs:selector==='[data-design]'?designs:[];
 const document={getElementById:el,addEventListener(){}};
 const context={window:{},document,console};
-vm.createContext(context);vm.runInContext(fs.readFileSync(new URL('data.js',here),'utf8'),context);vm.runInContext(app,context);
+vm.createContext(context);vm.runInContext(fs.readFileSync(new URL('data.js',here),'utf8'),context);vm.runInContext(fs.readFileSync(new URL('bonuses.js',here),'utf8'),context);vm.runInContext(app,context);
 const api=context.window.PRISON_PREVIEW,data=context.window.PRISON_PREVIEW_DATA;
 assert.equal(data.rows.length,112);assert.equal(new Set(data.rows.map(r=>r.race)).size,25);
 assert(data.rows.every(r=>r.portrait&&r.raceName!=='Другая раса'));
@@ -37,7 +37,7 @@ for(const variant of ['sidebar','dropdown','chips']){click({variant});assert.equ
 click({variant:'dropdown'});click({},'race-trigger');assert.equal(el('race-menu').hidden,false);
 const greenskins=data.rows.find(r=>r.raceName==='Зеленокожие');click({race:greenskins.race});assert(api.getRows().every(r=>r.race===greenskins.race));assert.equal(el('race-menu').hidden,true);
 const filteredDesign=JSON.stringify({...state(),design:null});click({design:'classic'});click({design:'athel'});assert.equal(JSON.stringify({...state(),design:null}),filteredDesign);
-assert.equal(el('roster-title').textContent,'Зеленокожие');assert(!el('details').innerHTML.includes('wh_main_sc_grn_greenskins'));
+assert.equal(el('roster-title').textContent,'Зеленокожие');assert.match(el('details').innerHTML,/<div class="detail-race">Зеленокожие<\/div>/);
 click({race:''});el('search').events.input({target:{value:'Ажаг'}});assert.equal(api.getRows().length,1);assert.equal(api.getRows()[0].key,greenskins.key);
 el('search').events.input({target:{value:'нет такого лорда'}});assert.equal(api.getRows().length,0);assert(el('grid').innerHTML.includes('Сбросить фильтры'));
 click({clear:true});assert.equal(api.getRows().length,112);
@@ -56,5 +56,27 @@ assert.equal(state().chambers,7);assert.equal(state().treasury,1500);
 click({design:'classic'});click({},'reset');assert.equal(state().chambers,6);assert.equal(state().captured.length,3);assert.equal(state().variant,'sidebar');assert.equal(state().design,'classic');
 el('sort').events.change({target:{value:'race'}});assert.equal(state().sort,'race');
 assert(html.includes('align-items:center;justify-content:center;text-align:center'));
+assert.equal(Object.keys(data.bonuses).length,25);
+assert.equal(api.getRows().filter(lord=>lord.race==='wh3_main_sc_tze_tzeentch').length,3);
+assert.equal(api.getRows().find(lord=>lord.key==='wh_dlc01_chs_prince_sigvald').race,'wh_main_sc_chs_chaos');
+click({},'campaign-bonus-trigger');
+assert.equal(el('campaign-bonus-popup').hidden,false);
+assert.equal(el('campaign-bonus-count').textContent,1);
+assert.match(el('campaign-bonus-list').innerHTML,/−3% к стоимости строительства/);
+assert.doesNotMatch(el('campaign-bonus-list').innerHTML,/Зеленокожие/);
+click({},'campaign-bonus-details');
+assert.equal(el('campaign-bonus-popup').hidden,true);
+assert.equal(el('prison-roster').hidden,true);
+assert.equal(el('prison-bonuses').hidden,false);
+assert.match(el('bonus-reading').innerHTML,/Осталось поймать: 5/);
+click({},'bonus-demo');
+assert.match(el('bonus-reading').innerHTML,/collection-reward earned/);
+assert.match(el('bonus-reading').innerHTML,/Славный натиск/);
+assert.equal(el('campaign-bonus-count').textContent,3);
+assert.match(el('campaign-bonus-list').innerHTML,/Славный натиск/);
+el('bonus-active-filter').events.change({target:{checked:true}});
+assert.equal((el('bonus-races').innerHTML.match(/data-bonus-race=/g)??[]).length,3);
+click({tab:'all'});assert.equal(el('prison-roster').hidden,false);
+console.log('PASS: shared campaign and prison bonuses, approved effects, champion grouping, full reward and active filter.');
 console.log('PASS: original version 1 preserved, two styles without state loss, 112 lords, 25 localized races, three navigation variants, filters/search, pages, selection, transfers and confirmed purchase.');
 console.log('Browser layout/visual testing is separate; no game package or saved state was touched.');

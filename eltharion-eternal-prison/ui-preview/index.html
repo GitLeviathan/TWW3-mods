@@ -30,33 +30,70 @@
 <main class="workbench" id="preview">
  <header class="bar"><div><h1>Коллекция легендарных узников</h1><p>Проверка вариантов · демонстрационные узники · сейв и игра не меняются</p></div><div class="variants" aria-label="Вариант интерфейса"><button data-variant="sidebar" aria-pressed="true">A · Список рас слева</button><button data-variant="dropdown" aria-pressed="false">B · Выбор рас списком</button><button data-variant="chips" aria-pressed="false">C · Полоса рас</button><button class="reset" id="reset">Сбросить демо</button></div></header>
  <div class="design-bar"><div class="design-switch" aria-label="Версия макета"><button data-design="classic" aria-pressed="false">Версия 1 · Исходная</button><button data-design="athel" aria-pressed="true">Версия 2 · Атель Тамара</button></div><a href="version-1.html" target="_blank" rel="noopener">Открыть сохранённую версию 1 отдельно ↗</a></div>
+ <div class="campaign-preview" aria-label="Макет верхней панели кампании">
+  <span>Панель кампании</span>
+  <div class="campaign-bonus" id="campaign-bonus">
+   <button id="campaign-bonus-trigger" type="button" aria-expanded="false" aria-controls="campaign-bonus-popup"><img src="assets/prison.png" alt=""><span>Бонусы Атель Тамары</span><strong id="campaign-bonus-count"></strong></button>
+   <section id="campaign-bonus-popup" class="campaign-bonus-popup" aria-labelledby="campaign-popup-title" hidden>
+    <h2 id="campaign-popup-title">Действующие бонусы</h2>
+    <ul id="campaign-bonus-list"></ul>
+    <button id="campaign-bonus-details" type="button" class="game-button native-art">Подробнее в Атель Тамаре</button>
+   </section>
+  </div>
+ </div>
  <p class="hint" id="variant-hint"></p>
  <section class="game" aria-label="Легендарные узники">
-  <div class="heading"><img class="sigil" id="sigil" alt=""><div><h2>Легендарные узники</h2><div class="capacity" id="capacity"></div></div><div class="heading-actions"><button class="back-link" id="back"><span aria-hidden="true">←</span> В Атель Тамару</button></div></div>
-  <nav class="tabs" aria-label="Раздел коллекции"><button class="game-button native-art tab" data-tab="all">Все лорды <span class="badge" id="all-count"></span></button><button class="game-button native-art tab" data-tab="captured">Постоянные узники <span class="badge" id="caught-count"></span></button><button class="game-button native-art tab" data-tab="native">Обычная тюрьма <span class="badge" id="native-count"></span></button></nav>
+  <div class="heading"><img class="sigil" src="assets/prison.png" alt=""><div><h2>Легендарные узники</h2><div class="capacity" id="capacity"></div></div><div class="heading-actions"><button class="back-link" id="back"><span aria-hidden="true">←</span> В Атель Тамару</button></div></div>
+  <nav class="tabs" aria-label="Раздел коллекции"><button class="game-button native-art tab" data-tab="all">Все лорды <span class="badge" id="all-count"></span></button><button class="game-button native-art tab" data-tab="captured">Постоянные узники <span class="badge" id="caught-count"></span></button><button class="game-button native-art tab" data-tab="native">Обычная тюрьма <span class="badge" id="native-count"></span></button><button class="game-button native-art tab prison-bonus-tab" id="prison-bonus-tab" type="button" aria-controls="prison-bonuses" aria-pressed="false">Бонусы</button></nav>
+  <section id="prison-bonuses" class="prison-bonuses" aria-labelledby="prison-bonus-title" hidden>
+   <div class="bonus-section-heading">
+    <h2 id="prison-bonus-title" tabindex="-1">Расовые бонусы</h2>
+    <button type="button" id="bonus-demo" class="back-link">Показать пример полной коллекции</button>
+   </div>
+   <div class="bonus-layout">
+    <div class="bonus-index"><label class="bonus-filter"><input type="checkbox" id="bonus-active-filter"> Только действующие</label><ul id="bonus-races" aria-label="Расы"></ul></div>
+    <article id="bonus-reading" class="bonus-reading" aria-label="Бонусы выбранной расы"></article>
+   </div>
+  </section>
+  <div id="prison-roster">
   <div class="filters"><button id="race-trigger" class="game-button race-trigger" hidden><span>Все расы</span><span>▾</span></button><label class="search-wrap"><span aria-hidden="true">⌕</span><input class="search" id="search" type="search" placeholder="Найти легендарного лорда…" aria-label="Поиск легендарного лорда"></label><select class="sort" id="sort" aria-label="Порядок списка"><option value="name">По имени</option><option value="race">По расе</option><option value="caught">Сначала пойманные</option></select><div class="race-menu" id="race-menu" hidden><h3>Выбрать расу</h3><div class="race-menu-grid" id="race-menu-grid"></div></div></div>
   <div class="chips" id="chips" hidden></div>
   <div class="layout" id="layout"><aside class="sidebar" id="sidebar"><div class="sidebar-heading">Расы</div><div id="race-list"></div></aside><div class="roster"><div class="grid-heading"><strong id="roster-title">Все расы</strong><span id="progress"></span></div><div class="grid" id="grid"></div><div class="grid-footer"><button class="game-button native-art" id="previous">‹ Назад</button><span class="page" id="page"></span><button class="game-button native-art" id="next">Далее ›</button></div></div><aside class="details" id="details"></aside></div>
   <section class="chambers" aria-label="Расширение тюрьмы"><div class="chambers-top"><div><h3>Камеры тюрьмы</h3><p id="chamber-summary"></p><p>Постройка добавляет одну постоянную камеру.</p></div><button class="purchase-button" id="buy"></button></div><div class="purchase-confirmation" id="purchase-confirmation" hidden><p id="purchase-description"></p><div class="purchase-confirmation-actions"><button class="purchase-button" id="confirm-purchase"></button><button class="cancel-purchase" id="cancel-purchase">Отмена</button></div></div></section>
-  <footer class="footer"><span id="feedback" class="notice" role="status" aria-live="polite">Выберите расу или лорда, чтобы проверить навигацию.</span><span>Переманивание и бонусы — в будущей версии</span></footer>
+  <footer class="footer"><span id="feedback" class="notice" role="status" aria-live="polite">Выберите расу или лорда, чтобы проверить навигацию.</span><span>Переманивание — в будущей версии</span></footer>
+  </div>
  </section><div class="project-links"><span id="data-summary"></span><span>Проверка текста: центр кнопок, длинные имена, узкое окно</span></div>
 </main>
 <script src="data.js"></script>
+<script src="bonuses.js"></script>
 <script>
 (()=>{
 'use strict';
 const data=window.PRISON_PREVIEW_DATA,root=document.getElementById('preview');
-if(!data){document.getElementById('variant-hint').textContent='Сначала выполните node build-preview.mjs для подготовки каталога и портретов.';return;}
+if(!data?.bonuses){document.getElementById('variant-hint').textContent='Обновите каталог командой node build-preview.mjs.';return;}
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let state;function reset(){const design=state?.design??'athel';state={design,variant:'sidebar',race:'',tab:'all',page:1,query:'',sort:'name',selected:null,purchase:null,chambers:6,treasury:4500,captured:new Set(data.rows.slice(0,3).map(r=>r.key)),native:new Set(data.rows.slice(3,5).map(r=>r.key))};state.selected=data.rows[0]?.key;}
-reset();const perPage=8,races=[{key:'',name:'Все расы',count:data.rows.length},...Array.from(new Set(data.rows.map(r=>r.race))).map(key=>({key,name:data.rows.find(r=>r.race===key).raceName,count:data.rows.filter(r=>r.race===key).length})).sort((a,b)=>a.name.localeCompare(b.name,'ru'))];
+const catalog=data.rows.map(lord=>{
+ const race=data.patrons[lord.key]??lord.race;
+ return {...lord,race,raceName:data.bonuses[race].name};
+});
+const bonusPanel=window.createPrisonBonusPanel({catalog,bonuses:data.bonuses,$,esc,render});
+let state;
+function reset(){
+ const design=state?.design??'athel';
+ const dwarf=catalog.find(lord=>lord.race==='wh_main_sc_dwf_dwarfs');
+ state={design,variant:'sidebar',race:'',tab:'all',page:1,query:'',sort:'name',selected:catalog[0]?.key,purchase:null,chambers:6,treasury:4500,
+   captured:new Set([catalog[0]?.key,catalog[2]?.key,dwarf?.key].filter(Boolean)),native:new Set(catalog.slice(3,5).map(lord=>lord.key))};
+ bonusPanel.reset();
+}
+reset();const perPage=8,races=[{key:'',name:'Все расы',count:catalog.length},...Array.from(new Set(catalog.map(r=>r.race))).map(key=>({key,name:data.bonuses[key].name,count:catalog.filter(r=>r.race===key).length})).sort((a,b)=>a.name.localeCompare(b.name,'ru'))];
 const hints={sidebar:'A · Все расы видны слева. Сетка лордов и выбранный узник находятся рядом — компоновка коллекции по образцу выбора форм.',dropdown:'B · Максимум места для портретов. Кнопка выбора расы открывает полный список: нужная раса выбирается одним нажатием.',chips:'C · Прямое переключение рас над портретами. Все фильтры на виду, но большая коллекция занимает больше места по высоте.'};
 const raceName=()=>races.find(r=>r.key===state.race)?.name||'Все расы';
 const status=r=>state.captured.has(r.key)?'В вечном заточении':state.native.has(r.key)?'В обычной тюрьме':'Ещё не пойман';
-function rows(){return data.rows.filter(r=>(!state.race||r.race===state.race)&&(state.tab==='all'||state.tab==='captured'&&state.captured.has(r.key)||state.tab==='native'&&state.native.has(r.key))&&(!state.query||(r.name+' '+r.searchName+' '+r.raceName).toLocaleLowerCase('ru').includes(state.query))).sort((a,b)=>(state.sort==='caught'?Number(state.captured.has(b.key))-Number(state.captured.has(a.key)):state.sort==='race'?a.raceName.localeCompare(b.raceName,'ru'):0)||a.name.localeCompare(b.name,'ru'));}
+function rows(){return catalog.filter(r=>(!state.race||r.race===state.race)&&(state.tab==='all'||state.tab==='captured'&&state.captured.has(r.key)||state.tab==='native'&&state.native.has(r.key))&&(!state.query||(r.name+' '+r.searchName+' '+r.raceName).toLocaleLowerCase('ru').replaceAll('ё','е').includes(state.query))).sort((a,b)=>(state.sort==='caught'?Number(state.captured.has(b.key))-Number(state.captured.has(a.key)):state.sort==='race'?a.raceName.localeCompare(b.raceName,'ru'):0)||a.name.localeCompare(b.name,'ru'));}
 function raceButton(r,chip=false){return `<button class="${chip?'chip':'race-row'}" data-race="${esc(r.key)}" aria-pressed="${state.race===r.key}" title="${esc(r.name)}">${chip?'':'<span class="race-mark" aria-hidden="true"></span>'}<span>${esc(r.name)}</span>${chip?'':`<span class="race-count">${r.count}</span>`}</button>`;}
 function notice(s){$('feedback').textContent=s;}
 function render(){
+ bonusPanel.draw(state);
  const filtered=rows(),pages=Math.max(1,Math.ceil(filtered.length/perPage));state.page=Math.max(1,Math.min(state.page,pages));
  root.classList.toggle('athel',state.design==='athel');root.querySelectorAll('[data-design]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.design===state.design)));
  $('variant-hint').textContent=hints[state.variant];root.querySelectorAll('[data-variant]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.variant===state.variant)));
@@ -67,22 +104,24 @@ function render(){
  $('buy').textContent=`Построить камеру · ${price.toLocaleString('ru-RU')} монет`;$('buy').disabled=state.treasury<price||state.purchase!==null;
  $('purchase-confirmation').hidden=state.purchase===null;
  if(state.purchase){$('purchase-description').textContent=`Построить камеру №${state.chambers+1}? Вместимость увеличится с ${state.chambers} до ${state.chambers+1}. В казне останется ${(state.treasury-price).toLocaleString('ru-RU')} монет.`;$('confirm-purchase').textContent=`Потратить ${price.toLocaleString('ru-RU')} монет`;$('confirm-purchase').disabled=state.treasury<price;}
- $('all-count').textContent=data.rows.length;$('caught-count').textContent=state.captured.size;$('native-count').textContent=state.native.size;root.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===state.tab)));
- $('roster-title').textContent=raceName();const group=data.rows.filter(r=>!state.race||r.race===state.race);$('progress').textContent=`Поймано: ${group.filter(r=>state.captured.has(r.key)).length} / ${group.length}`;
+ $('all-count').textContent=catalog.length;$('caught-count').textContent=state.captured.size;$('native-count').textContent=state.native.size;root.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(!bonusPanel.isOpen()&&b.dataset.tab===state.tab)));
+ $('roster-title').textContent=raceName();const group=catalog.filter(r=>!state.race||r.race===state.race);$('progress').textContent=`Поймано: ${group.filter(r=>state.captured.has(r.key)).length} / ${group.length}`;
  $('page').textContent=`${state.page} / ${pages}`;$('previous').disabled=state.page===1;$('next').disabled=state.page===pages;
  const pageRows=filtered.slice((state.page-1)*perPage,state.page*perPage);
  $('grid').innerHTML=pageRows.length?pageRows.map(r=>`<button class="lord-card" data-lord="${esc(r.key)}" aria-pressed="${state.selected===r.key}" title="${esc(r.name+' · '+r.raceName+' · '+status(r))}"><div class="portrait">${r.portrait?`<img src="${r.portrait}" alt="" loading="lazy">`:`<span class="initials">${esc(r.name.slice(0,2))}</span>`}${state.captured.has(r.key)?'<span class="captured-seal" aria-label="Пойман">✓</span>':''}</div><div class="card-text"><div class="lord-name">${esc(r.name)}</div><div class="lord-status ${state.captured.has(r.key)?'caught':''}">${status(r)}</div></div></button>`).join(''):'<div class="empty">Лордов по этим условиям нет.<button class="game-button" data-clear>Сбросить фильтры</button></div>';
- const selected=data.rows.find(r=>r.key===state.selected),eligible=selected&&state.native.has(selected.key)&&state.captured.size<state.chambers;
- const raceTotal=selected?data.rows.filter(r=>r.race===selected.race).length:0,raceCaught=selected?data.rows.filter(r=>r.race===selected.race&&state.captured.has(r.key)).length:0;
- $('details').innerHTML=selected?`<h3 class="detail-name">${esc(selected.name)}</h3><div class="detail-race">${esc(selected.raceName)}</div><div class="detail-portrait">${selected.portrait?`<img src="${selected.portrait}" alt="${esc(selected.name)}">`:''}</div><p class="detail-status">${status(selected)}</p><div class="race-medallion ${raceCaught===raceTotal?'complete':''}" aria-label="Расовая коллекция: ${raceCaught} из ${raceTotal}"><div class="race-emblem">${raceCaught} / ${raceTotal}</div><div class="race-caption"><span>Коллекция расы</span><small>${raceCaught===raceTotal?'Собрана полностью':'Легендарные лорды'}</small></div></div><p class="detail-info">Постоянное заточение сохраняется даже после уничтожения фракции пленника.</p><p class="detail-info race-progress-text">Расовая коллекция: ${raceCaught} / ${raceTotal}</p><div class="bonus-preview"><strong>Бонус узника</strong><span>Элтарион и его армия · ещё не назначен</span><strong>Бонус коллекции расы</strong><span>Вся фракция · ещё не назначен</span></div><button class="game-button native-art detail-action" id="transfer" ${eligible?'':'disabled'}>${state.captured.has(selected.key)?'Уже в постоянной камере':'В постоянную камеру'}</button>`:'<h3 class="detail-name">Выберите лорда</h3>';
- $('data-summary').textContent=`Каталог: ${data.rows.length} легендарных лордов · ${races.length-1} рас · исходная версия ${data.baseline}`;
+ const selected=catalog.find(r=>r.key===state.selected),eligible=selected&&state.native.has(selected.key)&&state.captured.size<state.chambers;
+ const raceBonus=selected?bonusPanel.collection(selected.race,state):null;
+ const raceTotal=raceBonus?.total??0,raceCaught=raceBonus?.caught??0;
+ $('details').innerHTML=selected?`<h3 class="detail-name">${esc(selected.name)}</h3><div class="detail-race">${esc(selected.raceName)}</div><div class="detail-portrait">${selected.portrait?`<img src="${selected.portrait}" alt="${esc(selected.name)}">`:''}</div><p class="detail-status">${status(selected)}</p><div class="race-medallion ${raceCaught===raceTotal?'complete':''}" aria-label="Расовая коллекция: ${raceCaught} из ${raceTotal}"><div class="race-emblem">${raceCaught} / ${raceTotal}</div><div class="race-caption"><span>Коллекция расы</span><small>${raceCaught===raceTotal?'Собрана полностью':'Легендарные лорды'}</small></div></div><p class="detail-info">Постоянное заточение сохраняется даже после уничтожения фракции пленника.</p><p class="detail-info race-progress-text">Расовая коллекция: ${raceCaught} / ${raceTotal}</p><button type="button" class="back-link bonus-link" data-show-race-bonus="${esc(selected.race)}">Бонусы этой расы</button><button class="game-button native-art detail-action" id="transfer" ${eligible?'':'disabled'}>${state.captured.has(selected.key)?'Уже в постоянной камере':'В постоянную камеру'}</button>`:'<h3 class="detail-name">Выберите лорда</h3>';
+ $('data-summary').textContent=`Каталог: ${catalog.length} легендарных лордов · ${races.length-1} рас · исходная версия ${data.baseline}`;
 }
 root.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||b.disabled)return;
+ if(bonusPanel.handleClick(b,state))return;
  if(b.dataset.design&&['classic','athel'].includes(b.dataset.design)){state.design=b.dataset.design;render();return;}
  if(b.dataset.variant){state.variant=b.dataset.variant;$('race-menu').hidden=true;render();return;}
  if(Object.hasOwn(b.dataset,'race')){state.race=b.dataset.race;state.page=1;state.selected=rows()[0]?.key??null;$('race-menu').hidden=true;render();return;}
- if(b.dataset.tab){state.tab=b.dataset.tab;state.page=1;state.selected=rows()[0]?.key??null;render();return;}
+ if(b.dataset.tab){bonusPanel.showRoster();if(state.tab!==b.dataset.tab){state.tab=b.dataset.tab;state.page=1;state.selected=rows()[0]?.key??null;}render();return;}
  if(b.dataset.lord){state.selected=b.dataset.lord;render();return;}
  if(b.hasAttribute('data-clear')){state.race='';state.tab='all';state.query='';state.page=1;$('search').value='';state.selected=rows()[0]?.key;render();return;}
  if(b.id==='race-trigger'){$('race-menu').hidden=!$('race-menu').hidden;return;}
@@ -99,9 +138,10 @@ root.addEventListener('click',e=>{
  if(b.id==='back'){notice('В игре эта кнопка вернёт к штатным камерам Атель Тамары.');return;}
  if(b.id==='reset'){reset();$('search').value='';$('sort').value='name';notice('Демонстрационное состояние восстановлено.');render();}
 });
-$('search').addEventListener('input',e=>{state.query=e.target.value.trim().toLocaleLowerCase('ru');state.page=1;render();});$('sort').addEventListener('change',e=>{state.sort=e.target.value;state.page=1;render();});
-document.addEventListener('click',e=>{if(!e.target.closest('.filters'))$('race-menu').hidden=true;});document.addEventListener('keydown',e=>{if(e.key==='Escape')$('race-menu').hidden=true;});
-for(const key of ['active','selected','hover','inactive'])if(data.art[key])root.style.setProperty(key==='active'?'--button-art':`--button-${key}-art`,`url('${data.art[key]}')`);if(data.art.prison)$('sigil').src=data.art.prison;
+$('search').addEventListener('input',e=>{state.query=e.target.value.trim().toLocaleLowerCase('ru').replaceAll('ё','е');state.page=1;render();});$('sort').addEventListener('change',e=>{state.sort=e.target.value;state.page=1;render();});
+document.addEventListener('click',e=>{if(!e.target.closest('.filters'))$('race-menu').hidden=true;if(!e.target.closest('#campaign-bonus'))bonusPanel.closePopup();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('race-menu').hidden=true;bonusPanel.closePopup(true);}});
+for(const key of ['active','selected','hover','inactive'])if(data.art[key])root.style.setProperty(key==='active'?'--button-art':`--button-${key}-art`,`url('${data.art[key]}')`);
 for(const key of ['cellEmpty','cellHover','cellSelected','circle','circleSelected','panel','shards','ring','background'])if(data.art[key])root.style.setProperty(`--athel-${key}`,`url('${data.art[key]}')`);
 window.PRISON_PREVIEW={getState:()=>({...state,captured:[...state.captured],native:[...state.native]}),getRows:rows};render();
 })();

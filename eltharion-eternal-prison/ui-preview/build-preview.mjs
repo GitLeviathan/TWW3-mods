@@ -52,6 +52,22 @@ const rows=manifest.catalog.map((row,i)=>{
  const raceName=loc.get('cultures_subcultures_name_'+row.race)||loc.get('cultures_name_'+row.race.replace('_sc_','_'))||'Другая раса';
  return {key:row.key,name:loc.get(row.name_key)||row.name,race:row.race,raceName,portrait,searchName:row.name};
 }).sort((a,b)=>a.name.localeCompare(b.name,'ru'));
-fs.writeFileSync(path.join(here,'data.js'),'window.PRISON_PREVIEW_DATA='+JSON.stringify({rows,art,baseline:manifest.version})+';\n');
+const patrons={
+ wh3_dlc20_kho_valkia:'wh3_main_sc_kho_khorne',wh3_dlc20_nur_festus:'wh3_main_sc_nur_nurgle',
+ wh3_dlc20_tze_vilitch:'wh3_main_sc_tze_tzeentch',wh3_dlc20_sla_azazel:'wh3_main_sc_sla_slaanesh',
+};
+const normalizeRace=name=>name.toLowerCase().replaceAll('ё','е').replace(/^хорн$/,'кхорн');
+const raceKeys=new Map(rows.map(row=>[normalizeRace(row.raceName),row.race]));
+const bonuses={};
+const table=fs.readFileSync(path.join(mod,'BONUS-OPTIONS.md'),'utf8');
+for(const line of table.split(/\r?\n/).filter(line=>line.startsWith('| ')).slice(1)){
+ const [label,first,last,reward]=line.split('|').slice(1,-1).map(cell=>cell.trim());
+ const name=label.replaceAll('**','').replace(' ✓','');
+ const race=raceKeys.get(normalizeRace(name));
+ if(!race||bonuses[race]||!first||!last||!reward)throw Error('Invalid bonus row: '+label);
+ bonuses[race]={name,first,last,reward,approved:label.includes('✓')};
+}
+if(Object.keys(bonuses).length!==new Set(rows.map(row=>row.race)).size)throw Error('Incomplete collection bonus table');
+fs.writeFileSync(path.join(here,'data.js'),'window.PRISON_PREVIEW_DATA='+JSON.stringify({rows,art,bonuses,patrons,baseline:manifest.version})+';\n');
 fs.writeFileSync(path.join(here,'.runtime-node.txt'),process.execPath+'\n');
 console.log(`Preview: ${rows.length} lords, ${new Set(rows.map(r=>r.race)).size} races, ${count} portraits. No game files changed.`);

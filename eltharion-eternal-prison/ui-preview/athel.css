@@ -58,3 +58,54 @@
 @media(max-width:1100px){.athel .grid{gap:12px 8px}.athel .details{padding:20px 14px}.athel .detail-name{font-size:20px}.athel .race-emblem{width:60px;height:60px;font-size:14px}}
 @media(max-width:820px){.athel .sidebar{border-bottom-color:#93c7ce3d}.athel .portrait{max-width:170px}.athel .details{min-height:0}.athel .game::before{right:-760px}}
 @media(max-width:530px){.design-bar{font-size:11px}.design-switch button{font-size:12px;padding:9px 10px}.athel .details{width:100%;margin-top:10px}.athel .portrait{max-width:160px}.athel .detail-portrait{width:215px}.athel .race-medallion{justify-content:center}.athel .detail-name{min-height:30px}.athel .game::before{opacity:.08}}
+
+.campaign-preview{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 12px;background:#10232d;border-block:1px solid #728e9259;color:#b9cdd2;font-size:13px}
+.campaign-bonus{position:relative;max-width:100%}
+#campaign-bonus-trigger{display:flex;align-items:center;gap:9px;min-height:42px;padding:5px 10px;border:1px solid #87a6a87c;background:#152d37;color:#f4e3b2;border-radius:4px;text-align:left}
+#campaign-bonus-trigger:hover,#campaign-bonus-trigger[aria-expanded=true]{border-color:#b6dde7;background:#1a3b47}
+#campaign-bonus-trigger img{width:23px;height:28px;object-fit:contain}
+#campaign-bonus-count{min-width:1.75rem;text-align:center;border:1px solid #89b1bb65;border-radius:3px;padding:3px;color:#dcf4f4;font-size:13px;font-variant-numeric:tabular-nums}
+.campaign-bonus-popup{position:absolute;z-index:20;right:0;top:calc(100% + 8px);width:min(360px,calc(100vw - 48px));padding:16px;background:#0d222c;color:#edf5ee;border:1px solid #678e99}
+.campaign-bonus-popup h2,.bonus-section-heading h2{margin:0;font-size:21px;font-weight:normal;color:#f4e6bf}
+.campaign-bonus-popup ul,.bonus-index ul{list-style:none;padding:0;margin:12px 0}
+.campaign-bonus-popup ul{max-height:min(42vh,340px);overflow:auto;scrollbar-color:#719aa6 #102630}
+.campaign-bonus-popup li{display:grid;gap:5px;padding:9px 0;border-top:1px solid #87a6a843;font-size:14px;line-height:1.45;color:#d0e4e6}
+.campaign-bonus-popup li strong{font-weight:normal;color:#f1ddad}
+.campaign-bonus-popup button{width:100%}
+.hud-earned,.collection-reward.earned span{color:#f3d996}
+.prison-bonus-tab{margin-inline-start:auto}
+.prison-bonuses{padding:10px 0 4px;scroll-margin-top:12px}
+.bonus-section-heading{display:flex;align-items:center;justify-content:space-between;gap:8px 18px;flex-wrap:wrap;margin-bottom:12px}
+.bonus-section-heading h2:focus-visible{outline:2px solid #91dcec;outline-offset:4px}
+.bonus-layout{display:grid;grid-template-columns:minmax(200px,27%) minmax(0,1fr);gap:22px;align-items:start}
+.bonus-index{background:#0d222caa;border:1px solid #80a8b34f;min-width:0}
+.bonus-index ul{margin:0;max-height:430px;overflow:auto;scrollbar-color:#719aa6 #102630}
+.bonus-filter{display:flex;align-items:center;gap:7px;min-height:44px;padding:8px 12px;color:#d4e5e6;border-bottom:1px solid #80a8b34f;font-size:14px}
+.bonus-filter input{accent-color:#96d6e4}
+.bonus-race{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:43px;padding:9px 12px;border:1px solid transparent;border-bottom-color:#80a8b32e;background:transparent;color:#e3eeee;text-align:left;font-size:14px}
+.bonus-race:hover{background:#274752}
+.bonus-race[aria-pressed=true]{border-color:#91cad7;background:#254b58;color:#fff4d7}
+.bonus-race:focus-visible{outline-offset:-3px}
+.bonus-race small{display:block;color:#b5cdd1;margin-top:3px;font-size:12px}
+.bonus-race-count{white-space:nowrap;color:#c2d5d9;font-variant-numeric:tabular-nums}
+.bonus-race-active{color:#f1d899}
+.bonus-reading{padding:21px 23px;background:#102631;border:1px solid #80a8b365;min-width:0}
+.athel .bonus-reading{background:linear-gradient(95deg,#0d2530,#102a37e8),var(--athel-panel) right center/auto 100% no-repeat}
+.bonus-race-heading{display:flex;justify-content:space-between;align-items:center;gap:14px;padding-bottom:15px;border-bottom:1px solid #80a8b34f}
+.bonus-race-heading h3{margin:0 0 4px;font-size:25px;font-weight:normal;color:#f8eaca}
+.bonus-race-heading span,.bonus-thresholds dt,.collection-reward span{color:#c0d7dc;font-size:14px}
+.bonus-race-heading strong{color:#f6dfa3;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:22px;font-weight:normal}
+.bonus-current,.collection-reward{padding-top:17px}
+.bonus-reading h4{margin:0 0 6px;font-weight:normal;color:#d5eaf0;font-size:15px}
+.bonus-reading p,.bonus-thresholds dd{margin:0;color:#f1eedf;font-size:16px;line-height:1.5;overflow-wrap:anywhere;max-width:65ch}
+.bonus-thresholds{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:17px 0 0;padding:13px 0;border-block:1px solid #80a8b34f}
+.bonus-thresholds dt{margin-bottom:6px}
+.collection-reward span{display:block;margin-top:8px}
+.collection-reward.earned h4,.collection-reward.earned span{color:#f3d996}
+.bonus-link{align-self:center;max-width:100%;margin-bottom:12px}
+@media(max-width:650px){
+ .campaign-preview{padding:6px 8px;flex-wrap:wrap}.campaign-bonus{margin-left:auto}
+ .bonus-layout{grid-template-columns:minmax(0,1fr);gap:12px}.bonus-index ul{max-height:176px}
+ .bonus-reading{padding:16px}.bonus-thresholds{grid-template-columns:1fr;gap:12px}
+ .prison-bonus-tab{margin-inline-start:0}.tabs .tab{min-width:0}
+}
