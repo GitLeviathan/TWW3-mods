@@ -28,7 +28,7 @@ Other mods that change the staff's effects or Changing of the Ways cooldowns may
 
 ## Language
 
-This is an English guide and Workshop description. It does not translate the mod's in-game interface; some custom labels remain Russian. English button names in this text describe their function.
+The staff effect description has RU and EN build variants. Select the language when building the package and load only one variant at a time. Both language variants have identical mechanics and numeric modifiers.
 
 ## Current status
 
@@ -39,9 +39,11 @@ The builder checks all nine actions, the resulting cooldown and the Reveal Shrou
 Run from the repository root with Node.js 24+ and the game installed:
 
 ```text
-node changeling-staff/build.mjs
+node changeling-staff/build.mjs --language en
 ```
 
-Exact check commands, asset preparation, detailed rules and previous build history are preserved in the [technical documentation (Russian)](DEVELOPMENT.md). This is a documentation update; no new game pack was built.
+Exact check commands, asset preparation, detailed rules and previous build history are preserved in the [technical documentation (Russian)](DEVELOPMENT.md). See the [runtime language release notes](../docs/changeling-runtime-english.md) for the new builds.
 
 [English Workshop description](steam-workshop-description.en.txt) · [All Changeling mods](../docs/changeling-mods.en.md)
+
+Build both variants with `--language ru` and `--language en`. Copies are kept in `.build-cache/ru/` and `.build-cache/en/` inside the mod folder. The main output `.pack` matches the most recent build command. Without arguments, the builder defaults to Russian.

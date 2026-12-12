@@ -2,7 +2,10 @@
   "sha256": "7feaf5972ea7b1f33ffc771e94efaaae57f2300728e4901b65f452ff25a66640",
   "actions": 9,
   "excluded": "wh3_main_ritual_tze_cotw_reveal_shroud",
+  "language": "ru",
   "descriptionPreserved": true,
+  "nativeItemDescriptionPreserved": true,
+  "variant": ".build-cache/ru/tricksters_staff_transfer_settlement.pack",
   "rows": [
     {
       "kind": "ritual",

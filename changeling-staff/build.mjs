@@ -4,6 +4,27 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 
+const args=process.argv.slice(2);
+if(args.length && (args.length!==2 || args[0]!== '--language' || !['ru','en'].includes(args[1]))) {
+  throw new Error('Usage: node build.mjs [--language ru|en]');
+}
+const language=args[1] ?? 'ru';
+function translatedLoc(source, translations) {
+  let p=14;const rows=[];
+  for(let i=0;i<source.readUInt32LE(10);i++) {
+    const row=[];
+    for(let j=0;j<2;j++){const n=source.readUInt16LE(p);p+=2;row.push(source.toString('utf16le',p,p+n*2));p+=n*2;}
+    const flag=source[p++];
+    const value=language==='en' && Object.hasOwn(translations,row[0]) ? translations[row[0]] : row[1];
+    rows.push(Buffer.concat([locString(row[0]),locString(value),Buffer.from([flag])]));
+  }
+  if(p!==source.length)throw new Error('Malformed source localisation');
+  return Buffer.concat([source.subarray(0,14),...rows]);
+}
+function locString(value) {
+  const b=Buffer.from(value,'utf16le'),h=Buffer.alloc(2);h.writeUInt16LE(b.length/2);return Buffer.concat([h,b]);
+}
+
 const root='D:/Steam/steamapps/common/Total War WARHAMMER III/data/';
 const staff='wh3_dlc24_anc_arcane_item_the_tricksters_staff';
 const output=fileURLToPath(new URL('./tricksters_staff_transfer_settlement.pack',import.meta.url));
@@ -90,14 +111,18 @@ const entries=new Map([
  ['db\\ancillary_to_effects_tables\\tricksters_staff_transfer_settlement',table(ancillaries)],
  ['db\\effect_bonus_value_ritual_junctions_tables\\tricksters_staff_transfer_settlement',table(ritualLinks)],
  ['db\\effect_bonus_value_diplomacy_manipulation_category_junctions_tables\\tricksters_staff_transfer_settlement',table(diplomaticLinks)],
- // Preserve the installed description exactly, including hidden localization rows.
- ['text\\db\\tricksters_staff_transfer_settlement.loc',fs.readFileSync(new URL('./staff-description.loc',import.meta.url))],
+ // Preserve every RU row and hidden row; .loc is global, so EN is a separate build.
+ ['text\\db\\tricksters_staff_transfer_settlement.loc',translatedLoc(fs.readFileSync(new URL('./staff-description.loc',import.meta.url)), {
+   'effects_description_tww3_staff_one_turn_changeling_spread_corruption_cooldown_mod': 'All Changing of the Ways cooldowns: 1 turn',
+ })],
 ]);
 const result=pack(entries), reread=unpack(result);
 for(const [key,value] of entries)assert.deepEqual(reread.get(key),value);
 const written=decode(reread.get('db\\ancillary_to_effects_tables\\tricksters_staff_transfer_settlement'),[['ancillary','s'],['effect','s'],['scope','s'],['value','f']]);
 assert.equal(written.rows.length,report.length);assert(written.rows.every(r=>r.ancillary===staff));
 fs.writeFileSync(output,result);
+const variant=new URL('./.build-cache/'+language+'/tricksters_staff_transfer_settlement.pack',import.meta.url);
+fs.mkdirSync(new URL('.',variant),{recursive:true});fs.writeFileSync(variant,result);
 const hash=crypto.createHash('sha256').update(result).digest('hex');
-fs.writeFileSync(new URL('./build-report.json',import.meta.url),JSON.stringify({sha256:hash,actions:9,excluded:'wh3_main_ritual_tze_cotw_reveal_shroud',descriptionPreserved:true,rows:report},null,2)+'\n');
-console.log(JSON.stringify({output,sha256:hash,actions:9,rows:report},null,2));
+fs.writeFileSync(new URL('./build-report.json',import.meta.url),JSON.stringify({sha256:hash,actions:9,excluded:'wh3_main_ritual_tze_cotw_reveal_shroud',language,descriptionPreserved:language==='ru',nativeItemDescriptionPreserved:true,variant:`.build-cache/${language}/tricksters_staff_transfer_settlement.pack`,rows:report},null,2)+'\n');
+console.log(JSON.stringify({output,variant:fileURLToPath(variant),language,sha256:hash,actions:9,rows:report},null,2));

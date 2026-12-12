@@ -21,7 +21,7 @@ Total War: WARHAMMER III and access to the Changeling campaign. The other mods i
 Other mods that change the staff's effects or Changing of the Ways cooldowns may affect the final result. Compatibility with them and multiplayer has not been separately confirmed.
 
 [h2]Language[/h2]
-This is an English guide and Workshop description. It does not translate the mod's in-game interface; some custom labels remain Russian. English button names in this text describe their function.
+The staff effect description has RU and EN build variants. Select the language when building the package and load only one variant at a time. Both language variants have identical mechanics and numeric modifiers.
 
 [h2]Current status[/h2]
 The builder checks all nine actions, the resulting cooldown and the Reveal Shroud exclusion. Table checks do not replace campaign testing.
