@@ -66,8 +66,12 @@ local core={get_ui_root=function()return root end,
         local panel=component(id,parent,is_tabs and 109 or compact and 980 or 1100,is_tabs and 109 or compact and 552 or 672)
         if is_tabs then component('epr_section_collection',panel)
         else
-            for _,part in ipairs({'title','capacity','back','buy','confirm_buy','cancel_buy','race_previous','race','race_next','all','captured','native','bonuses','progress','page','previous','next','feedback','disclosure','selected_name','selected_race','selected_status','selected_rule','selected_bonus','transfer','selected_portrait','bonus_title','bonus_current','bonus_reward','bonus_filter'})do component('epr_'..part,panel)end
-            for i=1,8 do for _,part in ipairs({'card','portrait','name','status'})do component('epr_'..part..i,panel)end end
+            for _,part in ipairs({'title','capacity','back','buy','confirm_buy','cancel_buy','race_previous','race','race_next','all','captured','native','bonuses','progress','page','previous','next','feedback','disclosure','selected_name','selected_race','selected_status','selected_rule','selected_bonus','transfer','bonus_title','bonus_current','bonus_reward','bonus_filter','empty_roster','selected_race_count'})do component('epr_'..part,panel)end
+            component('epr_selected_portrait',component('epr_selected_portrait_mask',panel))
+            for i=1,8 do
+                for _,part in ipairs({'card','name','status','race_pick'})do component('epr_'..part..i,panel)end
+                component('epr_portrait'..i,component('epr_portrait'..i..'_mask',panel))
+            end
         end
         return panel,true
     end,
@@ -111,13 +115,19 @@ ui.click('epr_buy');eq(state.chambers,2);eq(paid,500)
 flush();treasury=0;ui.click('epr_buy');eq(state.chambers,2)
 turn=false;treasury=10000;ui.click('epr_buy');ui.click('epr_transfer');eq(transferred,nil)
 turn=true;ui.click('epr_card1');ui.click('epr_transfer');eq(transferred,'a')
-ui.click('epr_race_next');assert(ui.race~='');for _,row in ipairs(ui.rows())do eq(row.race,ui.race)end
+eq(page.children.epr_race_previous.enabled,false);eq(page.children.epr_race_next.enabled,false)
+ui.click('epr_race_pick2');eq(ui.race,'r2');eq(ui.selected,'b')
+eq(page.children.epr_selected_race_count.text,'0 / 1')
+ui.click('epr_race_pick3');eq(ui.race,'r1');eq(ui.selected,'a')
+ui.click('epr_captured');eq(page.children.epr_empty_roster.visible,true);eq(page.children.epr_portrait1_mask.visible,false)
+ui.click('epr_all')
 state.pending.a={key='a',race='r1',fm=17};ui.selected='a';ui.render();eq(page.children.epr_transfer.enabled,true);state.pending.a=nil
 assert(c.reserve(state,{key='a',race='r1'}));assert(c.commit(state,'a'))
 ui.race='';ui.click('epr_captured');eq(page.children.epr_progress.text,'Поймано: 1 / 2')
 eq(page.children.epr_all.text,'Все лорды  1 / 2');eq(page.children.epr_captured.text,'Постоянные узники  1 / 2')
 ui.click('epr_bonuses');eq(page.children.epr_bonus_current.text,'+5% к эффекту')
 eq(page.children.epr_bonus_reward.text,'Особая награда');eq(page.children.epr_card1.visible,false)
+eq(page.children.epr_portrait1_mask.visible,false);eq(page.children.epr_race_pick1.visible,false)
 ui.click('epr_native');eq(page.children.epr_progress.text,'Поймано: 1 / 2')
 host.children.centre_holder.visible=true;repeat_sync();eq(host.children.centre_holder.visible,false)
 ui.click('epr_back');eq(page.visible,false);eq(tabs.visible,true);eq(host.children.centre_holder.visible,true);eq(host.children.out_ring_mask.visible,false)

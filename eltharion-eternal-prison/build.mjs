@@ -77,6 +77,7 @@ for(const row of data.factions.values()){
 const warriors=new Set(['wh3_main_dae_belakor']);
 const raceOverrides={...patrons,'wh3_dlc29_chs_glottkin':'wh3_main_sc_nur_nurgle'};
 const portraitOverrides={
+  wh2_dlc14_def_malus_darkblade:'def_malus_0',
   wh_main_dwf_thorgrim_grudgebearer:'dwf_throne_of_power_0',
   wh_main_emp_karl_franz:'emp_ch_karl_2h_hammer_0',
   wh3_dlc24_cth_yuan_bo:'cth_jade_dragon_human_0',
@@ -131,7 +132,7 @@ for(const subtype of data.agent_subtypes.values()){
   catalog.push({key,race,unit:unit.unit,category:'legendary_lords',
     name:subtype.key.replace(/^wh\d?_(?:main|dlc\d+|pro\d+)_\w+?_/,'').replaceAll('_',' '),
     name_key:`land_units_onscreen_name_${unit.land_unit}`,
-    portrait:portrait??'ui/skins/default/build_slot_empty.png'});
+    portrait:portrait??'ui/skins/warhammer2/prisoner_silhouette.png'});
 }
 catalog.sort((a,b)=>a.key.localeCompare(b.key));
 if(catalog.length<50)throw Error(`Incomplete catalog (${catalog.length})`);
@@ -164,73 +165,131 @@ function pixel(name,color){
   asset(file,Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),chunk('IHDR',header),chunk('IDAT',deflateSync(Buffer.from('00'+color+'ff','hex'))),chunk('IEND',Buffer.alloc(0))]));
   return file;
 }
-const background=pixel('background','122c33'),tile=pixel('tile','24444b');
+const nativeSkin='ui/skins/warhammer2/';
+const cave=nativeSkin+'dungeon_of_athel_tamarha_bg.png';
+const rune=nativeSkin+'dungeon_outer_ring.png';
+const shards=nativeSkin+'athel_tamarha_tooltip_shards_bg.png';
+const mask=nativeSkin+'athel_tamarha_portrait_mask.png';
+const disc=nativeSkin+'athel_tamarha_building_frame_active.png';
+const sign=nativeSkin+'dungeon_header_icon.png';
+const silhouette=nativeSkin+'prisoner_silhouette.png';
+const wash=pixel('background','07151e');
 const paper=pixel('bonus-background','102631');
+const hoverPaper=pixel('row-hover','254552');
+const selectedPaper=pixel('row-selected','315968');
+const edge=pixel('edge','5c8390');
+const prisonFrame=state=>nativeSkin+'athel_tamarha_prison_'+state+'.png';
 const guid=key=>{const h=crypto.createHash('sha256').update('codex-eltharion-prison:'+key).digest('hex').toUpperCase();return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,32)}`;};
 let components=[],links=[];
 function component(id,x,y,w,h,options={}){
-  const {text=true,button=false,images=[],font=14,align='Left',priority=5,wrap=false,textY='0.00,0.00'}=options;
-  const states=button?['active','selected','inactive']:['active'];
-  const imageList=images.map((image,i)=>`<component_image this="${guid(id+'image'+i)}" uniqueguid="${guid(id+'image'+i)}" imagepath="${image}"/>`).join('');
+  const {text=true,button=false,images=[],font=14,align='Left',priority=5,wrap=false,textY='0.00,0.00',masked=false}=options;
+  const states=button?['active','hover','down','down_off','selected','inactive']:['active'];
+  const artLayers=images.map(image=>typeof image==='string'?{path:image}:image);
+  const imageList=artLayers.map((image,i)=>`<component_image this="${guid(id+'image'+i)}" uniqueguid="${guid(id+'image'+i)}" imagepath="${image.path}"/>`).join('');
   const stateList=states.map(state=>{
-    const art=images.map((image,i)=>{
-      const skinState=image.match(/_(active|selected|inactive)\.png$/)?.[1];
-      if(button&&skinState&&skinState!==state)return '';
-      return `<image this="${guid(id+state+'metric'+i)}" uniqueguid="${guid(id+state+'metric'+i)}" componentimage="${guid(id+'image'+i)}" width="${w}" height="${h}"/>`;
+    const art=artLayers.map((image,i)=>{
+      if(image.states&&!image.states.includes(state))return '';
+      const {x=0,y=0,width=w,height=h,colour}=image;
+      return `<image this="${guid(id+state+'metric'+i)}" uniqueguid="${guid(id+state+'metric'+i)}" componentimage="${guid(id+'image'+i)}" offset="${x}.00,${y}.00" width="${width}" height="${height}"${colour?` colour="${colour}"`:''}/>`;
     }).join('');
-    const content=text?`<component_text textvalign="Center" texthalign="${align}" texthbehaviour="${wrap?'Resize':'Never split'}" textxoffset="4.00,4.00" textyoffset="${textY}" font_m_font_name="body" font_m_size="${font}" font_m_colour="${state==='inactive'?'#899C9EFF':'#F3E9CBFF'}" font_m_leading="2" fontcat_name="body_12"/>`:'';
-    return `<${state} this="${guid(id+state)}" uniqueguid="${guid(id+state)}" name="${state}" width="${w}" height="${h}" interactive="${button&&state!=='inactive'}">${art?'<imagemetrics>'+art+'</imagemetrics>':''}${content}</${state}>`;
+    const content=text?`<component_text textvalign="Center" texthalign="${align}" texthbehaviour="${wrap?'Resize':'Never split'}" textxoffset="4.00,4.00" textyoffset="${textY}" font_m_font_name="body" font_m_size="${font}" font_m_colour="${state==='inactive'?'#98B0B6FF':'#F3E9CBFF'}" font_m_leading="2" fontcat_name="body_12"/>`:'';
+    const route={active:[[0,'hover']],hover:[[1,'active'],[2,'down']],down:[[1,'down_off'],[3,'hover']],down_off:[[0,'down']]}[state];
+    const transitions=button&&route?'<transitionmap>'+route.map(([index,target])=>`<transition index="${index}" transition_m_target_state="${guid(id+target)}"/>`).join('')+'</transitionmap>':'';
+    return `<${state} this="${guid(id+state)}" uniqueguid="${guid(id+state)}" name="${state}" width="${w}" height="${h}" interactive="${button&&state!=='inactive'}">${art?'<imagemetrics>'+art+'</imagemetrics>':''}${content}${transitions}</${state}>`;
   }).join('');
-  components.push(`<${id} this="${guid(id)}" id="${id}" uniqueguid="${guid(id)}" currentstate="${guid(id+'active')}" defaultstate="${guid(id+'active')}" offset="${x}.00,${y}.00" priority="${priority}" tooltipslocalised="false" allowhorizontalresize="false" allowverticalresize="false">${imageList?'<componentimages>'+imageList+'</componentimages>':''}<states>${stateList}</states></${id}>`);
+  components.push(`<${id} this="${guid(id)}" id="${id}" uniqueguid="${guid(id)}" currentstate="${guid(id+'active')}" defaultstate="${guid(id+'active')}" offset="${x}.00,${y}.00" priority="${priority}" tooltipslocalised="false" allowhorizontalresize="false" allowverticalresize="false"${masked?` maskimage="${guid(id+'image0')}"`:''}>${imageList?'<componentimages>'+imageList+'</componentimages>':''}<states>${stateList}</states></${id}>`);
   links.push(`<${id} this="${guid(id)}"/>`);
 }
 function layout(owner,w,h,existing=false){
   const root=guid(owner+'root'),rootState=guid(owner+'rootstate');
   const hierarchy=existing?'':links.join('');
-  if(!existing)component(owner,0,0,w,h,{text:false,images:owner==='codex_eltharion_prison'?[background]:[],priority:50});
+  if(!existing)component(owner,0,0,w,h,{text:false,images:owner==='codex_eltharion_prison'?[cave,{path:wash,colour:'#FFFFFFD0'}]:[],priority:50});
   const ownerLink=existing?links.pop():links.pop().replace('/>',`>${hierarchy}</${owner}>`);
   const xml=`<?xml version="1.0"?><layout version="142"><hierarchy><root this="${root}">${ownerLink}</root></hierarchy><components><root this="${root}" id="root" uniqueguid="${root}" currentstate="${rootState}" defaultstate="${rootState}"><states><active this="${rootState}" uniqueguid="${rootState}" name="active" width="${w}" height="${h}"/></states></root>${components.join('')}</components></layout>`;
   components=[];links=[];return xml;
 }
 const label=(id,x,y,w,h,o={})=>component('epr_'+id,x,y,w,h,o);
-const button=(id,x,y,w,h)=>label(id,x,y,w,h,{button:true,align:'Center',textY:'0.00,4.00',images:['active','selected','inactive'].map(s=>skin+'button_square_medium_text_'+s+'.png')});
+function button(id,x,y,w,h){
+  // The actual face of the 46px source ends at y=32. Its lower area is shadow.
+  const height=Math.round(h*46/32);
+  const images=[['active',['active','down_off']],['hover',['hover','down']],['selected',['selected']],['inactive',['inactive']]]
+    .map(([state,states])=>({path:skin+'button_square_medium_text_'+state+'.png',height,states}));
+  label(id,x,y,w,h,{button:true,align:'Center',images});
+}
+function quietButton(id,x,y,w,h,{align='Center',flat=false,font=14,wrap=false}={}){
+  const images=[...(flat?[]:[{path:paper,states:['active','down_off','inactive']}]),
+    {path:hoverPaper,states:['hover','down']},{path:selectedPaper,states:['selected']}];
+  label(id,x,y,w,h,{button:true,align,font,wrap,images});
+}
+function portrait(id,x,y,size){
+  label(id+'_mask',x,y,size,size,{text:false,images:[mask],masked:true});
+  label(id,0,0,size,Math.round(size*115/85),{text:false,images:[silhouette],priority:6});
+  const child=links.pop(),parent=links.pop();
+  links.push(parent.replace('/>',`>${child}</epr_${id}_mask>`));
+}
 for(const compact of [false,true]){
   const width=compact?980:1100,height=compact?552:672;
-  const gridTop=compact?124:160,navY=compact?63:87,navH=compact?30:34;
-  const right=compact?638:738,rightWidth=compact?324:344,footer=compact?450:580;
-  label('title',18,compact?6:12,compact?390:472,compact?26:30,{font:compact?18:20});
-  button('back',compact?422:508,compact?14:20,compact?210:230,compact?34:40);
-  label('capacity',18,compact?34:46,compact?620:720,compact?22:26);
+  const gridTop=compact?122:152,navY=compact?63:82,navH=compact?30:34;
+  const leftWidth=compact?155:178,gridX=leftWidth+33;
+  const right=compact?664:751,rightWidth=width-right-18,footer=compact?450:572;
+  const cardW=Math.floor((right-gridX-12-24)/4),cardH=compact?148:191;
+  const diamond=Math.min(cardW-4,cardH-49),detailHeight=footer-gridTop-8;
+  const detailDiamond=compact?130:167;
+  label('rune',width-414,56,394,394,{text:false,priority:1,images:[{path:rune,colour:'#FFFFFF28'}]});
+  label('sigil',19,14,30,37,{text:false,images:[sign]});
+  label('title',62,compact?6:12,compact?390:472,compact?26:30,{font:compact?18:21});
+  quietButton('back',width-240,17,222,34,{flat:true});
+  label('capacity',62,compact?34:46,compact?620:720,compact?22:26);
+  label('header_line',18,compact?56:75,width-36,1,{text:false,images:[edge]});
   button('all',18,navY,208,navH);button('captured',234,navY,270,navH);button('native',512,navY,214,navH);
   button('bonuses',width-190,navY,172,navH);
-  const raceY=compact?95:125;
-  button('race_previous',width-352,raceY,36,26);label('race',width-310,raceY,245,26,{align:'Center'});
-  button('race_next',width-60,raceY,42,26);
-  label('progress',18,raceY,600,26);
+  label('race_title',18,gridTop-24,leftWidth,22);
+  label('race_side',18,gridTop,leftWidth,detailHeight,{text:false,images:[{path:paper,colour:'#FFFFFFE0'}],priority:2});
+  for(let i=1;i<=8;i++)quietButton('race_pick'+i,21,gridTop+3+(i-1)*(compact?33:39),leftWidth-6,compact?31:37,{align:'Left',font:12,wrap:true});
+  const raceFooter=gridTop+detailHeight-31;
+  quietButton('race_previous',21,raceFooter,33,26);
+  label('race_page',59,raceFooter,leftWidth-82,26,{align:'Center',font:12});
+  quietButton('race_next',leftWidth-18,raceFooter,33,26);
+  label('race',gridX,gridTop-24,235,22);
+  label('progress',gridX+236,gridTop-24,right-gridX-250,22,{align:'Right',font:12});
+  label('empty_roster',gridX,gridTop+26,right-gridX-12,44,{align:'Center',wrap:true});
   for(let i=1;i<=8;i++){
-    const col=(i-1)%4,row=Math.floor((i-1)/4),x=18+col*(compact?150:174),y=gridTop+row*(compact?161:205);
-    label('card'+i,x,y,compact?142:166,compact?152:194,{text:false,button:true,images:[tile,skin+'tooltip_frame.png'],priority:3});
-    label('portrait'+i,x+(compact?48:53),y+8,compact?46:60,compact?100:130,{text:false,images:[skin+'build_slot_empty.png']});
-    label('name'+i,x+3,y+(compact?109:141),compact?136:160,compact?22:25,{font:compact?11:12,align:'Center'});
-    label('status'+i,x+3,y+(compact?132:168),compact?136:160,compact?17:20,{font:compact?9:10,align:'Center'});
+    const col=(i-1)%4,row=Math.floor((i-1)/4),x=gridX+col*(cardW+8),y=gridTop+row*(cardH+7);
+    const frame={x:Math.floor((cardW-diamond)/2),y:2,width:diamond,height:diamond};
+    label('card'+i,x,y,cardW,cardH,{text:false,button:true,priority:3,images:[
+      {...frame,path:prisonFrame('empty'),states:['active','inactive','down_off']},
+      {...frame,path:prisonFrame('hover'),states:['hover','down']},
+      {...frame,path:prisonFrame('selected'),states:['selected']},
+    ]});
+    const portraitSize=Math.round(diamond*120/181);
+    portrait('portrait'+i,x+Math.floor((cardW-portraitSize)/2),y+2+Math.floor((diamond-portraitSize)/2)-2,portraitSize);
+    label('name'+i,x+1,y+diamond+4,cardW-2,28,{font:compact?10:12,align:'Center',wrap:true});
+    label('status'+i,x+1,y+diamond+32,cardW-2,17,{font:10,align:'Center'});
   }
-  label('selected_name',right,gridTop,rightWidth,compact?30:34,{font:compact?14:16});
-  label('selected_race',right,compact?158:198,rightWidth,26);
-  label('selected_portrait',right+(compact?137:136),compact?190:238,compact?50:60,compact?108:130,{text:false,images:[skin+'build_slot_empty.png']});
-  label('selected_status',right,compact?312:384,rightWidth,compact?26:28,{font:11});
-  label('selected_rule',right,compact?342:420,rightWidth,compact?26:30,{font:10});
-  button('selected_bonus',right,compact?374:458,rightWidth,compact?28:32);
-  button('transfer',right,compact?412:512,rightWidth,compact?36:42);
-  button('previous',18,footer,105,34);label('page',130,footer,120,34,{align:'Center'});button('next',256,footer,105,34);
+  label('selected_backdrop',right,gridTop,rightWidth,detailHeight,{text:false,images:[{path:paper,colour:'#FFFFFFD8'},{path:shards,colour:'#FFFFFF99'}],priority:2});
+  label('selected_name',right+8,gridTop+6,rightWidth-16,32,{font:compact?14:17,align:'Center'});
+  label('selected_race',right+8,gridTop+39,rightWidth-16,20,{align:'Center',font:12});
+  const detailY=gridTop+61,detailXPosition=right+Math.floor((rightWidth-detailDiamond)/2);
+  label('selected_frame',detailXPosition,detailY,detailDiamond,detailDiamond,{text:false,images:[prisonFrame('selected')],priority:3});
+  const detailPortrait=Math.round(detailDiamond*120/181);
+  portrait('selected_portrait',right+Math.floor((rightWidth-detailPortrait)/2),detailY+Math.floor((detailDiamond-detailPortrait)/2)-3,detailPortrait);
+  label('selected_status',right+8,detailY+detailDiamond,rightWidth-16,23,{font:12,align:'Center'});
+  const medallionY=detailY+detailDiamond+24,medallionSize=compact?36:52;
+  label('selected_race_count',right+24,medallionY,medallionSize,medallionSize,{font:12,align:'Center',images:[disc]});
+  label('selected_rule',right+32+medallionSize,medallionY,rightWidth-medallionSize-46,medallionSize,{font:11,wrap:true});
+  quietButton('selected_bonus',right+14,footer-77,rightWidth-28,26,{flat:true});
+  button('transfer',right+14,footer-47,rightWidth-28,30);
+  const pagerX=gridX+Math.floor((right-gridX-290)/2);
+  button('previous',pagerX,footer,98,33);label('page',pagerX+106,footer,78,33,{align:'Center'});button('next',pagerX+192,footer,98,33);
   label('feedback',18,footer+36,width-36,24,{font:12});
   button('buy',width-310,footer,292,34);
   button('confirm_buy',width-450,footer,290,34);
   button('cancel_buy',width-150,footer,132,34);
   label('disclosure',18,footer+65,width-36,25,{font:12});
   const detailX=330, detailWidth=width-detailX-18;
-  label('bonus_backdrop',detailX,gridTop,detailWidth,compact?320:400,{text:false,images:[paper],priority:2});
+  label('bonus_backdrop',detailX,gridTop,detailWidth,compact?320:400,{text:false,images:[paper,{path:shards,colour:'#FFFFFF88'}],priority:2});
   button('bonus_filter',18,gridTop,295,31);
-  for(let i=1;i<=7;i++)button('bonus_race'+i,18,gridTop+39+(i-1)*36,295,33);
+  for(let i=1;i<=7;i++)quietButton('bonus_race'+i,18,gridTop+39+(i-1)*36,295,33,{align:'Left'});
   button('bonus_prev',18,gridTop+297,100,30);
   label('bonus_page',124,gridTop+297,83,30,{align:'Center'});
   button('bonus_next',212,gridTop+297,101,30);
@@ -244,7 +303,6 @@ for(const compact of [false,true]){
   asset(prefix+(compact?'panel_compact.twui.xml':'panel.twui.xml'),layout('codex_eltharion_prison',width,height));
 }
 {
-  const sign='ui/skins/warhammer2/dungeon_header_icon.png';
   label('hud_toggle',0,0,38,38,{button:true,text:false,images:[sign]});
   asset(prefix+'bonus_hud.twui.xml',layout('codex_prison_bonus_hud',38,38));
   label('hud_backdrop',0,0,480,351,{text:false,images:[paper],priority:1});
@@ -287,7 +345,7 @@ const output=path.join(here,'eltharion_eternal_prison.pack');
 const pack=modPack(assets);fs.writeFileSync(output,pack);
 for(const [name,data]of assets)if(!readEntry(output,name).equals(data))throw Error('Roundtrip failed: '+name);
 const sha256=crypto.createHash('sha256').update(pack).digest('hex');
-const manifest={version:'0.1.0-test.5',sha256,catalog,warnings,activeMods:active,entries:[...assets.keys()]};
+const manifest={version:'0.1.0-test.6',sha256,catalog,warnings,activeMods:active,entries:[...assets.keys()]};
 fs.writeFileSync(path.join(cache,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
 fs.writeFileSync(path.join(cache,'entries.json'),JSON.stringify(Object.fromEntries([...assets].filter(([n])=>/\.(lua|xml)$/.test(n)).map(([n,b])=>[n,b.toString('utf8')]))));
 console.log(`Built ${output}\nSHA256 ${sha256}\nCatalog: ${catalog.length} legendary lords, ${new Set(catalog.map(r=>r.race)).size} races; ${warnings.length} warnings`);

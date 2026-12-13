@@ -7,7 +7,11 @@ cm:add_first_tick_callback(function()
     if not state then out("ELTHARION_PRISON|disabled|"..tostring(problem));return end
     -- Preserve the campaign's initial roster so installing/removing another
     -- mod does not silently change a completed collection's denominator.
-    if next(state.catalog) then catalog=state.catalog
+    if next(state.catalog) then
+        for key,definition in pairs(state.catalog) do
+            if catalog[key] then definition.portrait=catalog[key].portrait end
+        end
+        catalog=state.catalog
     else for key,definition in pairs(catalog)do state.catalog[key]=definition end end
     for key,race in pairs(patrons)do
         for _,group in ipairs({state.catalog,state.prisoners,state.pending})do
@@ -24,5 +28,5 @@ cm:add_first_tick_callback(function()
     view=ui.new(cm,core,collection,state,catalog,controller,changed,bonus_ui,bonus_definitions)
     view.install()
     cm:add_saving_game_callback(function(context)cm:save_named_value(save_key,state,context)end)
-    out("ELTHARION_PRISON|ready|test.5|captured="..collection.count(state).."|chambers="..state.chambers)
+    out("ELTHARION_PRISON|ready|test.6|captured="..collection.count(state).."|chambers="..state.chambers)
 end)

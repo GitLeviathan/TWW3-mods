@@ -4,12 +4,13 @@ local folder="ui/campaign ui/codex_eltharion_prison/"
 local native_ids={"dungeon_of_athel_tamarha","athel_tamarha_dungeon"}
 local native_events={dungeon_of_athel_tamarha=true,athel_tamarha_dungeon=true}
 local native_groups={"centre_holder","out_ring_mask","outer_ring_content_holder"}
+local silhouette="ui/skins/warhammer2/prisoner_silhouette.png"
 local function localise(key,fallback)
     local value=common.get_localised_string(key)
     return type(value)=="string" and value~="" and value~=key and value or fallback
 end
 function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory,bonus_definitions)
-    local self={race="",tab="all",page=1,selected=nil,section="native"}
+    local self={race="",race_page=1,tab="all",page=1,selected=nil,section="native"}
     local panel,entry,mounted_address
     local page_address,entry_address
     local layout_kind
@@ -25,12 +26,15 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
     local found={}
     for _,record in pairs(catalog)do found[record.race]=true end
     for race in pairs(found)do races[#races+1]=race end
-    table.sort(races)
     local function race_name(race)
         if race=="" then return "Все расы" end
         local definition=bonus_definitions[race]
         return definition and definition.name or localise("cultures_subcultures_name_"..race,race)
     end
+    table.sort(races,function(a,b)
+        if a=="" or b=="" then return a=="" and b~="" end
+        return race_name(a)<race_name(b)
+    end)
     local bonus=bonus_factory.new(collection,state,catalog,bonus_definitions,race_name,core)
     local function name(record)
         return record.name_key and localise(record.name_key,record.name or record.key) or record.name or record.key
@@ -38,6 +42,10 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
     local function control(id)
         if not panel then return end
         local parent=id:match("^section_") and entry or panel
+        if id=="selected_portrait" or id:match("^portrait%d+$") then
+            parent=find_uicomponent(panel,"epr_"..id.."_mask")
+            if not parent then return end
+        end
         return find_uicomponent(parent,"epr_"..id)
     end
     local function text(id,value)
@@ -59,7 +67,8 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
         if item then item:SetVisible(value)end
     end
     local roster_controls={"buy","confirm_buy","cancel_buy","race_previous","race_next","race","progress","page","previous","next","feedback",
-        "selected_name","selected_race","selected_status","selected_rule","selected_bonus","transfer","selected_portrait"}
+        "race_title","race_side","race_page","empty_roster","selected_backdrop","selected_name","selected_race","selected_status","selected_rule",
+        "selected_race_count","selected_bonus","transfer","selected_frame","selected_portrait","selected_portrait_mask"}
     local bonus_controls={"bonus_backdrop","bonus_filter","bonus_prev","bonus_next","bonus_page","bonus_title","bonus_status",
         "bonus_current_label","bonus_first_label","bonus_last_label","bonus_reward_label","bonus_current","bonus_first","bonus_last","bonus_reward"}
     local function native_window()
@@ -117,6 +126,7 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
         if not active_host() or self.section~="collection" or not panel or not panel:Visible() then return end
         local show_bonuses=self.tab=="bonuses"
         for _,id in ipairs(roster_controls)do visible(id,not show_bonuses)end
+        for i=1,8 do visible("race_pick"..i,not show_bonuses)end
         for _,id in ipairs(bonus_controls)do visible(id,show_bonuses)end
         for i=1,7 do visible("bonus_race"..i,show_bonuses)end
         local total,caught=0,0
@@ -132,11 +142,12 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
         text("title","Легендарные узники")
         local treasury=cm:get_faction("wh2_main_hef_yvresse"):treasury()
         text("capacity",string.format("Камеры: %d / %d занято  ·  Казна: %d",collection.occupied(state),state.chambers,treasury))
-        text("disclosure",show_bonuses and "Предпросмотр наград · игровые эффекты ещё не включены" or "test.5 · Расовые бонусы можно посмотреть в отдельной вкладке")
-        button("back","В Атель Тамару",true)
+        text("disclosure",show_bonuses and "Предпросмотр наград · игровые эффекты ещё не включены" or "")
+        button("back","‹  В Атель Тамару",true)
         if show_bonuses then
             for i=1,per_page do
-                for _,part in ipairs({"card","portrait","name","status"})do visible(part..i,false)end
+                for _,part in ipairs({"card","name","status"})do visible(part..i,false)end
+                visible("portrait"..i.."_mask",false)
             end
             bonus.render(control,text,button)
             return
@@ -146,6 +157,22 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
         self.page=math.min(self.page,last)
         local native=controller.native_prisoners()
         local active=player_turn()
+        local race_pages=math.ceil(#races/8)
+        self.race_page=math.max(1,math.min(self.race_page,race_pages))
+        text("race_title","Расы")
+        text("race_page",self.race_page.." / "..race_pages)
+        for i=1,8 do
+            local race=races[(self.race_page-1)*8+i]
+            local id="race_pick"..i
+            visible(id,race~=nil)
+            if race then
+                local k,n=collection.progress(state,catalog,race)
+                local caption=race=="" and count or string.format("  %d / %d",k,n)
+                button(id,race_name(race)..caption,true,self.race==race)
+                local item=control(id)
+                if item then item:SetTooltipText(race_name(race)..caption,true) end
+            end
+        end
         local price=collection.next_price(state)
         visible("buy",not purchase_quote)
         visible("confirm_buy",purchase_quote~=nil)
@@ -153,8 +180,8 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
         button("buy","Построить камеру · "..price.." монет",active and not purchase_pending and treasury>=price)
         button("confirm_buy",purchase_quote and "Потратить "..purchase_quote.." монет" or "",active and treasury>=price and purchase_quote==price)
         button("cancel_buy","Отмена",true)
-        button("race_previous","‹",true)
-        button("race_next","›",true)
+        button("race_previous","‹",self.race_page>1)
+        button("race_next","›",self.race_page<race_pages)
         text("race",race_name(self.race))
         text("page",self.page.." / "..last)
         button("previous","Назад",self.page>1)
@@ -162,39 +189,52 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
         text("feedback",purchase_quote and string.format("Вместимость: %d → %d. В казне останется %d монет.",state.chambers,state.chambers+1,math.max(0,treasury-purchase_quote)) or controller.status or "")
         if self.race~="" then
             local k,n,complete=collection.progress(state,catalog,self.race)
-            text("progress",string.format("Коллекция расы: %d / %d%s",k,n,complete and " · Собрана!" or ""))
+            text("progress",string.format("Поймано: %d / %d%s",k,n,complete and " · Собрана!" or ""))
         else
             text("progress","Поймано: "..caught.." / "..total)
         end
+        visible("empty_roster",#rows==0)
+        text("empty_roster",self.tab=="all" and "В этой коллекции пока нет лордов." or "Здесь пока нет узников.")
         page_rows={}
+        local selected_on_page=false
         for i=1,per_page do
             local row=rows[(self.page-1)*per_page+i]
             page_rows[i]=row
-            for _,part in ipairs({"card","portrait","name","status"})do
-                local item=control(part..i);if item then item:SetVisible(row~=nil)end
-            end
+            if row and row.key==self.selected then selected_on_page=true end
+        end
+        if not selected_on_page then self.selected=page_rows[1] and page_rows[1].key end
+        for i=1,per_page do
+            local row=page_rows[i]
+            for _,part in ipairs({"card","portrait","name","status"})do visible(part..i,row~=nil)end
+            visible("portrait"..i.."_mask",row~=nil)
             if row then
                 button("card"..i,nil,true,self.selected==row.key)
                 text("name"..i,name(row))
+                local card=control("card"..i)
+                if card then card:SetTooltipText(name(row),true) end
                 text("status"..i,state.prisoners[row.key] and "В вечном заточении"
                     or state.pending[row.key] and "Переводится…" or native[row.key] and "В обычной тюрьме" or "Ещё не пойман")
                 local portrait=control("portrait"..i)
-                if portrait then portrait:SetImagePath(row.portrait or "ui/skins/default/build_slot_empty.png")end
+                if portrait then portrait:SetImagePath(row.portrait or silhouette)end
             end
         end
         local selected=self.selected and catalog[self.selected]
         local can_transfer=selected and native[selected.key] and not state.prisoners[selected.key]
             and (state.pending[selected.key]~=nil or collection.occupied(state)<state.chambers)
-        text("selected_name",selected and name(selected) or "Выбери легендарного лорда")
+        text("selected_name",selected and name(selected) or "Выберите легендарного лорда")
         text("selected_race",selected and race_name(selected.race) or "")
         text("selected_status",selected and (state.prisoners[selected.key] and "Постоянный узник"
             or native[selected.key] and "Доступен перевод из обычной тюрьмы" or "Лорд ещё не пойман") or "")
-        text("selected_rule","Уничтожение фракции не отменяет заточение.")
+        local k,n,complete
+        if selected then k,n,complete=collection.progress(state,catalog,selected.race) end
+        visible("selected_race_count",selected~=nil)
+        text("selected_race_count",selected and string.format("%d / %d",k,n) or "")
+        text("selected_rule",selected and (complete and "Коллекция расы собрана" or "Коллекция расы") or "")
         visible("selected_bonus",selected~=nil)
         button("selected_bonus","Бонусы этой расы",selected~=nil)
         button("transfer",selected and state.pending[selected.key] and "Повторить перевод" or "В постоянную камеру",active and can_transfer or false)
         local portrait=control("selected_portrait")
-        if portrait then portrait:SetImagePath(selected and selected.portrait or "ui/skins/default/build_slot_empty.png")end
+        if portrait then portrait:SetImagePath(selected and selected.portrait or silhouette)end
     end
     local function navigation()
         local icon=control("section_collection")
@@ -375,13 +415,15 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
         elseif action=="next" then self.page=math.min(self.page+1,math.max(1,math.ceil(#self.rows()/per_page)))
         elseif action=="previous" then self.page=math.max(1,self.page-1)
         elseif action=="race_next" or action=="race_previous" then
-            local index=1
-            for i,race in ipairs(races)do if race==self.race then index=i;break end end
-            index=((index-1+(action=="race_next" and 1 or -1))%#races)+1
-            self.race,self.page=races[index],1
+            self.race_page=self.race_page+(action=="race_next" and 1 or -1)
         else
-            local index=tonumber((action or ""):match("^card(%d+)$"))
-            if index and page_rows[index]then self.selected=page_rows[index].key end
+            local race_index=tonumber((action or ""):match("^race_pick(%d+)$"))
+            local race=race_index and races[(self.race_page-1)*8+race_index]
+            if race then self.race,self.page=race,1
+            else
+                local index=tonumber((action or ""):match("^card(%d+)$"))
+                if index and page_rows[index]then self.selected=page_rows[index].key end
+            end
         end
         self.render()
     end
