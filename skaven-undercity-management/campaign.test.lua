@@ -88,14 +88,24 @@ assert(not control('work_all').visible and not control('slot_panel').visible and
 assert(control('close').text=='' and control('close').tooltip=='Закрыть')
 assert(control(slot_action('Nuln',2)).text:find('Защищённая',1,true))
 assert(control(slot_action('Nuln',3)).text:find('Строится',1,true))
+local function upgrade_marker(name,index)
+ local action=slot_action(name,index):gsub('city_slot','city_upgrade')
+ return control(action)
+end
+assert(upgrade_marker('Nuln',0).visible and upgrade_marker('Nuln',1).visible)
+assert(not upgrade_marker('New city',0).visible)
+assert(not upgrade_marker('Nuln',2).visible and not upgrade_marker('Nuln',3).visible)
+assert(control(slot_action('Nuln',0)).tooltip:find('Улучшение:',1,true))
 local row_two_y=control('city_name2').y
 click(slot_action('New city',0))
 assert(control('slot_panel').visible and control('choice_title1').text:find('Построить',1,true))
 assert(control('city_name2').y>row_two_y+190,'Inline expansion pushes later city rows down')
+assert(upgrade_marker('Nuln',0).y==control(slot_action('Nuln',0)).y+4)
 click('slot_close');assert(control('city_name2').y==row_two_y)
 click(slot_action('Nuln',0));click('choice_pick1')
 click('view_work');click('work_income');click('work_open1')
 assert(control('work_title1').text:find('Nuln',1,true) and control('choice_pick1').state=='selected')
+assert(not control('hide_completed').visible and not control('city_upgrade5').visible)
 click('view_cities');click(slot_action('Nuln',1));click('choice_pick1')
 assert(control('queue_title').text:find('Выбрано работ: 2',1,true))
 click('review');assert(#issued==0,'Review must not issue stock commands')
@@ -214,4 +224,35 @@ controls.skaven_undercity_management.stale=true;click('open')
 assert(ui_errors[#ui_errors]:find('Панель подземных городов недоступна',1,true))
 expected_ui_error=false;factory_unavailable=false;controls.root.find_failure=false;click('open')
 assert(control('city_name1').visible)
+
+-- A complete city needs four finished, known buildings at their own chain limits.
+local complete={region='complete',name='A complete city',gdp=0,targets=0,discovery=0,threshold=100,pending={},slots={
+ [0]={slot=101,current=p..'money_crafting_2'},[1]={slot=102,current=p..'food_kidnappers_2'},
+ [2]={slot=103,current=p..'discovery_deeper_tunnels_1'},[3]={slot=104,current='wh2_dlc12_special_warlock_lab_1'},
+}}
+sites.complete=complete
+click('close');click('open');click('view_cities')
+assert(control('city_name1').text==complete.name and not upgrade_marker(complete.name,0).visible)
+click('hide_completed')
+assert(control('hide_completed').state=='selected' and control('city_name1').text~=complete.name)
+local refresh_event=listeners.skaven_undercity_management_ForeignSlotBuildingCompleteEvent
+local function rescan() refresh_event.action();drain() end
+local slot=complete.slots[0]
+slot.current=p..'money_crafting_1'
+rescan()
+assert(control('city_name1').text==complete.name and not upgrade_marker(complete.name,0).visible,
+ 'A blocked higher tier keeps the city in view without an available-upgrade marker')
+slot.current=p..'money_crafting_2'
+for _,state in ipairs({'queued','dismantling','unknown','damaged'}) do
+ slot[state]=state=='queued' and p..'money_thieves_2' or true
+ rescan()
+ assert(control('city_name1').text==complete.name)
+ slot[state]=nil
+end
+local all_sites=sites
+sites={complete=complete};rescan()
+assert(control('overview_empty').visible and control('overview_empty').text:find('Все города завершены',1,true))
+click('hide_completed')
+assert(control('city_name1').visible and control('city_name1').text==complete.name)
+sites=all_sites
 print('Skaven compact campaign: inventory, inline choices, shared review, protected slots, projects, presets and refresh passed')

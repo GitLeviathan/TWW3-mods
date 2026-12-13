@@ -1,13 +1,37 @@
 local management={}
 local function number(v) return type(v)=='number' and v==v and v~=1/0 and v~=-1/0 end
+local function supports_faction(building,faction_key)
+ local variant=building.variants and building.variants[faction_key]
+ return (building.generic_variant or variant) and not (variant and variant.disabled)
+end
+
 function management.starters(catalog,faction_key)
  local result={}
  for _,key in ipairs(catalog.starters) do
-  local b=catalog.builds[key];local variant=b.variants and b.variants[faction_key]
-  if (b.generic_variant or variant) and not (variant and variant.disabled) then result[#result+1]=key end
+  if supports_faction(catalog.builds[key],faction_key) then result[#result+1]=key end
  end
  return result
 end
+function management.max_tiers(builds,faction_key)
+ local tiers={}
+ for _,building in pairs(builds) do
+  if supports_faction(building,faction_key) then
+   tiers[building.chain]=math.max(tiers[building.chain] or 0,building.tier)
+  end
+ end
+ return tiers
+end
+
+function management.city_complete(site,builds,tiers)
+ for index=0,3 do
+  local slot=site.slots[index]
+  local current=slot and builds[slot.current]
+  if not current or slot.active==false or slot.unknown or slot.queued or slot.dismantling
+    or slot.damaged or current.tier~=tiers[current.chain] then return false end
+ end
+ return true
+end
+
 function management.delta(site,current,target,damaged)
  current=current or {};target=target or {}
  if current.unknown or target.unknown or damaged then return nil,'Нет точной оценки эффектов здания' end

@@ -26,6 +26,16 @@ function symbolTexture(symbol,inactive){
  return texture('button_'+symbol+(inactive?'_inactive':''),width,height,pixels);
 }
 const symbols=Object.fromEntries(['left','right','close'].map(symbol=>[symbol,[symbolTexture(symbol,false),symbolTexture(symbol,true)]]));
+function upgradeTexture() {
+ const width=13,height=12,stride=1+width*4;
+ const pixels=Buffer.alloc(stride*height);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const distance=Math.abs(x-6);
+  if(distance<=(y<=6?y:1)) pixels.set([188,221,136,255],y*stride+1+x*4);
+ }
+ return texture('upgrade',width,height,pixels);
+}
+const upgradeIcon=upgradeTexture();
 const palette={
  window:pixel('window','261812'),
  row:pixel('row','273121'),
@@ -36,12 +46,12 @@ const palette={
 };
 const guid=key=>{const h=createHash('sha256').update('skaven-undercity-management:'+key).digest('hex').slice(0,32).toUpperCase();return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16)}`;};
 let links=[],components=[];
-function component(id,x,y,w,h,{text=true,action=false,interactive=action,art=[],size=14,color='#EEE7CFFF',layer=5,position='',callbacks='',align='Left'}={}){
+function component(id,x,y,w,h,{text=true,action=false,interactive=action,art=[],size=14,color='#EEE7CFFF',layer=5,position='',callbacks='',align='Left',textInset=8}={}){
  const g=guid(id),states=action?['active','selected','inactive']:['active'];
  const images=art.map((a,i)=>`<component_image this="${guid(id+'asset'+i)}" uniqueguid="${guid(id+'asset'+i)}" imagepath="${a[0]}"/>`).join('');
  const statesXml=states.map(state=>{
   const metrics=art.flatMap((a,i)=>{if(a[2]&&a[2]!==state)return [];const [iw,ih,ix=(w-iw)/2,iy=(h-ih)/2]=a[3]??[w,h];return [`<image this="${guid(id+state+'im'+i)}" uniqueguid="${guid(id+state+'im'+i)}" componentimage="${guid(id+'asset'+i)}" width="${iw}" height="${ih}" offset="${ix.toFixed(2)},${iy.toFixed(2)}"${a[1]?` margin="${a[1]}" tile="true"`:''}/>`];}).join('');
-  return `<${state} this="${guid(id+state)}" uniqueguid="${guid(id+state)}" name="${state}" width="${w}" height="${h}" interactive="${interactive&&state!=='inactive'}">${metrics?'<imagemetrics>'+metrics+'</imagemetrics>':''}${text?`<component_text texthalign="${action?'Center':align}" textvalign="Center" texthbehaviour="Never split" textxoffset="${action?'8.00,8.00':'0.00,0.00'}" textyoffset="0.00,0.00" font_m_font_name="${size>=18?'brand_header':'body'}" font_m_size="${size}" font_m_colour="${state==='inactive'?'#9AA78AFF':color}" font_m_leading="2" fontcat_name="body_12"/>`:''}</${state}>`;
+  return `<${state} this="${guid(id+state)}" uniqueguid="${guid(id+state)}" name="${state}" width="${w}" height="${h}" interactive="${interactive&&state!=='inactive'}">${metrics?'<imagemetrics>'+metrics+'</imagemetrics>':''}${text?`<component_text texthalign="${action?'Center':align}" textvalign="Center" texthbehaviour="Never split" textxoffset="${action?`${textInset}.00,${textInset}.00`:'0.00,0.00'}" textyoffset="0.00,0.00" font_m_font_name="${size>=18?'brand_header':'body'}" font_m_size="${size}" font_m_colour="${state==='inactive'?'#9AA78AFF':color}" font_m_leading="2" fontcat_name="body_12"/>`:''}</${state}>`;
  }).join('');
  components.push(`<${id} this="${g}" id="${id}" uniqueguid="${g}" currentstate="${guid(id+'active')}" defaultstate="${guid(id+'active')}" offset="${x}.00,${y}.00" priority="${layer}" tooltipslocalised="false" allowhorizontalresize="false" allowverticalresize="false" ${position}>${callbacks}${images?'<componentimages>'+images+'</componentimages>':''}<states>${statesXml}</states></${id}>`);
  links.push(`<${id} this="${g}"/>`);
@@ -83,6 +93,7 @@ label('balance',610,15,440,40,{color:gold,size:13});
 iconButton('close',1054,14,48,34,'close');
 button('view_cities',18,70,176,34);
 button('view_work',202,70,158,34);
+button('hide_completed',368,70,234,34,13);
 button('preset',970,70,132,34);
 
 const workFilters = [['work_all',126],['work_income',110],['work_spread',163],['work_remove',167]];
@@ -98,8 +109,11 @@ for (let row=1; row<=4; row++) {
  for (let column=0; column<4; column++) {
   const idx=(row-1)*4+column+1, x=208+column*225;
   label('city_slot'+idx,x,y,218,54,{
-   action:true,size:12,
+   action:true,size:12,textInset:19,
    art:[[palette.row,'','active'],[palette.selected,'','selected'],[palette.queue,'','inactive']],
+  });
+  label('city_upgrade'+idx,x+200,y+4,13,12,{
+   text:false,layer:6,position:'visible="false"',art:[[upgradeIcon]],
   });
  }
  label('work_bg'+row,18,y,1084,48,{text:false,art:[[row%2?palette.row:palette.alt]],layer:1});

@@ -33,7 +33,7 @@ for name,content in entries.items():
         assert len(guids)==len(set(guids)),name
 panel=ET.fromstring(entries['ui\\campaign ui\\skaven_undercity_management\\panel.twui.xml'])
 ids={e.attrib['id'] for e in panel.find('components')}
-for name in ['view_cities','view_work','work_all','work_income','work_spread','work_remove',
+for name in ['view_cities','view_work','hide_completed','work_all','work_income','work_spread','work_remove',
              'preset','review','clear','close','mode','preset_save','slot_panel','slot_heading','slot_close']:
     assert 'umgr_'+name in ids,name
 for i in range(1,5):
@@ -81,6 +81,23 @@ for row in range(4):
     boxes=[(*map(float,slot.get('offset').split(',')),int(slot.find('states/active').get('width'))) for slot in slots]
     assert len({y for x,y,w in boxes})==1
     assert all(a[0]+a[2]<b[0] for a,b in zip(boxes,boxes[1:]))
+for index in range(1,17):
+    marker=components[f'umgr_city_upgrade{index}']
+    slot=components[f'umgr_city_slot{index}']
+    slot_x,slot_y=map(float,slot.get('offset').split(','))
+    icon_x,icon_y=map(float,marker.get('offset').split(','))
+    state=marker.find('states/active')
+    assert marker.get('visible')=='false' and state.get('interactive')=='false'
+    assert int(marker.get('priority'))>int(slot.get('priority'))
+    image=state.find('imagemetrics/image')
+    icon_path=marker.find('componentimages/component_image').get('imagepath').replace('/',chr(92))
+    assert struct.unpack_from('>II',entries[icon_path],16)==(13,12)
+    assert (int(image.get('width')),int(image.get('height')))==(13,12)
+    assert (icon_x-slot_x,icon_y-slot_y)==(200,4)
+    for slot_state in slot.find('states'):
+        right_inset=float(slot_state.find('component_text').get('textxoffset').split(',')[1])
+        slot_right=slot_x+int(slot_state.get('width'))
+        assert slot_right-right_inset<icon_x and icon_x+13<slot_right
 # The stock frame has an asymmetrical transparent canvas. Check the visible
 # midpoint in every state, independently of the already centered icon.
 frame_count = 0

@@ -13,7 +13,7 @@ for _,entry in ipairs(work_filters) do
  work_actions[entry[1]]=entry[2]
 end
 for _,action in ipairs({
- 'open','close','view_cities','view_work','overview_previous','overview_next',
+ 'open','close','view_cities','view_work','hide_completed','overview_previous','overview_next',
  'slot_close','slot_horizon','choice_previous','choice_next','details_close',
  'details_previous','details_next','queue_toggle','queue_previous','queue_next','clear','review',
  'preset','mode','preset_save','picker_clear','picker_cancel','picker_previous',
@@ -37,7 +37,7 @@ local draft,picker,picker_page,show_preset=nil,nil,1,false
 local missing,preset_page,queue_page={ },1,1
 local reviewing,busy,refresh_queued,queue_open=false,false,false,false
 local feedback=''
-local view,work_filter='cities','all'
+local view,work_filter,hide_completed='cities','all',false
 local overview_page,horizon,choice_page,detail_page=1,20,1,1
 local active_slot,detail_job
 local options_by_region={}
@@ -381,8 +381,17 @@ local function render_overview(show)
  visible_slots,visible_work={},{}
  local city_view=view=='cities'
  local list={}
+ local show_filter=show and city_view
+ visible('hide_completed',show_filter)
+ if show_filter then
+  button('hide_completed',hide_completed and 'Показать все города' or 'Скрыть завершённые',not busy,hide_completed)
+  control('hide_completed'):SetTooltipText('Скрывает города с четырьмя готовыми постройками максимального уровня.',true)
+ end
  if show then
-  for _,site in pairs(sites) do list[#list+1]=site end
+  local tiers=show_filter and hide_completed and management.max_tiers(catalog.builds,faction_key)
+  for _,site in pairs(sites) do
+   if not tiers or not management.city_complete(site,catalog.builds,tiers) then list[#list+1]=site end
+  end
   table.sort(list,function(a,b)
    if a.name~=b.name then return a.name<b.name end
    return a.region<b.region
@@ -421,6 +430,8 @@ local function render_overview(show)
   for col=0,3 do
    local idx=(row-1)*4+col+1
    local id='city_slot'..idx
+   local upgrade_id='city_upgrade'..idx
+   local has_upgrade=false
    visible(id,city_shown)
    if city_shown then
     local slot=entry.slots[col]
@@ -433,6 +444,14 @@ local function render_overview(show)
     button(id,name..(status~='' and '\n'..status or ''),not busy and slot_exists,opened)
     local tooltip=entry.name..' · ячейка '..(col+1)..'\n'..name..'\n'..status
     if slot and slot.queued then tooltip=tooltip..'\nСтроится: '..label(slot.queued) end
+    for _,job in ipairs(options) do
+     if job.mode=='upgrade' then
+      has_upgrade=true
+      tooltip=tooltip..'\nУлучшение: '..label(job.level)
+      if job.affordable==false then tooltip=tooltip..' · не хватает ресурсов' end
+     end
+    end
+    if has_upgrade then move(upgrade_id,x+200,y+4) end
     control(id):SetTooltipText(tooltip,true)
     if slot_exists then visible_slots[idx]={region=entry.region,index=col} end
     if opened and slot_exists then
@@ -440,6 +459,7 @@ local function render_overview(show)
      expanded_choices,slot_site,slot_state=options,entry,slot
     end
    end
+   visible(upgrade_id,has_upgrade)
   end
   if city_shown then
    move('city_name'..row,24,y+4);move('city_status'..row,24,y+31)
@@ -468,7 +488,13 @@ local function render_overview(show)
  end
  local empty=show and #entries==0
  visible('overview_empty',empty)
- if empty then write('overview_empty',city_view and 'Подземных городов пока нет.' or 'Подходящих работ нет.') end
+ if empty then
+  local message='Подходящих работ нет.'
+  if city_view then
+   message=hide_completed and next(sites) and 'Все города завершены. Можно снова показать их кнопкой сверху.' or 'Подземных городов пока нет.'
+  end
+  write('overview_empty',message)
+ end
  page_controls('overview',overview_page,pages,show,city_view and 'города' or 'работы')
  return expansion_y,expanded_choices,slot_site,slot_state
 end
@@ -784,6 +810,9 @@ local function click(action)
   view=action=='view_cities' and 'cities' or 'work'
   show_preset,picker,queue_open,reviewing=false,nil,false,false
   active_slot,detail_job,overview_page=nil,nil,1
+ elseif action=='hide_completed' then
+  hide_completed=not hide_completed
+  active_slot,overview_page=nil,1
  elseif work_actions[action] then
   work_filter=work_actions[action]
   active_slot,overview_page=nil,1
@@ -881,5 +910,5 @@ cm:add_first_tick_callback(function()
   core:add_listener('skaven_undercity_management_'..event,event,true,schedule_refresh,true)
  end
  if preset.mode=='auto' then cm:real_callback(drain_presets,500) end
- log('ready|test.11|'..faction_key)
+ log('ready|test.12|'..faction_key)
 end)
