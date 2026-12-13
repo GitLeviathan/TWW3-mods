@@ -85,9 +85,14 @@ iconButton('city_previous',24,600,48,34,'left');label('city_page',76,600,78,34,{
 label('head_place',28,194,190,15,{size:11,color:'#BAC7A6FF'});label('head_upgrade',310,194,350,15,{size:11,color:'#BAC7A6FF'});label('head_replace',800,194,350,15,{size:11,color:'#BAC7A6FF'});
 for(let i=1;i<=5;i++){
  const y=215+(i-1)*76;
- label('row_bg'+i,18,y,1244,75,{text:false,art:[[i%2?palette.row:palette.alt]],layer:1});
- label('row_selection'+i,18,y,1244,75,{text:false,art:[[palette.selected]],layer:2});
- label('income_bg'+i,18,y,1244,129,{text:false,art:[[i%2?palette.row:palette.alt]],layer:1});label('income_selection'+i,18,y,1244,129,{text:false,art:[[palette.selected]],layer:2});
+ const rowColor = i%2 ? palette.row : palette.alt;
+ // Use fixed artwork bounds in both views. The city sidebar ends at x=212.
+ for (const [prefix, left] of [['',18],['city_',220]]) {
+  for (const [kind, height] of [['row',75],['income',129]]) {
+   label(prefix+kind+'_bg'+i,left,y,1262-left,height,{text:false,art:[[rowColor]],layer:1,position:'visible="false"'});
+   label(prefix+kind+'_selection'+i,left,y,1262-left,height,{text:false,art:[[palette.selected]],layer:2,position:'visible="false"'});
+  }
+ }
  label('place'+i,28,y,190,26,{size:17,color:'#D6BD83FF'});label('building'+i,310,y,300,31,{size:13});
  label('effect'+i,310,y+29,400,44,{size:12,color:'#CEDDB9FF'});label('price'+i,310,y+83,240,41,{size:12,color:'#D6BD83FF'});button('pick'+i,610,y+91,100,34);
  button('project_slot'+i,625,y+2,88,34,12);label('current'+i,28,y+28,190,62,{size:12,color:'#BAC7A6FF'});button('detail'+i,28,y+91,150,34);

@@ -359,13 +359,25 @@ render=function()
   visible_rows[i]=job;visible_alternatives[i]=alt;visible_groups[i]=row
   local y=top+(i-1)*(money and 130 or 76)
   local shown=ordinary and row~=nil
-  for _,id in ipairs({'row_bg','place','building','effect','price','pick','detail'}) do visible(id..i,shown and (id~='pick' or job~=nil)) end
-  visible('row_bg'..i,shown and not money);visible('income_bg'..i,shown and money)
-  visible('row_selection'..i,shown and not money and job and selected(job));visible('income_selection'..i,shown and money and ((job and selected(job)) or (alt and selected(alt))))
+  for _,id in ipairs({'place','building','effect','price','pick','detail'}) do visible(id..i,shown and (id~='pick' or job~=nil)) end
+  local row_selected=(job and selected(job)) or (alt and selected(alt))
+  for _,id in ipairs({'row','income'}) do
+   local category_shown=shown and ((id=='income')==money)
+   for _,prefix in ipairs({'','city_'}) do
+    local within_city_view=prefix=='city_'
+    local use_background=category_shown and (within_city_view==(view=='city'))
+    local background=prefix..id..'_bg'..i
+    local highlight=prefix..id..'_selection'..i
+    local x=within_city_view and 220 or 18
+    if use_background then move(background,x,y) end
+    if use_background and row_selected then move(highlight,x,y) end
+    visible(background,use_background)
+    visible(highlight,use_background and row_selected)
+   end
+  end
   visible('current'..i,shown and money)
   visible('project_slot'..i,shown and tab=='projects' and job and job.project_options and #job.project_options>1)
   for _,id in ipairs({'alt_building','alt_effect','alt_price','alt_pick'}) do visible(id..i,shown and money and (id~='alt_pick' or alt~=nil)) end
-  move('row_bg'..i,18,y);move('row_selection'..i,18,y);move('income_bg'..i,18,y);move('income_selection'..i,18,y)
   local action_y=y+(money and 91 or 36)
   move('place'..i,base,y)
   move('detail'..i,base,action_y)
@@ -643,5 +655,5 @@ cm:add_first_tick_callback(function()
   core:add_listener('skaven_undercity_management_'..event,event,true,schedule_refresh,true)
  end
  if preset.mode=='auto' then cm:real_callback(drain_presets,500) end
- log('ready|test.9|'..faction_key)
+ log('ready|test.10|'..faction_key)
 end)

@@ -103,3 +103,19 @@ for name, component in components.items():
         frame_count += 1
 assert frame_count > 200, frame_count
 print(f'{frame_count} stock frame states checked for visible centering, fitting caps and symmetric text insets')
+
+# Match the visible row artwork to the work area, including its selected state.
+sidebar_right = xpos('city_bg') + int(components['umgr_city_bg'].find('states/active').get('width'))
+for i in range(1, 6):
+    for kind in ['row', 'income']:
+        for style in ['bg', 'selection']:
+            name = f'{kind}_{style}{i}'
+            for prefix in ['', 'city_']:
+                control = components['umgr_' + prefix + name]
+                state = control.find('states/active')
+                art = state.find('imagemetrics/image')
+                left = xpos(prefix + name)
+                assert left == (sidebar_right + 8 if prefix else 18), control.get('id')
+                assert left + int(art.get('width')) == 1262, control.get('id')
+                assert control.get('visible') == 'false' and state.get('interactive') == 'false', control.get('id')
+print('Ordinary and income row backgrounds, including selection, stay clear of the sidebar in city view')
