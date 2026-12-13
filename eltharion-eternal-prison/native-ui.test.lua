@@ -220,4 +220,35 @@ ui.click('epr_hud_details');repeat_sync()
 eq(popup.visible,false)
 eq(runtime_host.children.codex_eltharion_prison.visible,true)
 eq(ui.tab,'bonuses')
-print('ui: native ring entry, return, visibility restoration, reopen/rebuild and existing actions PASS')
+-- A page load or render error must leave the native window and its ring entry usable.
+destroy(runtime_host)
+local retry_host=native_window('athel_tamarha_dungeon')
+local create=core.get_or_create_component
+local page_attempts=0
+function core:get_or_create_component(id,file,parent)
+    if parent==retry_host and id=='codex_eltharion_prison' then
+        page_attempts=page_attempts+1
+        if page_attempts==1 then error('Page layout could not load')end
+        if page_attempts==2 then return false end
+    end
+    return create(self,id,file,parent)
+end
+repeat_sync()
+local retry_entry=retry_host.children.codex_eltharion_prison_entry
+eq(retry_entry.visible,true)
+assert(retry_entry.children.epr_section_collection.tip:find('Страница не загрузилась',1,true))
+eq(retry_host.children.centre_holder.visible,true)
+eq(retry_host.children.codex_eltharion_prison,nil)
+repeat_sync()
+eq(page_attempts,1)
+ui.click('epr_section_collection')
+eq(page_attempts,2);eq(retry_entry.visible,true)
+local get_faction=cm.get_faction
+cm.get_faction=function()error('Failed to render page contents')end
+ui.click('epr_section_collection')
+local retry_page=retry_host.children.codex_eltharion_prison
+eq(retry_page.visible,false);eq(retry_entry.visible,true);eq(retry_host.children.centre_holder.visible,true)
+cm.get_faction=get_faction
+ui.click('epr_section_collection')
+eq(retry_page.visible,true);eq(retry_entry.visible,false);eq(retry_host.children.centre_holder.visible,false)
+print('ui: native ring entry, page load and render recovery, visibility restoration and existing actions PASS')

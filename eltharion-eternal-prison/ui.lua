@@ -14,6 +14,7 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
     local panel,entry,mounted_address
     local page_address,entry_address
     local layout_kind
+    local failed_page,entry_hint
     local open_epoch=0
     local last_diagnostic
     local last_hud_error
@@ -31,17 +32,14 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
         local definition=bonus_definitions[race]
         return definition and definition.name or localise("cultures_subcultures_name_"..race,race)
     end
-    table.sort(races,function(a,b)
-        if a=="" or b=="" then return a=="" and b~="" end
-        return race_name(a)<race_name(b)
-    end)
+    local races_sorted=false
     local bonus=bonus_factory.new(collection,state,catalog,bonus_definitions,race_name,core)
     local function name(record)
         return record.name_key and localise(record.name_key,record.name or record.key) or record.name or record.key
     end
     local function control(id)
-        if not panel then return end
         local parent=id:match("^section_") and entry or panel
+        if not parent then return end
         if id=="selected_portrait" or id:match("^portrait%d+$") then
             parent=find_uicomponent(panel,"epr_"..id.."_mask")
             if not parent then return end
@@ -157,6 +155,15 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
         self.page=math.min(self.page,last)
         local native=controller.native_prisoners()
         local active=player_turn()
+        if not races_sorted then
+            local names={}
+            for _,race in ipairs(races)do names[race]=race_name(race)end
+            table.sort(races,function(a,b)
+                if a=="" or b=="" then return a=="" and b~="" end
+                return names[a]==names[b] and a<b or names[a]<names[b]
+            end)
+            races_sorted=true
+        end
         local race_pages=math.ceil(#races/8)
         self.race_page=math.max(1,math.min(self.race_page,race_pages))
         text("race_title","Расы")
@@ -241,7 +248,7 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
         if icon then
             icon:SetState("active")
             icon:SetInteractive(true)
-            icon:SetTooltipText("Легендарные узники",true)
+            icon:SetTooltipText(entry_hint and "Легендарные узники\n"..entry_hint or "Легендарные узники",true)
         end
         if entry then entry:SetVisible(self.section=="native")end
     end
@@ -264,11 +271,7 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
             end
         end
     end
-    local function place(host)
-        local x,y=host:Position()
-        local w,h=host:Dimensions()
-        local pw,ph=panel:Dimensions()
-        panel:MoveTo(x+math.floor((w-pw)/2),y+math.floor((h-ph)/2))
+    local function place_entry(host)
         -- Follow the native ring, which stays centred independently of screen
         -- aspect ratio. The next node above the Watchers sits at -10 degrees.
         local ring=find_uicomponent(host,"outer_ring_content_holder")
@@ -276,6 +279,12 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
         local rw,rh=ring:Dimensions()
         local ew,eh=entry:Dimensions()
         entry:MoveTo(math.floor(rx+rw*0.973-ew/2),math.floor(ry+rh*0.417-eh/2))
+    end
+    local function place_page(host)
+        local x,y=host:Position()
+        local w,h=host:Dimensions()
+        local pw,ph=panel:Dimensions()
+        panel:MoveTo(x+math.floor((w-pw)/2),y+math.floor((h-ph)/2))
     end
     function self.detach()
         -- Reacquire by host identity; cached UICs can already be destroyed
@@ -290,26 +299,18 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
         end
         panel,entry,mounted_address=nil,nil,nil
         page_address,entry_address=nil,nil
-        layout_kind=nil
+        layout_kind,failed_page,entry_hint=nil,nil,nil
         native_visibility={}
         self.section="native"
         purchase_quote=nil
     end
-    function self.mount()
+    function self.mount(retry)
         local host=native_window()
         if not host or not host:Visible() then return false end
         if active_host()then return true end
         local wanted=desired_layout(host)
         if host:Address()==mounted_address then restore(host)end
-        -- detach forgets runtime handles, but the engine may retain hidden
-        -- children. Validate the actual page, including resize while closed.
-        local previous=find_uicomponent(host,"codex_eltharion_prison")
-        if previous then
-            local pw,ph=previous:Dimensions()
-            local expected_w,expected_h=wanted=="compact"and 980 or 1100,wanted=="compact"and 552 or 672
-            if pw~=expected_w or ph~=expected_h then previous:Destroy()end
-        end
-        panel,entry=nil,nil
+        panel=nil
         native_visibility={}
         for _,id in ipairs(native_groups)do
             if not find_uicomponent(host,id)then
@@ -318,33 +319,69 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
             end
         end
         -- Parent explicitly: neither component is allowed on the campaign root.
-        panel=core:get_or_create_component("codex_eltharion_prison",folder..(wanted=="compact"and "panel_compact.twui.xml"or "panel.twui.xml"),host)
         entry=core:get_or_create_component("codex_eltharion_prison_entry",folder.."entry.twui.xml",host)
-        if not panel or not entry then
-            diagnostic("create_failed|host="..host:Id().."|page="..tostring(panel~=false and panel~=nil).."|entry="..tostring(entry~=false and entry~=nil))
-            if panel then panel:SetVisible(false)end
-            panel,entry=nil,nil
+        if not entry then
+            diagnostic("entry_failed|host="..host:Id())
             return false
         end
         mounted_address=host:Address()
-        page_address,entry_address=panel:Address(),entry:Address()
-        layout_kind=wanted
-        native_visibility={}
+        entry_address=entry:Address()
+        page_address=nil
         self.section="native"
-        panel:SetVisible(false);entry:SetVisible(true)
-        panel:PropagatePriority(50);entry:PropagatePriority(60)
-        place(host);navigation()
+        entry:PropagatePriority(60)
+        place_entry(host);navigation()
+        local attempt=tostring(mounted_address).."|"..wanted
+        if not retry and failed_page==attempt then return false end
+        local ok,page=pcall(function()
+            -- The engine may retain hidden pages across a close and resize.
+            local previous=find_uicomponent(host,"codex_eltharion_prison")
+            if previous then
+                local pw,ph=previous:Dimensions()
+                local expected_w,expected_h=wanted=="compact"and 980 or 1100,wanted=="compact"and 552 or 672
+                if pw~=expected_w or ph~=expected_h then previous:Destroy()end
+            end
+            return core:get_or_create_component("codex_eltharion_prison",folder..(wanted=="compact"and "panel_compact.twui.xml"or "panel.twui.xml"),host)
+        end)
+        if not ok or not page or not find_uicomponent(page,"epr_back") then
+            local incomplete=find_uicomponent(host,"codex_eltharion_prison")
+            if incomplete then incomplete:SetVisible(false);incomplete:Destroy()end
+            failed_page=attempt
+            entry_hint="Страница не загрузилась. Нажмите, чтобы повторить."
+            diagnostic("page_failed|host="..host:Id().."|layout="..wanted.."|detail="..tostring(page))
+            navigation()
+            return false
+        end
+        panel=page
+        failed_page,entry_hint=nil,nil
+        page_address=panel:Address()
+        layout_kind=wanted
+        panel:SetVisible(false)
+        panel:PropagatePriority(50)
+        place_page(host)
+        navigation()
         local w,h=host:Dimensions()
         diagnostic("attached|host="..host:Id().."|size="..w.."x"..h.."|layout="..wanted)
         return true
     end
     function self.select_section(section)
-        if not self.mount()then return end
+        if not self.mount(section=="collection")then return end
         local host=active_host()
         if not host then return end
         self.section=section
         if section=="collection"then
-            hide_native(host);panel:SetVisible(true);self.render()
+            panel:SetVisible(true)
+            local ok,problem=pcall(self.render)
+            if not ok then
+                self.section="native"
+                panel:SetVisible(false)
+                restore(host)
+                entry_hint="Коллекция не открылась. Нажмите, чтобы повторить."
+                diagnostic("render_failed|"..tostring(problem))
+                navigation()
+                return
+            end
+            hide_native(host)
+            entry_hint=nil
         else purchase_quote=nil;restore(host);panel:SetVisible(false)end
         navigation()
     end
@@ -367,7 +404,7 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
             self.select_section("collection")
         end
         if self.section=="collection"then hide_native(host)end
-        place(host)
+        place_entry(host);place_page(host)
     end
     function self.click(id)
         local action=id:match("^epr_(.+)$")

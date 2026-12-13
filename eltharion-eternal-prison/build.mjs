@@ -183,7 +183,7 @@ const guid=key=>{const h=crypto.createHash('sha256').update('codex-eltharion-pri
 let components=[],links=[];
 function component(id,x,y,w,h,options={}){
   const {text=true,button=false,images=[],font=14,align='Left',priority=5,wrap=false,textY='0.00,0.00',masked=false}=options;
-  const states=button?['active','hover','down','down_off','selected','inactive']:['active'];
+  const states=button?['active','hover','selected','inactive']:['active'];
   const artLayers=images.map(image=>typeof image==='string'?{path:image}:image);
   const imageList=artLayers.map((image,i)=>`<component_image this="${guid(id+'image'+i)}" uniqueguid="${guid(id+'image'+i)}" imagepath="${image.path}"/>`).join('');
   const stateList=states.map(state=>{
@@ -193,7 +193,7 @@ function component(id,x,y,w,h,options={}){
       return `<image this="${guid(id+state+'metric'+i)}" uniqueguid="${guid(id+state+'metric'+i)}" componentimage="${guid(id+'image'+i)}" offset="${x}.00,${y}.00" width="${width}" height="${height}"${colour?` colour="${colour}"`:''}/>`;
     }).join('');
     const content=text?`<component_text textvalign="Center" texthalign="${align}" texthbehaviour="${wrap?'Resize':'Never split'}" textxoffset="4.00,4.00" textyoffset="${textY}" font_m_font_name="body" font_m_size="${font}" font_m_colour="${state==='inactive'?'#98B0B6FF':'#F3E9CBFF'}" font_m_leading="2" fontcat_name="body_12"/>`:'';
-    const route={active:[[0,'hover']],hover:[[1,'active'],[2,'down']],down:[[1,'down_off'],[3,'hover']],down_off:[[0,'down']]}[state];
+    const route={active:[[0,'hover']],hover:[[1,'active']]}[state];
     const transitions=button&&route?'<transitionmap>'+route.map(([index,target])=>`<transition index="${index}" transition_m_target_state="${guid(id+target)}"/>`).join('')+'</transitionmap>':'';
     return `<${state} this="${guid(id+state)}" uniqueguid="${guid(id+state)}" name="${state}" width="${w}" height="${h}" interactive="${button&&state!=='inactive'}">${art?'<imagemetrics>'+art+'</imagemetrics>':''}${content}${transitions}</${state}>`;
   }).join('');
@@ -206,19 +206,19 @@ function layout(owner,w,h,existing=false){
   if(!existing)component(owner,0,0,w,h,{text:false,images:owner==='codex_eltharion_prison'?[cave,{path:wash,colour:'#FFFFFFD0'}]:[],priority:50});
   const ownerLink=existing?links.pop():links.pop().replace('/>',`>${hierarchy}</${owner}>`);
   const xml=`<?xml version="1.0"?><layout version="142"><hierarchy><root this="${root}">${ownerLink}</root></hierarchy><components><root this="${root}" id="root" uniqueguid="${root}" currentstate="${rootState}" defaultstate="${rootState}"><states><active this="${rootState}" uniqueguid="${rootState}" name="active" width="${w}" height="${h}"/></states></root>${components.join('')}</components></layout>`;
-  components=[];links=[];return xml;
+  components=[];links=[];return owner==='codex_eltharion_prison_entry'?xml:xml.replaceAll('><','>\n<');
 }
 const label=(id,x,y,w,h,o={})=>component('epr_'+id,x,y,w,h,o);
 function button(id,x,y,w,h){
   // The actual face of the 46px source ends at y=32. Its lower area is shadow.
   const height=Math.round(h*46/32);
-  const images=[['active',['active','down_off']],['hover',['hover','down']],['selected',['selected']],['inactive',['inactive']]]
+  const images=[['active',['active']],['hover',['hover']],['selected',['selected']],['inactive',['inactive']]]
     .map(([state,states])=>({path:skin+'button_square_medium_text_'+state+'.png',height,states}));
   label(id,x,y,w,h,{button:true,align:'Center',images});
 }
 function quietButton(id,x,y,w,h,{align='Center',flat=false,font=14,wrap=false}={}){
-  const images=[...(flat?[]:[{path:paper,states:['active','down_off','inactive']}]),
-    {path:hoverPaper,states:['hover','down']},{path:selectedPaper,states:['selected']}];
+  const images=[...(flat?[]:[{path:paper,states:['active','inactive']}]),
+    {path:hoverPaper,states:['hover']},{path:selectedPaper,states:['selected']}];
   label(id,x,y,w,h,{button:true,align,font,wrap,images});
 }
 function portrait(id,x,y,size){
@@ -257,8 +257,8 @@ for(const compact of [false,true]){
     const col=(i-1)%4,row=Math.floor((i-1)/4),x=gridX+col*(cardW+8),y=gridTop+row*(cardH+7);
     const frame={x:Math.floor((cardW-diamond)/2),y:2,width:diamond,height:diamond};
     label('card'+i,x,y,cardW,cardH,{text:false,button:true,priority:3,images:[
-      {...frame,path:prisonFrame('empty'),states:['active','inactive','down_off']},
-      {...frame,path:prisonFrame('hover'),states:['hover','down']},
+      {...frame,path:prisonFrame('empty'),states:['active','inactive']},
+      {...frame,path:prisonFrame('hover'),states:['hover']},
       {...frame,path:prisonFrame('selected'),states:['selected']},
     ]});
     const portraitSize=Math.round(diamond*120/181);
@@ -345,7 +345,7 @@ const output=path.join(here,'eltharion_eternal_prison.pack');
 const pack=modPack(assets);fs.writeFileSync(output,pack);
 for(const [name,data]of assets)if(!readEntry(output,name).equals(data))throw Error('Roundtrip failed: '+name);
 const sha256=crypto.createHash('sha256').update(pack).digest('hex');
-const manifest={version:'0.1.0-test.6',sha256,catalog,warnings,activeMods:active,entries:[...assets.keys()]};
+const manifest={version:'0.1.0-test.7',sha256,catalog,warnings,activeMods:active,entries:[...assets.keys()]};
 fs.writeFileSync(path.join(cache,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
 fs.writeFileSync(path.join(cache,'entries.json'),JSON.stringify(Object.fromEntries([...assets].filter(([n])=>/\.(lua|xml)$/.test(n)).map(([n,b])=>[n,b.toString('utf8')]))));
 console.log(`Built ${output}\nSHA256 ${sha256}\nCatalog: ${catalog.length} legendary lords, ${new Set(catalog.map(r=>r.race)).size} races; ${warnings.length} warnings`);
