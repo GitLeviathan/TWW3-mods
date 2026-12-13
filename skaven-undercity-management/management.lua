@@ -18,51 +18,6 @@ function management.delta(site,current,target,damaged)
  d.gold=(target.flat_gold or 0)-(current.flat_gold or 0)+(share~=0 and site.gdp*share or 0)-d.upkeep
  return d
 end
-function management.rank(jobs,sites,builds,tab,filter,reverse,conversion)
- local result,seen={},{};filter=filter or {}
- for _,job in ipairs(jobs) do
-  local target,current,site=builds[job.level],builds[job.current],sites[job.region]
-  if target and site then
-   local category=false;for _,v in ipairs(target.categories) do if v==tab then category=true end end
-   if tab=='capture' or tab=='landmark' then category=target.section==tab end
-   local same=current and target.chain==current.chain
-   local allowed=tab=='projects' and target.project and job.kind~='remove'
-    or tab=='remove' and job.kind=='remove' and current and (current.spread or 0)>0 and site.targets==0
-    or job.kind=='upgrade' and current and not target.project and not target.protected and category
-     and (conversion and not same and target.tier>=current.tier or not conversion and same and target.tier>current.tier)
-   if tab=='spread' and (site.targets==0 or site.spread_pending) then allowed=false end
-   if allowed then
-    local entry={};for k,v in pairs(job) do entry[k]=v end
-    entry.delta,entry.unknown=management.delta(site,current,job.kind~='remove' and target or nil,job.damaged)
-    local d=entry.delta
-    entry.gain=d and ({gold=d.gold,food=d.food,warp=d.warp,spread=d.spread,stealth=-d.discovery})[tab] or nil
-    entry.payback=d and d.gold>0 and job.gold/d.gold or 1/0
-    entry.site,entry.building,entry.changing_type=site,target,conversion
-    if (not filter.max_cost or job.gold<=filter.max_cost)
-     and (not filter.max_turns or job.turns<=filter.max_turns)
-     and (not filter.tier or current and current.tier==filter.tier)
-     and (not filter.min_gain or entry.gain and entry.gain>=filter.min_gain)
-     and (not filter.min_targets or site.targets>=filter.min_targets)
-     and (not filter.max_discovery or number(site.discovery) and site.discovery<=filter.max_discovery)
-     and (not filter.max_payback or entry.payback<=filter.max_payback)
-     and not seen[job.slot..':'..job.level..':'..job.kind] then
-     result[#result+1]=entry;seen[job.slot..':'..job.level..':'..job.kind]=true
-    end
-   end
-  end
- end
- local function before(a,b)
-  if tab=='gold' and a.payback~=b.payback then return a.payback<b.payback end
-  if tab=='spread' and a.site.targets~=b.site.targets then return a.site.targets>b.site.targets end
-  if tab~='gold' and a.gain~=b.gain then return (a.gain or -1/0)>(b.gain or -1/0) end
-  if a.gold~=b.gold then return a.gold<b.gold end
-  if a.site.name~=b.site.name then return a.site.name<b.site.name end
-  if a.slot~=b.slot then return a.slot<b.slot end
-  return a.level<b.level
- end
- table.sort(result,reverse and function(a,b)return before(b,a) end or before)
- return result
-end
 function management.preset(jobs,site,levels,builds,reserved)
  local plan,chains={},{};reserved=reserved or {}
  for index=1,4 do
@@ -181,15 +136,7 @@ local function prefer(a,b)
  if a.turns~=b.turns then return a.turns<b.turns end
  return a.level<b.level
 end
-local function matches(entry,filter)
- filter=filter or {};local d=entry.delta;local site=entry.site
- return (not filter.max_cost or entry.gold<=filter.max_cost)
-  and (not filter.max_turns or entry.turns<=filter.max_turns)
-  and (not filter.min_gain or d and d.gold>=filter.min_gain)
-  and (not filter.max_discovery or d and number(site.discovery) and site.discovery+d.discovery<=filter.max_discovery)
-  and (not filter.max_payback or entry.payback<=filter.max_payback)
-end
-function management.income_groups(jobs,sites,builds,horizon,region,filter,reverse)
+function management.income_groups(jobs,sites,builds,horizon,region)
  local groups,by_slot,seen={},{},{}
  for _,job in ipairs(jobs) do
   local current,target,site=builds[job.current],builds[job.level],sites[job.region]
@@ -210,7 +157,6 @@ function management.income_groups(jobs,sites,builds,horizon,region,filter,revers
    end
   end
  end
- local filtered={}
  for _,group in ipairs(groups) do
   local upgrade=group.upgrade
   local boundary=math.max(0,group.upgrade_ceiling or 0)
@@ -222,19 +168,8 @@ function management.income_groups(jobs,sites,builds,horizon,region,filter,revers
   end
   group.replacements=nil
   if group.replacement then group.replacement.income_horizon=horizon;group.replacement.income_conversion=true end
-  if filter and filter.tier and builds[group.current].tier~=filter.tier then group.upgrade,group.replacement=nil,nil end
-  if group.upgrade and not matches(group.upgrade,filter) then group.upgrade=nil end
-  if group.replacement and not matches(group.replacement,filter) then group.replacement=nil end
-  if group.upgrade or group.replacement or (not filter or not next(filter)) then filtered[#filtered+1]=group end
  end
- table.sort(filtered,function(a,b)
-  local av=a.replacement or a.upgrade;local bv=b.replacement or b.upgrade
-  local ag=av and av.projection and av.projection.low or -1/0;local bg=bv and bv.projection and bv.projection.low or -1/0
-  if ag~=bg then return reverse and ag<bg or not reverse and ag>bg end
-  if a.site.name~=b.site.name then return a.site.name<b.site.name end
-  return a.slot<b.slot
- end)
- return filtered
+ return groups
 end
 function management.income_valid(selected,jobs,sites,builds)
  if not selected.income_conversion then return true end
@@ -245,4 +180,84 @@ function management.income_valid(selected,jobs,sites,builds)
  end
  return false
 end
+-- Build the same set of options for inventory and the cross-city work list.
+-- A profitable conversion is always the exact quoted candidate chosen by income_groups.
+function management.overview(jobs,sites,builds,horizon)
+ local options_by_region={}
+ local income={}
+ for _,group in ipairs(management.income_groups(jobs,sites,builds,horizon)) do
+  income[group.slot]=group
+ end
+ local order={upgrade=1,replace=2,build=3,remove=4,project=5}
+ local seen={}
+ for _,job in ipairs(jobs) do
+  local site=sites[job.region]
+  local slot=site and site.slots[job.slot_index]
+  local target=builds[job.level]
+  local current=builds[job.current]
+  if slot and slot.active~=false and not slot.unknown and not slot.queued and not slot.dismantling
+    and slot.current==job.current and (not slot.slot or slot.slot==job.slot)
+    and (not job.current or current) and not (current and current.protected)
+    and target and not target.protected then
+   local mode
+   local quoted=job
+   if job.kind=='remove' then
+    if current and current.spread>0 and site.targets==0 then mode='remove' end
+   elseif not (target.spread>0 and (site.targets==0 or site.spread_pending)) then
+    if target.project then
+     mode='project'
+    elseif job.kind=='build' and not current then
+     mode='build'
+    elseif current and job.kind=='upgrade' then
+     local group=income[job.slot]
+     if target.chain==current.chain and target.tier>current.tier then
+      mode='upgrade'
+      if group and group.upgrade and group.upgrade.level==job.level then quoted=group.upgrade end
+     elseif target.chain~=current.chain and target.section=='gold'
+       and ((target.flat_gold or 0)~=0 or (target.share or 0)~=0) then
+      if group and group.replacement and group.replacement.level==job.level then
+       mode='replace';quoted=group.replacement
+      end
+     elseif target.chain~=current.chain and target.tier>=current.tier then
+      mode='replace'
+     end
+    end
+   end
+   local identity=job.slot..':'..job.kind..':'..job.level
+   if mode and not seen[identity] then
+    seen[identity]=true
+    local entry={}
+    for key,value in pairs(quoted) do entry[key]=value end
+    entry.mode,entry.site,entry.building=mode,site,target
+    entry.delta=management.delta(site,current,job.kind~='remove' and target or nil,job.damaged)
+    local region_options=options_by_region[job.region]
+    if not region_options then region_options={};options_by_region[job.region]=region_options end
+    local choices=region_options[job.slot_index]
+    if not choices then choices={};region_options[job.slot_index]=choices end
+    choices[#choices+1]=entry
+   end
+  end
+ end
+ for _,region_options in pairs(options_by_region) do
+  for _,choices in pairs(region_options) do
+   table.sort(choices,function(a,b)
+    if a.mode~=b.mode then return order[a.mode]<order[b.mode] end
+    if a.gold~=b.gold then return a.gold<b.gold end
+    if a.turns~=b.turns then return a.turns<b.turns end
+    return a.level<b.level
+   end)
+  end
+ end
+ return options_by_region
+end
+
+function management.work_matches(job,filter)
+ if filter=='all' then return true end
+ if filter=='remove' then return job.mode=='remove' end
+ if job.mode=='remove' or job.mode=='project' then return false end
+ if filter=='spread' then return job.building.spread>0 end
+ if filter=='income' then return job.building.section=='gold' and job.building.spread==0 end
+ return false
+end
+
 return management

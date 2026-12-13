@@ -135,7 +135,10 @@ local function scan_slot(jobs, region, slot_set, model_slot, index, catalog, sit
     local damaged=false
     if job.current~=nil then damaged=query(job.region_cqi,slot..".BuildingContext.IsDamaged") end
     local inventory_known=known and queue_known and type(dismantling)=="boolean" and type(damaged)=="boolean"
-    site.slots[index]={current=job.current,queued=queued,dismantling=dismantling,damaged=damaged,unknown=not inventory_known}
+    site.slots[index]={
+        slot=job.slot, active=model_slot:active(), current=job.current,
+        queued=queued, dismantling=dismantling, damaged=damaged, unknown=not inventory_known,
+    }
     if queued or dismantling or not inventory_known then
         site.pending[#site.pending+1]={region=job.region,current=job.current,level=queued or job.current,
             kind=dismantling and "remove" or job.current and "upgrade" or "build",

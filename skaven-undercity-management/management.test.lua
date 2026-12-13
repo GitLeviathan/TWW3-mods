@@ -15,9 +15,6 @@ end
 local a=job(1,'money_crafting_2','money_crafting_1')
 local b=job(2,'warpstone_mine_2','warpstone_mine_1')
 local sites={nuln=site}
-assert(#m.rank({a,b},sites,builds,'gold',{},false,false)==1)
-assert(#m.rank({a,b},sites,builds,'warp',{},false,false)==1)
-assert(#m.rank({a,b},sites,builds,'gold',{max_cost=2000},false,false)==0)
 local duplicate=job(1,'money_crafting_2','money_crafting_1')
 local f=m.forecast({a,b},sites,builds,{gold=9000,food_net=4,gold_net=500},false)
 assert(f.cost==6000 and f.gold==150 and f.food==-2 and f.warp==20 and f.cities.nuln.after==80 and f.ok)
@@ -33,11 +30,6 @@ assert(m.forecast({a},sites,builds,{gold=9000},false).ok)
 assert(not m.forecast({a},sites,builds,{gold=9000,food_net=4,gold_net=500},true).ok)
 site.discovery=10;site.targets=0
 local remove=job(2,'warpstone_mine_1','warpstone_mine_1','remove')
-assert(#m.rank({remove,b},sites,builds,'remove',{},false,false)==1)
-assert(#m.rank({b},sites,builds,'spread',{},false,false)==0)
-local cross=job(1,'money_thieves_2','money_crafting_1')
-assert(#m.rank({cross},sites,builds,'gold',{},false,false)==0)
-assert(#m.rank({cross},sites,builds,'gold',{},false,true)==1)
 site.slots={[0]={current=p..'food_kidnappers_2'},[1]={},[2]={},[3]={}}
 local starter=job(2,'money_crafting_1',nil,'build',1)
 local levels={p..'food_kidnappers_1',p..'money_crafting_1','',''}
@@ -56,7 +48,7 @@ site.discovered=false;site.discovery=20
 site.pending={{unknown=true,kind='build',level='unknown_modded_building'}}
 local opaque=m.forecast({a},sites,builds,{gold=9000},false)
 assert(opaque.ok and opaque.unknown and opaque.cities.nuln.after==nil and #opaque.warnings>0,'An unknown pending building must make the manual discovery forecast unknown')
-print('Skaven management: resource deltas, filtering, conversion, combined discovery/queued effects, safe automation and fixed presets passed')
+print('Skaven management: resource deltas, combined discovery/queued effects, safe automation and fixed presets passed')
 
 -- Approved money comparison: native candidates grouped by fixed slot.
 assert(type(m.income_groups)=='function','income_groups must compare native upgrades and replacements per slot')
@@ -105,3 +97,25 @@ local legal_down={region='m',slot=12,slot_index=1,current='t3',level='c2',kind='
 money_sites.m.gdp=100
 local down=m.income_groups({legal_down},money_sites,interval_builds,20)
 assert(#down==1 and down[1].replacement,'Native legal lower-tier conversion is still offered when financially superior')
+
+-- Inventory and work views use the same validated choices.
+site.slots={[0]={slot=1,current=a.current},[1]={slot=2,current=b.current},
+ [2]={slot=3,active=false},[3]={slot=4,queued=p..'food_kidnappers_1'}}
+site.pending={}
+local cannot_build=job(3,'food_kidnappers_1',nil,'build',2)
+local busy_build=job(4,'food_kidnappers_1',nil,'build',3)
+local replacement=job(1,'money_thieves_2','money_crafting_1')
+site.gdp=3000
+site.targets=0
+local overview=m.overview({a,b,remove,replacement,replacement,cannot_build,busy_build},sites,builds,20).nuln
+assert(#overview[0]==2 and overview[0][1].mode=='upgrade' and overview[0][2].income_conversion,'Deduplicated legal upgrade and profitable replacement')
+assert(#overview[1]==1 and overview[1][1].mode=='remove' and m.work_matches(overview[1][1],'remove'),'Zero targets only allow dismantling')
+assert(not overview[2] and not overview[3],'Inactive and busy slots must not advertise construction')
+site.targets=2
+overview=m.overview({a,b,remove},sites,builds,20).nuln
+assert(#overview[1]==1 and m.work_matches(overview[1][1],'spread'),'Existing targets offer improvement instead of dismantling')
+assert(m.work_matches(overview[0][1],'income') and not m.work_matches(overview[0][1],'spread'))
+site.slots[2].active=true
+overview=m.overview({cannot_build},sites,builds,20).nuln
+assert(overview[2][1].mode=='build','Free slots offer native construction directly')
+print('Compact overview: native slot options, active slots, spread filters and profitable replacement passed')

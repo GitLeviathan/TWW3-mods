@@ -33,18 +33,20 @@ for name,content in entries.items():
         assert len(guids)==len(set(guids)),name
 panel=ET.fromstring(entries['ui\\campaign ui\\skaven_undercity_management\\panel.twui.xml'])
 ids={e.attrib['id'] for e in panel.find('components')}
-for name in ['gold','food','warp','spread','stealth','capture','landmark','projects','preset','review','clear','close','mode','preset_save','change_type','filter_tier','filter_max_cost','filter_max_turns','filter_min_targets','filter_max_discovery','filter_max_payback']:
+for name in ['view_cities','view_work','work_all','work_income','work_spread','work_remove',
+             'preset','review','clear','close','mode','preset_save','slot_panel','slot_heading','slot_close']:
     assert 'umgr_'+name in ids,name
-for i in range(1,6):
-    for name in ['row_bg','row_selection','place','building','effect','price','pick','preset_city','preset_pick']:
+for i in range(1,5):
+    for name in ['city_name','city_status','work_open','queue_item','queue_remove','preset_slot']:
         assert f'umgr_{name}{i}' in ids
 for i in range(1,17):
-    assert f'umgr_preset_option{i}' in ids
+    assert f'umgr_city_slot{i}' in ids and f'umgr_preset_option{i}' in ids
 assert panel.find('.//callback_with_context[@callback_id="StoredPositionCallback"]') is not None
 assert 'script\\campaign\\mod\\skaven_undercity_management.lua' in entries
 assert not any('changeling_cult_management' in name for name in entries)
 # Icon controls must stay legible in every state without the engine's text baseline.
-for name in ['previous','next','queue_previous','queue_next','preset_previous','preset_next','picker_previous','picker_next','close','city_previous','city_next','details_previous','details_next']:
+for name in ['overview_previous','overview_next','choice_previous','choice_next','queue_previous','queue_next',
+             'preset_previous','preset_next','picker_previous','picker_next','close','details_previous','details_next']:
     control=panel.find(f"components/umgr_{name}")
     images={image.attrib['this']:image.attrib['imagepath'].replace('/','\\') for image in control.find('componentimages')}
     for state in ['active','selected','inactive']:
@@ -63,16 +65,22 @@ for name in ['previous','next','queue_previous','queue_next','preset_previous','
         assert x*2+width==bw and y*2+height==bh,(name,state,'icon is not centered')
 print(f'Skaven manager packed layout: {len(entries)} entries, linked controls, distinct GUIDs, movable panel, centered stateful icons and Lua 5.1 syntax passed')
 
-for name in ['capture','landmark','view_list','view_city','city_all','city_previous','city_next','filters','horizon','income','queue_toggle','details_close']:
-    assert 'umgr_'+name in ids,name
-for i in range(1,4):
-    for name in ['alt_pick','alt_building','alt_effect','alt_price','detail']:
-        assert f'umgr_{name}{i}' in ids
 components={e.attrib['id']:e for e in panel.find('components')}
-def xpos(name): return float(components['umgr_'+name].attrib['offset'].split(',')[0])
-assert xpos('preset') > xpos('warp'), 'Preset is the rightmost native section'
-assert xpos('alt_building1') > xpos('building1'), 'Income alternatives occupy separate columns'
-
+owner=components['skaven_undercity_management'].find('states/active')
+panel_size=(int(owner.attrib['width']),int(owner.attrib['height']))
+assert panel_size==(1120,684)
+for id,component in components.items():
+    if not id.startswith('umgr_'):
+        continue
+    x,y=map(float,component.attrib['offset'].split(','))
+    active=component.find('states/active')
+    w,h=int(active.get('width')),int(active.get('height'))
+    assert 0<=x and 0<=y and x+w<=panel_size[0] and y+h<=panel_size[1],id
+for row in range(4):
+    slots=[components[f'umgr_city_slot{row*4+col+1}'] for col in range(4)]
+    boxes=[(*map(float,slot.get('offset').split(',')),int(slot.find('states/active').get('width'))) for slot in slots]
+    assert len({y for x,y,w in boxes})==1
+    assert all(a[0]+a[2]<b[0] for a,b in zip(boxes,boxes[1:]))
 # The stock frame has an asymmetrical transparent canvas. Check the visible
 # midpoint in every state, independently of the already centered icon.
 frame_count = 0
@@ -101,21 +109,5 @@ for name, component in components.items():
             left, right = map(float, caption.attrib['textxoffset'].split(','))
             assert left == right == 8, (name, state_name)
         frame_count += 1
-assert frame_count > 200, frame_count
+assert frame_count > 100, frame_count
 print(f'{frame_count} stock frame states checked for visible centering, fitting caps and symmetric text insets')
-
-# Match the visible row artwork to the work area, including its selected state.
-sidebar_right = xpos('city_bg') + int(components['umgr_city_bg'].find('states/active').get('width'))
-for i in range(1, 6):
-    for kind in ['row', 'income']:
-        for style in ['bg', 'selection']:
-            name = f'{kind}_{style}{i}'
-            for prefix in ['', 'city_']:
-                control = components['umgr_' + prefix + name]
-                state = control.find('states/active')
-                art = state.find('imagemetrics/image')
-                left = xpos(prefix + name)
-                assert left == (sidebar_right + 8 if prefix else 18), control.get('id')
-                assert left + int(art.get('width')) == 1262, control.get('id')
-                assert control.get('visible') == 'false' and state.get('interactive') == 'false', control.get('id')
-print('Ordinary and income row backgrounds, including selection, stay clear of the sidebar in city view')

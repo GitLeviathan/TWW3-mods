@@ -72,48 +72,111 @@ const iconButton=(id,x,y,w,h,symbol)=>label(id,x,y,w,h,{
 const tile=(id,x,y,side=72)=>label(id,x,y,side,side,{text:false,action:true,art:[[skin+'building_frame.png'],[skin+'build_slot_empty.png','','',[side-12,side-12,6,6]],[skin+'building_frame_selected.png','','selected']]});
 function layout(owner){const group=links.pop(),r=guid(owner+'root'),s=guid(owner+'rootstate');return `<?xml version="1.0"?><layout version="142"><hierarchy><root this="${r}">${group.replace('/>',`>${links.join('')}</${owner}>`)}</root></hierarchy><components><root this="${r}" id="root" uniqueguid="${r}" currentstate="${s}" defaultstate="${s}"><states><default this="${s}" uniqueguid="${s}" name="default" width="1600" height="900"/></states></root>${components.join('\n')}</components></layout>`;}
 
+const muted = '#CABA9AFF';
+const gold = '#E5C78AFF';
+const warning = '#F2BE87FF';
+
 label('emblem',18,12,34,34,{text:false,art:[[skin+'icon_under_empire.png']]});
-label('title',62,8,660,30,{size:21});label('faction',62,39,640,20,{size:13,color:'#BAC7A6FF'});label('balance',735,14,470,40,{color:'#D6BD83FF',size:13});iconButton('close',1214,14,48,34,'close');
-const tabs=[['capture',85],['landmark',173],['projects',181],['stealth',114],['food',77],['gold',86],['warp',155]];let tx=18;for(const [id,w] of tabs){button(id,tx,77,w,34);tx+=w+7;}button('preset',1130,77,132,34);
-button('view_list',18,122,143,34);button('view_city',168,122,153,34);button('income',340,122,106,34);button('spread',453,122,174,34);button('spread_mode',640,122,220,34);
-button('sort_direction',872,122,116,34);button('horizon',995,122,121,34);button('filters',1123,122,139,34);
-label('sort',228,166,1008,24,{color:'#BAC7A6FF',size:12});
-const filters=[['tier',80],['min_gain',90],['max_cost',100],['max_turns',90],['min_targets',105],['max_discovery',126],['max_payback',116]];let fx=220;for(const [id,w] of filters){button('filter_'+id,fx,166,w,34,12);fx+=w+4;}button('filter_reset',fx,166,81,34);button('change_type',fx+85,166,190,34);
-label('city_bg',18,166,194,474,{text:false,art:[[palette.queue]],layer:3});button('city_all',24,174,182,34);
-for(let i=1;i<=6;i++)button('city'+i,24,213+(i-1)*53,182,34);
-iconButton('city_previous',24,600,48,34,'left');label('city_page',76,600,78,34,{align:'Center',size:12});iconButton('city_next',158,600,48,34,'right');
-label('head_place',28,194,190,15,{size:11,color:'#BAC7A6FF'});label('head_upgrade',310,194,350,15,{size:11,color:'#BAC7A6FF'});label('head_replace',800,194,350,15,{size:11,color:'#BAC7A6FF'});
-for(let i=1;i<=5;i++){
- const y=215+(i-1)*76;
- const rowColor = i%2 ? palette.row : palette.alt;
- // Use fixed artwork bounds in both views. The city sidebar ends at x=212.
- for (const [prefix, left] of [['',18],['city_',220]]) {
-  for (const [kind, height] of [['row',75],['income',129]]) {
-   label(prefix+kind+'_bg'+i,left,y,1262-left,height,{text:false,art:[[rowColor]],layer:1,position:'visible="false"'});
-   label(prefix+kind+'_selection'+i,left,y,1262-left,height,{text:false,art:[[palette.selected]],layer:2,position:'visible="false"'});
-  }
- }
- label('place'+i,28,y,190,26,{size:17,color:'#D6BD83FF'});label('building'+i,310,y,300,31,{size:13});
- label('effect'+i,310,y+29,400,44,{size:12,color:'#CEDDB9FF'});label('price'+i,310,y+83,240,41,{size:12,color:'#D6BD83FF'});button('pick'+i,610,y+91,100,34);
- button('project_slot'+i,625,y+2,88,34,12);label('current'+i,28,y+28,190,62,{size:12,color:'#BAC7A6FF'});button('detail'+i,28,y+91,150,34);
- label('alt_building'+i,800,y,320,31,{size:13});label('alt_effect'+i,800,y+31,400,52,{size:12,color:'#CEDDB9FF'});label('alt_price'+i,800,y+83,240,41,{size:12,color:'#D6BD83FF'});button('alt_pick'+i,1138,y+91,106,34);
+label('title',62,8,510,30,{size:21});
+label('faction',62,39,510,20,{size:13,color:muted});
+label('balance',610,15,440,40,{color:gold,size:13});
+iconButton('close',1054,14,48,34,'close');
+button('view_cities',18,70,176,34);
+button('view_work',202,70,158,34);
+button('preset',970,70,132,34);
+
+const workFilters = [['work_all',126],['work_income',110],['work_spread',163],['work_remove',167]];
+let filterX = 18;
+for (const [id,width] of workFilters) {
+ button(id,filterX,112,width,34,13);
+ filterX += width+8;
 }
-label('empty',230,270,1000,100,{size:16,color:'#BAC7A6FF'});
-iconButton('previous',228,600,66,34,'left');label('page',301,600,94,34,{align:'Center',size:12});iconButton('next',402,600,66,34,'right');button('all',475,600,260,34);
-label('queue_bg',18,652,1244,85,{text:false,art:[[palette.queue]],layer:1});label('queue_title',30,657,1200,27,{size:16});label('total',30,685,790,45,{size:12,color:'#D6BD83FF'});
-button('queue_toggle',836,690,148,34);button('review',992,690,258,34);label('feedback',228,634,1022,18,{size:12,color:'#E7C598FF'});
-label('queue_heading',230,181,900,32,{size:19});label('queue_items',230,227,1005,270,{size:14});iconButton('queue_previous',230,570,66,34,'left');label('queue_page',303,570,200,34,{align:'Center'});iconButton('queue_next',510,570,66,34,'right');button('clear',1130,570,110,34);
-label('details_heading',230,181,900,36,{size:18});label('details_text',230,228,1000,352,{size:13});button('details_close',230,594,190,34);iconButton('details_previous',988,594,66,34,'left');label('details_page',1061,594,104,34,{align:'Center',size:12});iconButton('details_next',1172,594,66,34,'right');
-label('preset_heading',224,169,1000,30,{size:18});
-for(let i=1;i<=4;i++){const x=230+(i-1)*102;tile('preset_slot'+i,x,208);label('preset_label'+i,x,285,98,57,{size:12,align:'Center'});}
-button('mode',230,359,394,38);button('preset_save',230,410,394,38);label('preset_offer',230,474,394,110,{size:14,color:'#BAC7A6FF'});
-for(let i=1;i<=5;i++){const y=205+(i-1)*73;label('preset_city'+i,666,y,350,66,{size:14});button('preset_pick'+i,1040,y+16,106,34);}
-iconButton('preset_previous',666,574,66,34,'left');label('preset_page',739,574,200,34,{align:'Center'});iconButton('preset_next',946,574,66,34,'right');button('preset_all',1018,574,218,34);
-label('picker_hint',228,300,397,28,{size:15});
-for(let i=1;i<=16;i++)tile('preset_option'+i,230+(i-1)%4*100,330+Math.floor((i-1)/4)*64,60);
-button('picker_clear',230,610,180,34);button('picker_cancel',416,610,99,34);iconButton('picker_previous',522,610,66,34,'left');iconButton('picker_next',595,610,66,34,'right');
-label('disclosure',20,738,1238,18,{size:10,color:'#BAC7A6FF'});
-component('skaven_undercity_management',0,0,1280,760,{text:false,interactive:true,layer:250,position:'moveable="Movable XP" clipchildren="true"',art:[[palette.window],[skin+'tooltip_frame.png','16.00,20.00,16.00,20.00']],callbacks:`<callbackwithcontextlist><callback_with_context callback_id="StoredPositionCallback"><child_m_user_properties><property name="unique_id" value="skaven_undercity_management"/></child_m_user_properties></callback_with_context><callback_with_context callback_id="TopmostWhenDraggingCallback"/></callbackwithcontextlist>`});
+for (let row=1; row<=4; row++) {
+ const y=114+(row-1)*62;
+ label('city_name'+row,24,y+4,176,26,{size:17,color:gold});
+ label('city_status'+row,24,y+31,176,18,{size:12,color:muted});
+ for (let column=0; column<4; column++) {
+  const idx=(row-1)*4+column+1, x=208+column*225;
+  label('city_slot'+idx,x,y,218,54,{
+   action:true,size:12,
+   art:[[palette.row,'','active'],[palette.selected,'','selected'],[palette.queue,'','inactive']],
+  });
+ }
+ label('work_bg'+row,18,y,1084,48,{text:false,art:[[row%2?palette.row:palette.alt]],layer:1});
+ label('work_title'+row,28,y,890,25,{size:15,color:gold});
+ label('work_status'+row,28,y+25,890,20,{size:12,color:muted});
+ button('work_open'+row,944,y+7,146,34);
+}
+label('overview_empty',28,190,1030,70,{size:16,color:muted});
+iconButton('overview_previous',18,570,66,34,'left');
+label('overview_page',91,570,104,34,{align:'Center',size:12});
+iconButton('overview_next',202,570,66,34,'right');
+
+label('slot_panel',18,176,1084,196,{text:false,art:[[palette.queue]],layer:1});
+label('slot_heading',30,180,750,28,{size:18});
+button('slot_horizon',823,180,128,34,13);
+button('slot_close',959,180,130,34);
+label('slot_notice',30,217,1047,55,{size:13,color:muted});
+for (const [index,x] of [[1,30],[2,568]]) {
+ label('choice_title'+index,x,218,520,27,{size:14,color:gold});
+ label('choice_effect'+index,x,245,520,64,{size:12});
+ label('choice_price'+index,x,310,520,21,{size:12,color:gold});
+ button('choice_more'+index,x,336,145,34,13);
+ button('choice_pick'+index,x+153,336,196,34);
+}
+iconButton('choice_previous',924,336,48,34,'left');
+label('choice_page',978,336,54,34,{align:'Center',size:12});
+iconButton('choice_next',1038,336,48,34,'right');
+
+label('queue_bg',18,608,1084,57,{text:false,art:[[palette.queue]],layer:1});
+label('queue_title',30,610,645,27,{size:15});
+label('total',30,637,645,22,{size:12,color:gold});
+button('queue_toggle',682,619,155,34,13);
+button('review',845,619,245,34,13);
+label('feedback',24,665,1070,18,{size:12,color:warning});
+label('queue_heading',28,122,1030,35,{size:20});
+for (let i=1;i<=4;i++) {
+ const y=170+(i-1)*65;
+ label('queue_item'+i,30,y,860,58,{size:14});
+ button('queue_remove'+i,947,y+12,143,34);
+}
+iconButton('queue_previous',18,570,66,34,'left');
+label('queue_page',91,570,104,34,{align:'Center',size:12});
+iconButton('queue_next',202,570,66,34,'right');
+button('clear',937,570,153,34);
+
+label('details_heading',28,122,1030,35,{size:20});
+label('details_text',30,167,1050,382,{size:13});
+button('details_close',18,570,190,34);
+iconButton('details_previous',825,570,66,34,'left');
+label('details_page',898,570,100,34,{align:'Center',size:12});
+iconButton('details_next',1005,570,66,34,'right');
+
+label('preset_heading',24,119,1070,30,{size:18});
+for(let i=1;i<=4;i++){
+ const x=28+(i-1)*102;
+ tile('preset_slot'+i,x,158);
+ label('preset_label'+i,x,235,98,57,{size:12,align:'Center'});
+}
+button('mode',28,309,394,38);
+button('preset_save',28,360,394,38);
+label('preset_offer',28,421,394,105,{size:14,color:muted});
+for(let i=1;i<=5;i++){
+ const y=155+(i-1)*73;
+ label('preset_city'+i,488,y,420,66,{size:14});
+ button('preset_pick'+i,948,y+16,142,34);
+}
+iconButton('preset_previous',488,570,66,34,'left');
+label('preset_page',561,570,108,34,{align:'Center',size:12});
+iconButton('preset_next',676,570,66,34,'right');
+button('preset_all',750,570,340,34);
+label('picker_hint',26,244,397,28,{size:15});
+for(let i=1;i<=16;i++) tile('preset_option'+i,28+(i-1)%4*100,279+Math.floor((i-1)/4)*64,60);
+button('picker_clear',28,570,180,34);
+button('picker_cancel',216,570,99,34);
+iconButton('picker_previous',322,570,66,34,'left');
+iconButton('picker_next',395,570,66,34,'right');
+component('skaven_undercity_management',0,0,1120,684,{text:false,interactive:true,layer:250,position:'moveable="Movable XP" clipchildren="true"',art:[[palette.window],[skin+'tooltip_frame.png','16.00,20.00,16.00,20.00']],callbacks:`<callbackwithcontextlist><callback_with_context callback_id="StoredPositionCallback"><child_m_user_properties><property name="unique_id" value="skaven_undercity_management"/></child_m_user_properties></callback_with_context><callback_with_context callback_id="TopmostWhenDraggingCallback"/></callbackwithcontextlist>`});
 assets.set(entry(base+'/panel.twui.xml'),Buffer.from(layout('skaven_undercity_management')));
 links=[];components=[];
 component('umgr_open_glyph',10,10,26,26,{text:false,layer:6,art:[[skin+'icon_under_empire.png']]});
