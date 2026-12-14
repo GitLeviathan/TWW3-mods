@@ -51,4 +51,7 @@ eq(c.new(state).catalog.malekith.name_key,'land_units_onscreen_name_malekith')
 eq(c.new({version=99}),nil)
 local malformed=c.new({chambers=-1,prisoners="bad",pending={bad=false}})
 eq(malformed.chambers,1);eq(c.count(malformed),0)
+for _,invalid in ipairs({math.huge,-math.huge,0/0,1.5})do
+    eq(c.new({chambers=invalid}).chambers,1)
+end
 print("collection: prices, transactions, capacity, persistence and progress PASS")

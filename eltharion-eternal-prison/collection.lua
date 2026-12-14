@@ -2,7 +2,8 @@ local M = {}
 local self_key = "wh2_dlc15_hef_eltharion"
 
 local function integer(value, minimum)
-    return type(value)=="number" and value==value and value<math.huge
+    -- Warhammer III's Lua omits math.huge. Subtraction rejects infinities and NaN.
+    return type(value)=="number" and value-value==0
         and value==math.floor(value) and value>=minimum
 end
 
