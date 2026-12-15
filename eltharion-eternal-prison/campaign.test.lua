@@ -6,9 +6,10 @@ assert(type(source)=='string','The runner must provide the actual packaged scrip
 -- Warhammer III's Lua math library omits this constant.
 math.huge=nil
 local function list()return {num_items=function()return 0 end}end
-local saved,first,created,listeners
+local saved,first,created,listeners,applied
 local function boot(multiplayer,faction)
-    created,listeners=0,{}
+    created,listeners,applied=0,{},nil
+    local yvresse={has_effect_bundle=function()return false end}
     local object={}
     for _,name in ipairs({'SetStateText','SetTooltipText','PropagatePriority','MoveTo'})do object[name]=function()end end
     object.Dimensions=function()return 1920,1080 end
@@ -21,8 +22,13 @@ local function boot(multiplayer,faction)
         get_local_faction_name=function()return faction end,
         get_saved_value=function()return saved end,
         set_saved_value=function(_,key,value)assert(key=='codex_eltharion_eternal_prison_v1');saved=value end,
-        get_faction=function()return {is_null_interface=function()return false end}end,
+        get_faction=function()return yvresse end,
         get_family_member_by_cqi=function()return {is_null_interface=function()return true end}end,
+        create_new_custom_effect_bundle=function()
+            return {is_null_interface=function()return false end,set_duration=function()end,
+                add_effect=function(self,key,scope,value)self[key]={scope,value}end}
+        end,
+        apply_custom_effect_bundle_to_faction=function(_,bundle,target)assert(target==yvresse);applied=bundle end,
         model=function()return {world=function()return {faction_list=list}end}end,
         repeat_real_callback=function()end,
         real_callback=function()end,
@@ -38,17 +44,25 @@ assert(saved and saved.version==1 and saved.chambers==1)
 assert(created==0 and listeners.codex_ep_capture=='ImprisonmentEvent')
 assert(saved.catalog.wh2_main_def_malekith.name_key)
 assert(not saved.catalog.wh2_dlc15_hef_eltharion)
+assert(applied==nil)
 saved.chambers=5
 saved.prisoners.wh2_main_def_malekith={key='wh2_main_def_malekith',race='wh2_main_sc_def_dark_elves',fm=17,cqi=42}
 local valkia='wh3_dlc20_kho_valkia'
 saved.catalog[valkia].race='wh_main_sc_chs_chaos'
 saved.prisoners[valkia]={key=valkia,race='wh_main_sc_chs_chaos'}
+for key,lord in pairs(saved.catalog)do
+    if lord.race=='wh_main_sc_dwf_dwarfs' then saved.prisoners[key]={race=lord.race} end
+end
 boot(false,'wh2_main_hef_yvresse')
-assert(saved.chambers==5 and saved.prisoners.wh2_main_def_malekith)
+assert(saved.chambers==8 and saved.prisoners.wh2_main_def_malekith)
 assert(saved.prisoners.wh2_main_def_malekith.fm==17 and saved.prisoners.wh2_main_def_malekith.cqi==42)
 assert(listeners.codex_ep_panel_open=='PanelOpenedCampaign' and listeners.codex_ep_click=='ComponentLClickUp')
 assert(saved.catalog.wh2_main_def_malekith.name_key)
 assert(saved.catalog[valkia].race=='wh3_main_sc_kho_khorne' and saved.prisoners[valkia].race=='wh3_main_sc_kho_khorne')
+assert(applied.wh_main_effect_building_construction_cost_mod[2]==-20)
+assert(applied.wh3_main_effect_building_construction_time_add_mod_all[2]==-1)
+assert(applied.wh_main_effect_agent_action_success_chance[2]==5)
+assert(not applied.wh_main_effect_agent_action_cost_mod)
 boot(true,'wh2_main_hef_yvresse');assert(created==0)
 boot(false,'wh2_main_hef_eataine');assert(created==0)
 print('campaign: packaged loader, persistent reload and faction/multiplayer scope PASS')

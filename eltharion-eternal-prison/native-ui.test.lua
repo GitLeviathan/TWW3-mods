@@ -12,8 +12,11 @@ local function component(id,parent,w,h)
     sequence=sequence+1
     local v={id=id,parent=parent,children={},text='',enabled=true,visible=true,valid=true,address=sequence,w=w or 100,h=h or 30,x=0,y=0}
     local function alive(self)assert(self.valid,'Using a destroyed UIC')end
-    function v:SetStateText(t)alive(self);self.text=t end
-    function v:SetState(s)alive(self);self.state=s end
+    local state_text,all_text={}
+    function v:SetStateText(t)alive(self);state_text[self.state or 'active']=t;self.text=t end
+    function v:SetText(t)alive(self);state_text={};all_text=t;self.text=t end
+    function v:CurrentState()alive(self);return self.state or 'active' end
+    function v:SetState(s)alive(self);self.state=s;self.text=state_text[s] or all_text or '' end
     function v:SetInteractive(e)alive(self);assert(type(e)=='boolean');self.enabled=e end
     function v:SetVisible(e)alive(self);self.visible=e end
     function v:Visible()alive(self);return self.visible end
@@ -104,6 +107,13 @@ local ring=host.children.outer_ring_content_holder
 eq(tabs.x+60,ring.x+973);eq(tabs.y+60,ring.y+417)
 ring.x=ring.x+40;repeat_sync();eq(tabs.x+60,ring.x+973)
 ui.click('epr_section_collection')
+local back=page.children.epr_back
+local back_caption=back.text
+back:SetState('hover')
+assert(back_caption~='' and back.text==back_caption,'Button caption must survive the transition to hover')
+ui.render()
+eq(back:CurrentState(),'hover')
+back:SetState('active')
 eq(page.visible,true);eq(tabs.visible,false);eq(host.children.centre_holder.visible,false);eq(host.children.outer_ring_content_holder.visible,false)
 eq(host.children.movie_holder.visible,true);eq(host.children.button_close.visible,true)
 assert(page.x>=host.x and page.x+page.w<=host.x+host.w)
@@ -216,6 +226,10 @@ ui.click('epr_hud_toggle')
 local popup=hud.children.codex_prison_bonus_popup
 assert(popup and popup.visible)
 eq(popup.children.epr_hud_effect1.text,'+5% к эффекту')
+local details=popup.children.epr_hud_details
+local details_caption=details.text
+details:SetState('hover')
+assert(details_caption~='' and details.text==details_caption,'HUD button caption must survive hover')
 ui.click('epr_hud_details');repeat_sync()
 eq(popup.visible,false)
 eq(runtime_host.children.codex_eltharion_prison.visible,true)

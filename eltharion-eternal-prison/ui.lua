@@ -50,12 +50,7 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
         local item=control(id);if item then item:SetStateText(value)end
     end
     local function button(id,value,enabled,selected)
-        local item=control(id)
-        if item then
-            item:SetState(enabled and (selected and "selected" or "active") or "inactive")
-            item:SetInteractive(enabled)
-            if value then item:SetStateText(value)end
-        end
+        bonus_factory.set_button(control(id),value,enabled,selected)
     end
     local function player_turn()
         return cm:get_local_faction_name(true)=="wh2_main_hef_yvresse" and cm:is_local_players_turn()
@@ -140,7 +135,7 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
         text("title","Легендарные узники")
         local treasury=cm:get_faction("wh2_main_hef_yvresse"):treasury()
         text("capacity",string.format("Камеры: %d / %d занято  ·  Казна: %d",collection.occupied(state),state.chambers,treasury))
-        text("disclosure",show_bonuses and "Предпросмотр наград · игровые эффекты ещё не включены" or "")
+        text("disclosure","")
         button("back","‹  В Атель Тамару",true)
         if show_bonuses then
             for i=1,per_page do

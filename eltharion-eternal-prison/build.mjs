@@ -6,6 +6,7 @@ import {crc32,deflateSync} from 'node:zlib';
 import {modPack,readEntry} from '../mod-tools/pack.mjs';
 import {index,decode} from './data.mjs';
 import {patrons,readBonuses} from './bonus-data.mjs';
+import {writeBonusEffects} from './bonus-effects.mjs';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
 const game=process.argv[2]??'D:/Steam/steamapps/common/Total War WARHAMMER III/data';
@@ -16,7 +17,7 @@ fs.writeFileSync(path.join(cache,'native-hud.twui.xml'),readEntry(path.join(game
 const assets=new Map();
 const asset=(name,data)=>assets.set(name.replaceAll('/','\\'),Buffer.isBuffer(data)?data:Buffer.from(data));
 const warnings=[];
-const tables=['agent_subtypes','faction_agent_permitted_subtypes','factions','main_units','campaign_character_art_sets'];
+const tables=['agent_subtypes','faction_agent_permitted_subtypes','factions','main_units','land_units','campaign_character_art_sets'];
 const data=Object.fromEntries(tables.map(t=>[t,new Map()]));
 const nativeAgentTypes=new Map();
 const log=path.join(process.env.APPDATA??'C:/Users/moroz/AppData/Roaming','The Creative Assembly/Warhammer3/logs/modified.log');
@@ -138,12 +139,14 @@ catalog.sort((a,b)=>a.key.localeCompare(b.key));
 if(catalog.length<50)throw Error(`Incomplete catalog (${catalog.length})`);
 function lua(value){
   if(typeof value==='string')return '"'+value.replaceAll('\\','\\\\').replaceAll('"','\\"').replaceAll('\n','\\n').replaceAll('\r','\\r')+'"';
+  if(Array.isArray(value))return '{'+value.map(lua).join(',')+'}';
   if(value&&typeof value==='object')return '{'+Object.entries(value).map(([k,v])=>`[${lua(k)}]=${lua(v)}`).join(',')+'}';
   return String(value);
 }
 const definitions=Object.fromEntries(catalog.map(r=>[r.key,r]));
-const modules=['collection','adapter','bonus_ui','ui'].map(name=>`local ${name}=(function()\n${fs.readFileSync(path.join(here,name.replace('_','-')+'.lua'),'utf8')}\nend)()\n`);
-modules.push('local catalog='+lua(definitions)+'\n','local bonus_definitions='+lua(readBonuses())+'\n','local patrons='+lua(patrons)+'\n',fs.readFileSync(path.join(here,'campaign.lua'),'utf8'));
+const rewardDefinitions=writeBonusEffects(game,asset,readBonuses(),data.main_units,data.land_units);
+const modules=['collection','adapter','race_bonuses','bonus_ui','ui'].map(name=>`local ${name}=(function()\n${fs.readFileSync(path.join(here,name.replace('_','-')+'.lua'),'utf8')}\nend)()\n`);
+modules.push('local catalog='+lua(definitions)+'\n','local bonus_definitions='+lua(rewardDefinitions)+'\n','local patrons='+lua(patrons)+'\n',fs.readFileSync(path.join(here,'campaign.lua'),'utf8'));
 asset('script/campaign/mod/codex_eltharion_eternal_prison.lua',modules.join('\n'));
 
 // A private native action only releases the ordinary slot: no execution,
@@ -347,7 +350,7 @@ const output=path.join(here,'eltharion_eternal_prison.pack');
 const pack=modPack(assets);fs.writeFileSync(output,pack);
 for(const [name,data]of assets)if(!readEntry(output,name).equals(data))throw Error('Roundtrip failed: '+name);
 const sha256=crypto.createHash('sha256').update(pack).digest('hex');
-const manifest={version:'0.1.0-test.9',sha256,catalog,warnings,activeMods:active,entries:[...assets.keys()]};
+const manifest={version:'0.1.0-test.10',sha256,catalog,warnings,activeMods:active,entries:[...assets.keys()]};
 fs.writeFileSync(path.join(cache,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
 fs.writeFileSync(path.join(cache,'entries.json'),JSON.stringify(Object.fromEntries([...assets].filter(([n])=>/\.(lua|xml)$/.test(n)).map(([n,b])=>[n,b.toString('utf8')]))));
 console.log(`Built ${output}\nSHA256 ${sha256}\nCatalog: ${catalog.length} legendary lords, ${new Set(catalog.map(r=>r.race)).size} races; ${warnings.length} warnings`);

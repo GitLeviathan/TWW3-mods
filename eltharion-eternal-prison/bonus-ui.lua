@@ -2,6 +2,15 @@ local M = {}
 local folder = "ui/campaign ui/codex_eltharion_prison/"
 local page_size, hud_size = 7, 3
 
+function M.set_button(item, caption, enabled, selected)
+    if not item then return end
+    local state = enabled and (selected and "selected" or "active") or "inactive"
+    local current = item:CurrentState()
+    if current ~= state and (state ~= "active" or current ~= "hover") then item:SetState(state) end
+    item:SetInteractive(enabled)
+    if caption then item:SetText(caption, "") end
+end
+
 local function projected_effect(data, count, total, interpolate)
     if not data.approved or count == 0 then return nil end
     if count == total then return data.last end
@@ -86,7 +95,8 @@ function M.new(collection, state, catalog, definitions, race_name, core)
         text("bonus_first", data and data.first or "")
         text("bonus_last_label", data and "За всех лордов, суммарно" or "")
         text("bonus_last", data and data.last or "")
-        text("bonus_reward_label", data and (selected.complete and "Награда за полный набор · коллекция собрана" or "Награда за полный набор") or "")
+        text("bonus_reward_label", data and (data.pendingReward and "Награда за полный набор · в разработке"
+            or selected.complete and "Награда за полный набор · коллекция собрана" or "Награда за полный набор") or "")
         text("bonus_reward", data and data.reward or "")
     end
 
@@ -116,11 +126,7 @@ function M.new(collection, state, catalog, definitions, race_name, core)
     end
 
     local function popup_button(popup, id, caption, enabled)
-        local item = find_uicomponent(popup, "epr_hud_" .. id)
-        if not item then return end
-        item:SetState(enabled and "active" or "inactive")
-        item:SetInteractive(enabled)
-        item:SetStateText(caption)
+        M.set_button(find_uicomponent(popup, "epr_hud_" .. id), caption, enabled)
     end
 
     function ui.hud_sync(prison_open)
@@ -170,12 +176,12 @@ function M.new(collection, state, catalog, definitions, race_name, core)
         local last = pages(current, hud_size)
         ui.hud_page = math.max(1, math.min(ui.hud_page, last))
         set_text(popup, "title", "Бонусы Атель Тамары")
-        set_text(popup, "note", #current > 0 and "Предпросмотр наград · игровые эффекты ещё не включены" or "Открытых наград пока нет")
+        set_text(popup, "note", #current > 0 and "" or "Открытых наград пока нет")
         for i = 1, hud_size do
             local item = current[(ui.hud_page - 1) * hud_size + i]
             set_text(popup, "race" .. i, item and item.name or "")
             set_text(popup, "effect" .. i, item and item.effect or "")
-            set_text(popup, "reward" .. i, item and item.complete and item.data.reward or "")
+            set_text(popup, "reward" .. i, item and item.complete and not item.data.pendingReward and item.data.reward or "")
         end
         set_text(popup, "page", ui.hud_page .. " / " .. last)
         popup_button(popup, "prev", "Назад", ui.hud_page > 1)

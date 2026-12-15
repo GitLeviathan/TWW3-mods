@@ -1,5 +1,5 @@
 local save_key="codex_eltharion_eternal_prison_v1"
-local state,controller,view
+local state,controller,view,rewards
 cm:add_first_tick_callback(function()
     if cm:is_multiplayer() or cm:get_local_faction_name(true)~=adapter.faction then return end
     local problem
@@ -19,6 +19,10 @@ cm:add_first_tick_callback(function()
         end
     end
     local function changed()
+        if rewards then
+            local ok,problem=pcall(rewards.refresh)
+            if not ok then out("ELTHARION_PRISON|reward_error|"..tostring(problem))end
+        end
         cm:set_saved_value(save_key,state)
         if view then view.render()end
     end
@@ -28,5 +32,8 @@ cm:add_first_tick_callback(function()
     view=ui.new(cm,core,collection,state,catalog,controller,changed,bonus_ui,bonus_definitions)
     view.install()
     cm:add_saving_game_callback(function(context)cm:save_named_value(save_key,state,context)end)
-    out("ELTHARION_PRISON|ready|test.9|captured="..collection.count(state).."|chambers="..state.chambers)
+    rewards=race_bonuses.new(cm,core,collection,state,catalog,bonus_definitions,adapter.faction,changed)
+    rewards.install()
+    changed()
+    out("ELTHARION_PRISON|ready|test.10|captured="..collection.count(state).."|chambers="..state.chambers)
 end)

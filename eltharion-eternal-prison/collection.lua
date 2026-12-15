@@ -36,9 +36,16 @@ function M.new(saved)
     if type(saved)=="table" and type(saved.version)=="number" and saved.version>1 then
         return nil,"unsupported_version"
     end
-    local state={version=1,chambers=1,prisoners={},pending={},catalog={}}
+    local state={version=1,chambers=1,prisoners={},pending={},catalog={},reward_victories={},reward_winds={}}
     if type(saved)~="table" then return state end
     if integer(saved.chambers,1) then state.chambers=saved.chambers end
+    if integer(saved.reward_influence_turn,0) then state.reward_influence_turn=saved.reward_influence_turn end
+    for cqi,queued in pairs(type(saved.reward_victories)=="table" and saved.reward_victories or {})do
+        if integer(cqi,1) and queued==true then state.reward_victories[cqi]=true end
+    end
+    for cqi,value in pairs(type(saved.reward_winds)=="table" and saved.reward_winds or {})do
+        if integer(cqi,1) and integer(value,1) then state.reward_winds[cqi]=value end
+    end
     for _,group in ipairs({"prisoners","pending","catalog"}) do
         if type(saved[group])=="table" then
             for key,record in pairs(saved[group]) do

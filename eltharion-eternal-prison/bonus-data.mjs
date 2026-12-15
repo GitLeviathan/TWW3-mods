@@ -43,13 +43,12 @@ export function readBonuses() {
     const name = label.replaceAll('**', '').replace(' ✓', '');
     const race = races[name];
     if (!race || bonuses[race] || !first || !last || !reward) throw Error(`Invalid bonus row: ${label}`);
-    const approved = label.includes('✓');
     const numeric = /[+−]\d+(?:[,.]\d+)?/g;
     const amounts = text => [...text.matchAll(numeric)].map(match => Number(match[0].replace('−', '-').replace(',', '.')));
-    const starts = approved ? amounts(first) : [];
-    const ends = approved ? amounts(last) : [];
+    const starts = amounts(first);
+    const ends = amounts(last);
     if (starts.length !== ends.length) throw Error(`Mismatched effect totals: ${name}`);
-    bonuses[race] = {name, first, last, reward, approved, starts, ends};
+    bonuses[race] = {name, first, last, reward, approved:true, starts, ends};
   }
   if (Object.keys(bonuses).length !== Object.keys(races).length) throw Error('Incomplete collection bonus table');
   return bonuses;

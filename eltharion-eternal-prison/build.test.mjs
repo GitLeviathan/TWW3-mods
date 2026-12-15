@@ -3,10 +3,11 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {readEntry} from '../mod-tools/pack.mjs';
+import {decode,index} from './data.mjs';
 const root=new URL('./',import.meta.url);
 const file=new URL('eltharion_eternal_prison.pack',root);
 const manifest=JSON.parse(readFileSync(new URL('.build-cache/manifest.json',root)));
-assert.equal(manifest.version,'0.1.0-test.9');
+assert.equal(manifest.version,'0.1.0-test.10');
 assert(!manifest.entries.some(n=>n.endsWith('\\tabs.twui.xml')),'top navigation tabs must be absent');
 assert(!manifest.entries.some(n=>n.endsWith('\\open.twui.xml')),'standalone launcher must be absent');
 assert(!manifest.entries.includes('ui\\campaign ui\\dungeon_of_athel_tamarha.twui.xml'),'native prison layout must not be overwritten');
@@ -40,4 +41,17 @@ function str(){const n=row.readUInt16LE(p);p+=2;const s=row.toString('utf8',p,p+
 assert.equal(str(),'codex_eltharion_eternal_transfer');assert.equal(str(),'RELEASE');
 assert.equal(row[p++],0);assert.equal(row[p++],0);assert.equal(row.readInt32LE(p),9999999);p+=4;
 assert.equal(row[p++],0);assert.equal(p,row.length);
+const packaged=index(file);
+function rewards(table){
+    const entry=packaged.find(entry=>entry.name===`db\\${table}_tables\\codex_epr_race_rewards`);
+    assert(entry,`Missing racial bonuses table ${table}`);
+    return decode(entry,table);
+}
+const stat=rewards('effect_bonus_value_ids_unit_sets');
+assert(stat.some(r=>r.effect==='codex_epr_cavalry_upkeep'&&r.unit_set==='codex_epr_cavalry'&&r.bonus_value_id==='upkeep_mod'));
+assert(stat.some(r=>r.effect==='codex_epr_large_mass'&&r.unit_set==='codex_epr_large'&&r.bonus_value_id==='unit_mass_percentage_mod'));
+assert(rewards('effect_bonus_value_attrition_record_junctions').some(r=>r.effect==='codex_epr_vampire_immunity'&&r.attrition_record==='vampire_territory'&&r.bonus_value_id==='immunity'));
+assert(rewards('effect_bonus_value_special_ability_group_junctions').some(r=>r.effect==='codex_epr_spell_cost'&&r.special_ability_group==='wh3_main_lore_tzeentch_upgraded'));
+assert(rewards('effect_bundles_to_effects_junctions').some(r=>r.effect_bundle_key==='codex_epr_victory_movement'&&r.value===10));
+assert(rewards('army_special_abilities').some(r=>r.army_special_ability==='codex_epr_banishment'&&r.unit_special_ability==='wh3_main_spell_bound_banishment'));
 console.log(`PASS: package, RELEASE action and ${manifest.catalog.length} legendary lords`);

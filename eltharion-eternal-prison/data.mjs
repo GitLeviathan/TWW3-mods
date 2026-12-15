@@ -36,10 +36,40 @@ export function decode(entry,table){
     if(type==='I32'){const n=b.readInt32LE(p);p+=4;return n;}
     if(type==='I64'){const n=Number(b.readBigInt64LE(p));p+=8;return n;}
     if(type==='F32'){const n=b.readFloatLE(p);p+=4;return n;}
+      if(type==='F64'){const n=b.readDoubleLE(p);p+=8;return n;}
     if(type==='ColourRGB'){const n=b.readUInt32LE(p);p+=4;return n;}
     throw Error(`Unsupported field ${type}`);
   }
   const rows=Array.from({length:count},()=>Object.fromEntries(schema[table].fields.map(([name,type])=>[name,read(type)])));
   assert.equal(p,b.length,`${table}: DB boundary mismatch`);
   return rows;
+}
+
+export function encode(table, rows){
+  const {version,fields}=schema[table];
+  const number=(length,write,value)=>{
+    const data=Buffer.alloc(length);
+    data[write](value);
+    return data;
+  };
+  function field(type,value){
+    if(type.startsWith('Optional')){
+      return value==null?Buffer.from([0]):Buffer.concat([Buffer.from([1]),field(type.slice(8),value)]);
+    }
+    if(type==='StringU8'){
+      const data=Buffer.from(value,'utf8');
+      return Buffer.concat([number(2,'writeUInt16LE',data.length),data]);
+    }
+    if(type==='Boolean')return Buffer.from([value?1:0]);
+    if(type==='I32')return number(4,'writeInt32LE',value);
+    if(type==='I64')return number(8,'writeBigInt64LE',BigInt(value));
+    if(type==='F32')return number(4,'writeFloatLE',value);
+    throw Error(`Unsupported field ${type} in ${table}`);
+  }
+  const versionHeader=version?[Buffer.from('fcfdfeff','hex'),number(4,'writeUInt32LE',version)]:[];
+  return Buffer.concat([...versionHeader,Buffer.from([1]),number(4,'writeUInt32LE',rows.length),
+    ...rows.flatMap(row=>fields.map(([name,type])=>{
+      assert(Object.hasOwn(row,name),`Missing ${table}.${name}`);
+      return field(type,row[name]);
+    }))]);
 }
