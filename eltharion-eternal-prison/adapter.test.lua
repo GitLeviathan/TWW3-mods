@@ -11,10 +11,12 @@ local function fixture(mode)
     local now=0
     local inside_creation=false
     local current_cqi=41
+    local battle={auto=true,fought=true,withdrawn=false,attacker=true,won=true,free=true,roll=50,rolls=0,captures=0}
     local faction={name=function()return 'enemy'end,is_null_interface=function()return false end,
         character_list=function()return list(world)end,subculture=function()return 'dark_elves'end}
     local warden={name=function()return 'wh2_main_hef_yvresse'end,is_null_interface=function()return false end,
-        is_human=function()return true end,treasury=function()return 10000 end}
+        is_human=function()return true end,treasury=function()return 10000 end,
+        has_effect_bundle=function(_,key)eq(key,'wh2_dlc15_bundle_wardens_cage');return battle.free end}
     local char,fm,details
     details={character_type=function(_,t)return t=='general'end,is_unique=function()return true end,
         character_subtype_key=function()return 'malekith'end,start_pos_key=function()return '100'end,
@@ -31,6 +33,17 @@ local function fixture(mode)
             if (delay or 0)<=0 then f()else callbacks[#callbacks+1]={fn=f,at=now+delay}end
         end,
         get_family_member_by_cqi=function(_,id)if id==17 then return fm end end,
+        get_character_by_fm_cqi=function(_,id)if id==17 then return char end end,
+        pending_battle_cache_faction_is_attacker=function()return battle.attacker end,
+        pending_battle_cache_num_defenders=function()return 1 end,
+        pending_battle_cache_get_defender_fm_cqi=function(_,i)eq(i,1);return 17 end,
+        random_number=function(_,max)eq(max,100);battle.rolls=battle.rolls+1;return battle.roll end,
+        faction_imprison_character=function(_,f,target)
+            eq(f,warden);eq(target,char);eq(#held,0)
+            battle.captures=battle.captures+1
+            held[1]=fm
+            events.ImprisonmentEvent[2]({faction=function()return warden end,prisoner_family_member=function()return fm end})
+        end,
         faction_perform_action_on_prisoner=function(_,f,p,action)
             eq(f,warden);eq(p,fm);eq(action,'codex_eltharion_eternal_transfer')
             if mode=='error' then error('engine failure') end
@@ -50,7 +63,11 @@ local function fixture(mode)
                 events.CharacterCreated[2]({character=function()return char end})
             end
         end,
-        model=function()return {prison_system=function()return {get_faction_prisoners=function()return list(held)end}end,
+        model=function()return {pending_battle=function()return {
+            is_auto_resolved=function()return battle.auto end,has_been_fought=function()return battle.fought end,
+            ended_with_withdraw=function()return battle.withdrawn end,attacker_won=function()return battle.won end,
+            night_battle=function()return false end,
+        }end,prison_system=function()return {get_faction_prisoners=function()return list(held)end}end,
             world=function()return {faction_list=function()return list({faction})end}end}end}
     local core={add_listener=function(_,name,event,cond,fn)events[event]={cond,fn}end}
     local state=c.new()
@@ -62,7 +79,8 @@ local function fixture(mode)
         local call=table.remove(callbacks,1);now=call.at;call.fn();n=n+1;assert(n<100,'Unbounded callback loop')
     end end
     return {control=controller,state=state,char=char,fm=fm,details=details,held=held,
-        world=world,flush=flush,locks=locks,wounds=wounds,events=events,faction=faction,
+        world=world,flush=flush,locks=locks,wounds=wounds,events=events,faction=faction,battle=battle,
+        imprison=function()cm:faction_imprison_character(warden,char)end,
         fire_creation=function()inside_creation=true;events.CharacterCreated[2]({character=function()return char end});inside_creation=false end}
 end
 local f=fixture()
@@ -125,3 +143,35 @@ f.char.command_queue_index=function()return 199 end;f.char.is_wounded=function()
 f.control.protect(f.char);f.flush();eq(f.wounds[#f.wounds][1],'character_cqi:199')
 f=fixture('recreate_on_wound');f.control.transfer('malekith');f.flush();eq(#f.wounds,1)
 print('adapter: transfer confirmation, custody, respawn, capacity and exclusions PASS')
+
+local function autoresolve()
+    local setup=fixture()
+    setup.held[1]=nil
+    setup.events.ScriptEventPendingBattle[2]()
+    return setup
+end
+f=autoresolve()
+f.events.BattleCompleted[2]()
+f.events.BattleCompleted[2]()
+f.flush()
+eq(f.battle.rolls,1);eq(f.battle.captures,1);eq(c.count(f.state),1)
+f=autoresolve()
+f.battle.roll=51
+f.events.BattleCompleted[2]();f.flush()
+eq(f.battle.rolls,1);eq(f.battle.captures,0)
+for _,field in ipairs({'auto','fought','attacker','won','free','withdrawn'})do
+    f=autoresolve()
+    f.battle[field]=field=='withdrawn'
+    f.events.BattleCompleted[2]();f.flush()
+    eq(f.battle.rolls,0);eq(f.battle.captures,0)
+end
+f=autoresolve()
+f.events.BattleCompleted[2]()
+f.imprison()
+f.flush()
+eq(f.battle.rolls,0);eq(f.battle.captures,1);eq(c.count(f.state),1)
+f=autoresolve()
+f.details.is_unique=function()return false end
+f.events.BattleCompleted[2]();f.flush()
+eq(f.battle.rolls,0);eq(f.battle.captures,0)
+print('adapter: extra autoresolve capture, victory, capacity and vanilla capture deduplication PASS')

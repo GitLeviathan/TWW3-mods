@@ -1,4 +1,6 @@
 local M={faction="wh2_main_hef_yvresse",action="codex_eltharion_eternal_transfer",turns=1000000}
+local autoresolve_retry_chance=50
+local available_cage="wh2_dlc15_bundle_wardens_cage"
 local function valid(value) return value and not value:is_null_interface() end
 local function canonical(key)
     if key then key=key:gsub("^vco_","")end
@@ -10,6 +12,7 @@ end
 
 function M.new(cm,core,collection,state,catalog,changed)
     local self={state=state,catalog=catalog,status="",busy={},wounding={}}
+    local tracked_battle
     changed=changed or function()end
     local function log(message)
         if out then out("ELTHARION_PRISON|"..message) end
@@ -205,6 +208,46 @@ function M.new(cm,core,collection,state,catalog,changed)
                 if not ok then log("error|"..tostring(problem)) end
             end
         end
+        local function queue_autoresolve_capture()
+            local battle=tracked_battle
+            if not battle or battle.scheduled or battle.captured then return end
+            battle.scheduled=true
+            local result=cm:model():pending_battle()
+            if not result:is_auto_resolved() or not result:has_been_fought() or result:ended_with_withdraw()
+                or not result:attacker_won() or not cm:pending_battle_cache_faction_is_attacker(M.faction) then return end
+            local faction=warden()
+            if not valid(faction) or not faction:has_effect_bundle(available_cage) then return end
+            local defenders={}
+            local count=cm:pending_battle_cache_num_defenders()
+            if result:night_battle() then count=math.min(count,1) end
+            for i=1,count do
+                local id=cm:pending_battle_cache_get_defender_fm_cqi(i)
+                if type(id)=="number" and id>0 then defenders[#defenders+1]=id end
+            end
+            if #defenders==0 then return end
+            -- Let the native battle listener and its imprisonment event finish first.
+            cm:callback(safe(function()
+                if tracked_battle~=battle or battle.captured then return end
+                local current_warden=warden()
+                if not valid(current_warden) or not current_warden:has_effect_bundle(available_cage) then return end
+                for _,id in ipairs(defenders)do
+                    local enemy=cm:get_character_by_fm_cqi(id)
+                    local owner=self.eligible(enemy) and enemy:faction()
+                    if valid(owner) and owner:name()~=M.faction then
+                        local key=key_of(enemy)
+                        if not state.prisoners[key] and not state.pending[key] and not native_contains(id) then
+                            if cm:random_number(100)<=autoresolve_retry_chance then
+                                cm:faction_imprison_character(current_warden,enemy)
+                            end
+                            return
+                        end
+                    end
+                end
+            end),0.2)
+        end
+        core:add_listener("codex_ep_autoresolve_battle","ScriptEventPendingBattle",true,function()
+            tracked_battle={}
+        end,true)
         core:add_listener("codex_ep_transfer_action","PrisonActionTakenEvent",function(ctx)
             return ctx:faction():name()==M.faction and ctx:action_key()==M.action
         end,safe(function(ctx)
@@ -223,6 +266,7 @@ function M.new(cm,core,collection,state,catalog,changed)
         core:add_listener("codex_ep_capture","ImprisonmentEvent",function(ctx)
             return ctx:faction():name()==M.faction
         end,safe(function(ctx)
+            if tracked_battle then tracked_battle.captured=true end
             local character=ctx:prisoner_family_member():character()
             if self.eligible(character) then
                 local key=key_of(character)
@@ -257,6 +301,7 @@ function M.new(cm,core,collection,state,catalog,changed)
         end),true)
         core:add_listener("codex_ep_battle","BattleCompleted",true,safe(function()
             cm:callback(function()self.reconcile()end,0.5)
+            queue_autoresolve_capture()
         end),true)
     end
     return self
