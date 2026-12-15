@@ -74,14 +74,17 @@ if "--package" in sys.argv:
             if name.endswith('entry.twui.xml'):
                 assert 'epr_section_native' not in identifiers
                 entry = next(e for e in layout.iter() if e.get('id') == 'epr_section_collection')
+                owner_state = layout.find('./components/codex_eltharion_prison_entry/states/active')
+                assert (owner_state.get('width'),owner_state.get('height')) == ('120','120')
                 assert not list(entry.iter('component_text')), 'Round entry must have no text bar'
                 art = {e.get('this'): e.get('imagepath') for e in entry.iter('component_image')}
                 for state in entry.find('states'):
-                    assert (state.get('width'),state.get('height')) == ('109','109')
+                    assert (state.get('width'),state.get('height')) == ('120','120')
                     assert state.get('interactive') == 'true'
                     frame = [e for e in state.iter('image') if 'building_frame' in art[e.get('componentimage')]]
                     assert len(frame)==1
-                    assert (frame[0].get('width'),frame[0].get('height')) == ('120','120')
+                    assert (frame[0].get('width'),frame[0].get('height')) == ('132','132')
+                    assert frame[0].get('offset') == '-6.00,-6.00'
                 assert any(p.endswith('building_frame_hover.png') for p in art.values())
                 assert any(p.endswith('dungeon_header_icon.png') for p in art.values())
     native = ET.fromstring((root / '.build-cache/native-prison.twui.xml').read_text(encoding='utf-8'))

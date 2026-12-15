@@ -325,27 +325,29 @@ for(const compact of [false,true]){
 // Use native art by reference; no game textures or native callbacks are copied.
 {
   const id='epr_section_collection',nativeSkin='ui/skins/warhammer2/';
+  const entrySize=120;
+  const scaleEntry=value=>Math.round(value*entrySize/109);
   const pictures=['athel_tamarha_prison_bg.png','dungeon_header_icon.png',
     'athel_tamarha_building_frame_active.png','athel_tamarha_building_frame_hover.png',
     'athel_tamarha_building_frame_selected.png'];
   const states=['active','hover','down','down_off','selected'];
   const art=pictures.map((p,i)=>`<component_image this="${guid(id+'image'+i)}" uniqueguid="${guid(id+'image'+i)}" imagepath="${nativeSkin+p}"/>`).join('');
-  const metric=(state,i,x,y,w,h,colour='')=>`<image this="${guid(id+state+'metric'+i)}" uniqueguid="${guid(id+state+'metric'+i)}" componentimage="${guid(id+'image'+i)}" offset="${x}.00,${y}.00" width="${w}" height="${h}"${colour?` colour="${colour}"`:''}/>`;
+  const metric=(state,i,x,y,w,h,colour='')=>`<image this="${guid(id+state+'metric'+i)}" uniqueguid="${guid(id+state+'metric'+i)}" componentimage="${guid(id+'image'+i)}" offset="${scaleEntry(x)}.00,${scaleEntry(y)}.00" width="${scaleEntry(w)}" height="${scaleEntry(h)}"${colour?` colour="${colour}"`:''}/>`;
   const stateXml=states.map(state=>{
     const frame=state==='hover'?3:state==='selected'?4:2;
     const transitions=state==='active'?[[0,'hover']]:state==='hover'?[[1,'active'],[2,'down']]:state==='down'?[[1,'down_off'],[3,'hover']]:state==='down_off'?[[0,'down']]:[];
-    return `<${state} this="${guid(id+state)}" uniqueguid="${guid(id+state)}" name="${state}" width="109" height="109" interactive="true"><imagemetrics>${metric(state,0,4,4,102,102,'#FFFFFF8C')}${metric(state,1,25,17,59,75,'#FFFFFFB4')}${metric(state,frame,-5,-5,120,120)}</imagemetrics>${transitions.length?'<transitionmap>'+transitions.map(([index,target])=>`<transition index="${index}" transition_m_target_state="${guid(id+target)}"/>`).join('')+'</transitionmap>':''}</${state}>`;
+    return `<${state} this="${guid(id+state)}" uniqueguid="${guid(id+state)}" name="${state}" width="${entrySize}" height="${entrySize}" interactive="true"><imagemetrics>${metric(state,0,4,4,102,102,'#FFFFFF8C')}${metric(state,1,25,17,59,75,'#FFFFFFB4')}${metric(state,frame,-5,-5,120,120)}</imagemetrics>${transitions.length?'<transitionmap>'+transitions.map(([index,target])=>`<transition index="${index}" transition_m_target_state="${guid(id+target)}"/>`).join('')+'</transitionmap>':''}</${state}>`;
   }).join('');
   components.push(`<${id} this="${guid(id)}" id="${id}" uniqueguid="${guid(id)}" currentstate="${guid(id+'active')}" defaultstate="${guid(id+'active')}" offset="0.00,0.00" priority="60" tooltipslocalised="false" soundcategory="UI_CAM_HUD_DLC15_Athel_Tamarha_Outer_Ring_Select" allowhorizontalresize="false" allowverticalresize="false"><componentimages>${art}</componentimages><states>${stateXml}</states></${id}>`);
   links.push(`<${id} this="${guid(id)}"/>`);
-  asset(prefix+'entry.twui.xml',layout('codex_eltharion_prison_entry',109,109));
+  asset(prefix+'entry.twui.xml',layout('codex_eltharion_prison_entry',entrySize,entrySize));
 }
 
 const output=path.join(here,'eltharion_eternal_prison.pack');
 const pack=modPack(assets);fs.writeFileSync(output,pack);
 for(const [name,data]of assets)if(!readEntry(output,name).equals(data))throw Error('Roundtrip failed: '+name);
 const sha256=crypto.createHash('sha256').update(pack).digest('hex');
-const manifest={version:'0.1.0-test.8',sha256,catalog,warnings,activeMods:active,entries:[...assets.keys()]};
+const manifest={version:'0.1.0-test.9',sha256,catalog,warnings,activeMods:active,entries:[...assets.keys()]};
 fs.writeFileSync(path.join(cache,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
 fs.writeFileSync(path.join(cache,'entries.json'),JSON.stringify(Object.fromEntries([...assets].filter(([n])=>/\.(lua|xml)$/.test(n)).map(([n,b])=>[n,b.toString('utf8')]))));
 console.log(`Built ${output}\nSHA256 ${sha256}\nCatalog: ${catalog.length} legendary lords, ${new Set(catalog.map(r=>r.race)).size} races; ${warnings.length} warnings`);

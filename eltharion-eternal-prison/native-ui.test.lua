@@ -63,7 +63,7 @@ local core={get_ui_root=function()return root end,
         created=created+1
         local is_tabs=file:find('entry.twui.xml',1,true)
         local compact=file:find('panel_compact.twui.xml',1,true)
-        local panel=component(id,parent,is_tabs and 109 or compact and 980 or 1100,is_tabs and 109 or compact and 552 or 672)
+        local panel=component(id,parent,is_tabs and 120 or compact and 980 or 1100,is_tabs and 120 or compact and 552 or 672)
         if is_tabs then component('epr_section_collection',panel)
         else
             for _,part in ipairs({'title','capacity','back','buy','confirm_buy','cancel_buy','race_previous','race','race_next','all','captured','native','bonuses','progress','page','previous','next','feedback','disclosure','selected_name','selected_race','selected_status','selected_rule','selected_bonus','transfer','bonus_title','bonus_current','bonus_reward','bonus_filter','empty_roster','selected_race_count'})do component('epr_'..part,panel)end
@@ -101,8 +101,8 @@ assert(not tabs.children.epr_section_native,'Text navigation tabs must be absent
 eq(tabs.children.epr_section_collection.tip,'Легендарные узники')
 -- Entry follows the native ring rather than screen width or a top toolbar.
 local ring=host.children.outer_ring_content_holder
-eq(tabs.x,math.floor(ring.x+973-109/2));eq(tabs.y,math.floor(ring.y+417-109/2))
-ring.x=ring.x+40;repeat_sync();eq(tabs.x,math.floor(ring.x+973-109/2))
+eq(tabs.x+60,ring.x+973);eq(tabs.y+60,ring.y+417)
+ring.x=ring.x+40;repeat_sync();eq(tabs.x+60,ring.x+973)
 ui.click('epr_section_collection')
 eq(page.visible,true);eq(tabs.visible,false);eq(host.children.centre_holder.visible,false);eq(host.children.outer_ring_content_holder.visible,false)
 eq(host.children.movie_holder.visible,true);eq(host.children.button_close.visible,true)
