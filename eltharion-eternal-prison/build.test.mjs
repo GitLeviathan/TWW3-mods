@@ -4,10 +4,11 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {readEntry} from '../mod-tools/pack.mjs';
 import {decode,index} from './data.mjs';
+import {lordRewards} from './lord-bonus-data.mjs';
 const root=new URL('./',import.meta.url);
 const file=new URL('eltharion_eternal_prison.pack',root);
 const manifest=JSON.parse(readFileSync(new URL('.build-cache/manifest.json',root)));
-assert.equal(manifest.version,'0.1.0-test.12');
+assert.equal(manifest.version,'0.1.0-test.13');
 assert(!manifest.entries.some(n=>n.endsWith('\\tabs.twui.xml')),'top navigation tabs must be absent');
 assert(!manifest.entries.some(n=>n.endsWith('\\open.twui.xml')),'standalone launcher must be absent');
 assert(!manifest.entries.includes('ui\\campaign ui\\dungeon_of_athel_tamarha.twui.xml'),'native prison layout must not be overwritten');
@@ -54,4 +55,25 @@ assert(rewards('effect_bonus_value_attrition_record_junctions').some(r=>r.effect
 assert(rewards('effect_bonus_value_special_ability_group_junctions').some(r=>r.effect==='codex_epr_spell_cost'&&r.special_ability_group==='wh3_main_lore_tzeentch_upgraded'));
 assert(rewards('effect_bundles_to_effects_junctions').some(r=>r.effect_bundle_key==='codex_epr_victory_movement'&&r.value===10));
 assert(rewards('army_special_abilities').some(r=>r.army_special_ability==='codex_epr_banishment'&&r.unit_special_ability==='wh3_main_spell_bound_banishment'));
+assert.equal(Object.keys(lordRewards).length,112);
+assert.equal(Object.values(lordRewards).filter(r=>r.stat==='health').length,7);
+assert(stat.some(r=>r.effect==='codex_epr_mw_all_experience'&&r.unit_set==='wh2_dlc15_mistwalkers'&&r.bonus_value_id==='xp_gain_rate_mod'));
+const abilities=rewards('unit_set_unit_ability_junctions').filter(r=>r.key.startsWith('codex_epr_mw_'));
+assert.equal(abilities.length,15);
+assert.equal(new Set(abilities.map(r=>r.unit_ability)).size,15);
+const targetSets=new Set(abilities.map(r=>r.unit_set));
+assert.equal(targetSets.size,5);
+for(const set of targetSets) {
+    assert.equal(abilities.filter(r=>r.unit_set===set).length,3);
+    const records=rewards('unit_set_to_unit_junctions').filter(r=>r.unit_set===set);
+    assert.equal(records.length,1);
+    assert.match(records[0].unit_record,/^wh2_dlc15_hef_inf_mistwalkers_/);
+}
+assert(rewards('unit_set_unit_attribute_junctions').some(r=>
+    r.key==='codex_epr_mw_faith_stalk'&&r.unit_set==='codex_epr_mw_faith'&&r.unit_attribute==='stalk'));
+assert.deepEqual(rewards('effect_bundles_to_effects_junctions').filter(r=>r.effect_bundle_key==='codex_epr_eltharion_vanguard'),[{
+    effect_bundle_key:'codex_epr_eltharion_vanguard',
+    effect_key:'wh2_dlc16_effect_force_enable_attribute_guerrilla_deployment_all',
+    effect_scope:'force_to_force_own',value:1,advancement_stage:'start_turn_completed',
+}]);
 console.log(`PASS: package, RELEASE action and ${manifest.catalog.length} legendary lords`);

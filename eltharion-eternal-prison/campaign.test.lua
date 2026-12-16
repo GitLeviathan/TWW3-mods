@@ -5,17 +5,38 @@ local source=...
 assert(type(source)=='string','The runner must provide the actual packaged script')
 -- Warhammer III's Lua math library omits this constant.
 math.huge=nil
-local function list()return {num_items=function()return 0 end}end
-local saved,first,created,listeners,applied
+local function list(items)
+    return {num_items=function()return #(items or {})end,item_at=function(_,i)return items[i+1]end}
+end
+local saved,first,created,listeners,applied,applied_force
+local callbacks,armies={},{}
+local function force(id,subtype)
+    local army={subtype=subtype}
+    function army:has_general()return self.subtype~=nil end
+    function army:general_character()
+        return {is_null_interface=function()return false end,character_details=function()
+            return {character_subtype_key=function()return self.subtype end}
+        end}
+    end
+    function army:is_army()return true end
+    function army:is_armed_citizenry()return false end
+    function army:pooled_resource_manager()return nil end
+    function army:command_queue_index()return id end
+    function army:has_effect_bundle(key)return key=='codex_epr_eltharion_vanguard' and self.vanguard end
+    return army
+end
 local function boot(multiplayer,faction)
     created,listeners,applied=0,{},nil
-    local yvresse={has_effect_bundle=function()return false end}
+    callbacks,applied_force={},0
+    local yvresse={has_effect_bundle=function()return false end,military_force_list=function()return list(armies)end}
     local object={}
     for _,name in ipairs({'SetStateText','SetTooltipText','PropagatePriority','MoveTo'})do object[name]=function()end end
     object.Dimensions=function()return 1920,1080 end
     common={get_localised_string=function(key)return key end}
     find_uicomponent=function()return nil end
-    out=function()end
+    out=function(message)
+        assert(not string.find(message,"|reward_error|",1,true),message)
+    end
     cm={
         add_first_tick_callback=function(_,fn)first=fn end,
         is_multiplayer=function()return multiplayer end,
@@ -29,12 +50,31 @@ local function boot(multiplayer,faction)
                 add_effect=function(self,key,scope,value)self[key]={scope,value}end}
         end,
         apply_custom_effect_bundle_to_faction=function(_,bundle,target)assert(target==yvresse);applied=bundle end,
+        apply_effect_bundle_to_force=function(_,key,id,duration)
+            assert(key=='codex_epr_eltharion_vanguard' and duration==0)
+            for _,army in ipairs(armies) do
+                if army:command_queue_index()==id then army.vanguard=true end
+            end
+            applied_force=applied_force+1
+        end,
+        remove_effect_bundle_from_force=function(_,key,id)
+            assert(key=='codex_epr_eltharion_vanguard')
+            for _,army in ipairs(armies) do
+                if army:command_queue_index()==id then army.vanguard=nil end
+            end
+        end,
+        callback=function(_,fn)fn()end,
         model=function()return {world=function()return {faction_list=list}end}end,
         repeat_real_callback=function()end,
         real_callback=function()end,
         add_saving_game_callback=function()end,
     }
-    core={add_listener=function(_,name,event)listeners[name]=event end,
+    core={add_listener=function(_,name,event,condition,callback)
+            listeners[name]=event
+            callbacks[name]=function()
+                if condition==true or condition() then callback() end
+            end
+        end,
         get_or_create_component=function()created=created+1;return object end,
         get_ui_root=function()return object end}
     assert(loadstring(source))();first()
@@ -79,6 +119,26 @@ for _,key in ipairs(wood_elves)do saved.prisoners[key]={race=wood_elf_race} end
 boot(false,'wh2_main_hef_yvresse')
 assert(applied.wh3_main_effect_province_growth_faction[2]==10*#wood_elves)
 assert(applied.codex_epr_archer_stalk[2]==1 and not applied.codex_epr_missile_damage)
+local changeling='wh3_dlc24_tze_the_changeling'
+local eltharion='wh2_dlc15_hef_eltharion'
+armies={force(12,eltharion),force(13,'another_lord')}
+saved.pending[changeling]={key=changeling,race=saved.catalog[changeling].race}
+boot(false,'wh2_main_hef_yvresse')
+assert(not armies[1].vanguard and not applied.codex_epr_mw_faith_stalk)
+saved.prisoners[changeling]=saved.pending[changeling]
+saved.pending[changeling]=nil
+boot(false,'wh2_main_hef_yvresse')
+assert(armies[1].vanguard and not armies[2].vanguard and applied_force==1)
+assert(applied.codex_epr_mw_faith_stalk[1]=='faction_to_force_own')
+assert(applied.codex_epr_mw_faith_stalk[2]==1)
+assert(applied.codex_epr_mw_wh2_main_item_passive_supreme_spellshield[2]==1)
+callbacks.codex_epr_vanguard_before_battle()
+assert(applied_force==1, 'Do not reissue the army bonus when its commander has not changed')
+armies[1].subtype,armies[2].subtype=armies[2].subtype,armies[1].subtype
+callbacks.codex_epr_vanguard_CharacterReplacingGeneral()
+assert(not armies[1].vanguard and armies[2].vanguard and applied_force==2)
+boot(false,'wh2_main_hef_yvresse')
+assert(not armies[1].vanguard and armies[2].vanguard and applied_force==0)
 boot(true,'wh2_main_hef_yvresse');assert(created==0)
 boot(false,'wh2_main_hef_eataine');assert(created==0)
 print('campaign: packaged loader, persistent reload and faction/multiplayer scope PASS')

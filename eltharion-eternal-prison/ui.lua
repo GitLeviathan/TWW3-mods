@@ -9,7 +9,8 @@ local function localise(key,fallback)
     local value=common.get_localised_string(key)
     return type(value)=="string" and value~="" and value~=key and value or fallback
 end
-function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory,bonus_definitions)
+function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory,bonus_definitions,personal)
+    personal=personal or {}
     local self={race="",race_page=1,tab="all",page=1,selected=nil,section="native"}
     local panel,entry,mounted_address
     local page_address,entry_address
@@ -37,6 +38,18 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
     local function name(record)
         return record.name_key and localise(record.name_key,record.name or record.key) or record.name or record.key
     end
+    local function reward_lines(key, with_targets)
+        local reward=personal[key]
+        if not reward then return "" end
+        local status=state.prisoners[key] and "Открыто" or "За постоянное заточение"
+        local lines={reward.label..(reward.pending and " (в разработке)" or "")}
+        if with_targets then lines[1]=reward.target.." · "..lines[1] end
+        if reward.special then
+            lines[#lines+1]=(with_targets and reward.special.target.." · " or "").."«"..reward.special.label.."»"
+        end
+        if reward.army then lines[#lines+1]="Армия Эльтариона · «"..reward.army.."»" end
+        return (with_targets and status.."\n" or "")..table.concat(lines,"\n")
+    end
     local function control(id)
         local parent=id:match("^section_") and entry or panel
         if not parent then return end
@@ -61,7 +74,7 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
     end
     local roster_controls={"buy","confirm_buy","cancel_buy","race_previous","race_next","race","progress","page","previous","next","feedback",
         "race_title","race_side","race_page","empty_roster","selected_backdrop","selected_name","selected_race","selected_status","selected_rule",
-        "selected_race_count","selected_bonus","transfer","selected_frame","selected_portrait","selected_portrait_mask"}
+        "selected_race_count","selected_bonus","selected_reward","transfer","selected_frame","selected_portrait","selected_portrait_mask"}
     local bonus_controls={"bonus_backdrop","bonus_filter","bonus_prev","bonus_next","bonus_page","bonus_title","bonus_status",
         "bonus_current_label","bonus_first_label","bonus_last_label","bonus_reward_label","bonus_current","bonus_first","bonus_last","bonus_reward"}
     local function native_window()
@@ -213,7 +226,10 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
                 button("card"..i,nil,true,self.selected==row.key)
                 text("name"..i,name(row))
                 local card=control("card"..i)
-                if card then card:SetTooltipText(name(row),true) end
+                if card then
+                    local summary=reward_lines(row.key,true)
+                    card:SetTooltipText(name(row)..(summary~="" and "\n"..summary or ""),true)
+                end
                 text("status"..i,state.prisoners[row.key] and "В вечном заточении"
                     or state.pending[row.key] and "Переводится…" or native[row.key] and "В обычной тюрьме" or "Ещё не пойман")
                 local portrait=control("portrait"..i)
@@ -227,6 +243,7 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
         text("selected_race",selected and race_name(selected.race) or "")
         text("selected_status",selected and (state.prisoners[selected.key] and "Постоянный узник"
             or native[selected.key] and "Доступен перевод из обычной тюрьмы" or "Лорд ещё не пойман") or "")
+        text("selected_reward",selected and reward_lines(selected.key,false) or "")
         local k,n,complete
         if selected then k,n,complete=collection.progress(state,catalog,selected.race) end
         visible("selected_race_count",selected~=nil)

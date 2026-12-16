@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {decode, encode, index} from './data.mjs';
+import {lordRewards} from './lord-bonus-data.mjs';
 
 const prefix = 'codex_epr_';
 const faction = 'faction_to_faction_own';
@@ -12,6 +13,7 @@ const movement = 'wh_main_effect_force_all_campaign_movement_range';
 const boundBanishment = 'wh3_main_spell_bound_banishment';
 const sunder = 'wh_dlc06_unit_contact_sundered_armour';
 const frostbite = 'wh_dlc08_unit_contact_frostbite';
+const vanguard = 'wh2_dlc16_effect_force_enable_attribute_guerrilla_deployment_all';
 const ref = (key, scope=armies, value, multiplier) => ({key, scope,
   ...(value===undefined?{}:{value}), ...(multiplier===undefined?{}:{multiplier})});
 
@@ -185,16 +187,77 @@ export function writeBonusEffects(game, asset, definitions, mainUnits, landUnits
   }
   assert.equal(Object.keys(maps).length,Object.keys(definitions).length);
 
+  const mistwalkers = {
+    all:'wh2_dlc15_mistwalkers',
+    ranged:'wh2_dlc15_mistwalkers_ranged',
+  };
+  const names = {
+    all:'Все мглаходцы', ranged:'Стрелковые мглаходцы',
+    faith:'Воины веры Атель Тамары', spire:'Стража шпиля Тор Иврессе',
+    astaril:'Стражи Астарила', skyhawks:'Небесные ястребы', knights:'Рыцари Тор Гавала',
+  };
+  for (const [unit,suffix] of Object.entries({
+    faith:'faithbearers', spire:'spireguard', astaril:'sentinels', skyhawks:'skyhawks', knights:'griffon_knights',
+  })) {
+    const record = `wh2_dlc15_hef_inf_mistwalkers_${suffix}_0`;
+    assert(mainUnits.has(record),record);
+    mistwalkers[unit] = set(`mw_${unit}`,[],[record]);
+  }
+  const modifiers = {
+    armour:['armour_mod'], morale:['morale'], attack:['melee_attack_mod'], defence:['melee_defence_mod'],
+    weapon:['melee_damage_mod_mult','melee_damage_ap_mod_mult'], melee_ap:['melee_damage_ap_mod_mult'],
+    anti_large:['damage_vs_large_entities'], anti_infantry:['damage_vs_infantry'],
+    charge:['charge_bonus'], speed:['mod_land_movement_battle'],
+    physical:['unit_damage_resistance_physical_mod'], spell:['unit_damage_resistance_magic_mod'],
+    fire:['unit_damage_resistance_flame_mod'], fatigue:['unit_fatigue_resistance_mod'],
+    ammo:['ammo_mod'], range:['range_mod'], missile:['missile_damage_mod_mult','missile_damage_ap_mod_mult'],
+    missile_ap:['missile_damage_ap_mod_mult'], reload:['reload'],
+    replenishment:['replenishment_percentage_bonus'], recruit:['cost_mod'], upkeep:['upkeep_mod'],
+    experience:['xp_gain_rate_mod'],
+  };
+  const personal = {};
+  const personalModifiers = new Map();
+  for (const [lord,reward] of Object.entries(lordRewards)) {
+    const {unit,stat:modifier,value,label,special} = reward;
+    const id = `mw_${unit}_${modifier}`;
+    const unitSet = mistwalkers[unit];
+    assert(unitSet,unit);
+    const result = personal[lord] = {label,target:names[unit],effects:[]};
+    if (modifier === 'health') {
+      // The vanilla health modifier targets lords, while these rewards target units.
+      result.pending = true;
+    } else {
+      if (!personalModifiers.has(id)) {
+        const key = modifiers[modifier] ? stat(id,unitSet,modifiers[modifier])
+          : attributes(id,modifier,unitSet).key;
+        personalModifiers.set(id,key);
+      }
+      result.effects.push(ref(personalModifiers.get(id),armies,modifier==='reload'||modifier==='fatigue'?-value:value));
+    }
+    if (special) {
+      const specialSet = mistwalkers[special.unit];
+      assert(specialSet&&spells.some(row=>row.key===special.ability),special.ability);
+      result.effects.push(ability(`mw_${special.ability}`,special.ability,specialSet));
+      result.special = {label:special.label,target:names[special.unit]};
+    }
+  }
+  personal.wh3_dlc24_tze_the_changeling.army = 'Передовое развёртывание';
+  assert(nativeEffects.has(vanguard)&&scopeKeys.has(ownForce));
+  assert(read('effect_bundles_to_effects_junctions').some(row=>row.effect_key===vanguard&&row.effect_scope===ownForce&&row.value===1));
+
   for (const [id,target,title,icon] of [
     ['racial_rewards','faction','Награды Атель Тамары','gloat.png'],
     ['victory_movement','force','Движение после победы','movement.png'],
     ['winds_cap','force','Запас Ветров магии Атель Тамары','magic_campaign.png'],
+    ['eltharion_vanguard','force','Передовое развёртывание армии Эльтариона','army.png'],
   ]) {
     row('effect_bundles',{key:prefix+id,localised_description:'',localised_title:title,bundle_target:target,
       priority:1,ui_icon:icon,is_global_effect:target==='faction',show_in_3d_space:false,owner_only:true});
   }
   row('effect_bundles_to_effects_junctions',{effect_bundle_key:prefix+'victory_movement',effect_key:movement,
     effect_scope:ownForce,value:10,advancement_stage:'start_turn_completed'});
+  row('effect_bundles_to_effects_junctions',{effect_bundle_key:prefix+'eltharion_vanguard',effect_key:vanguard,
+    effect_scope:ownForce,value:1,advancement_stage:'start_turn_completed'});
   for (const [table,records] of pending) asset(`db/${table}_tables/codex_epr_race_rewards`,encode(table,records));
-  return definitions;
+  return {racial:definitions,personal};
 }

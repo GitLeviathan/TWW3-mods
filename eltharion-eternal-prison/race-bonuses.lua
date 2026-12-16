@@ -4,6 +4,9 @@ local movement_bundle = "codex_epr_victory_movement"
 local winds_bundle = "codex_epr_winds_cap"
 local winds_resource = "wh3_main_winds_of_magic"
 local winds_effect = "wh3_main_effect_winds_of_magic_pool_cap"
+local vanguard_bundle = "codex_epr_eltharion_vanguard"
+local changeling = "wh3_dlc24_tze_the_changeling"
+local eltharion = "wh2_dlc15_hef_eltharion"
 
 local function valid(interface)
     return interface and not interface:is_null_interface()
@@ -16,7 +19,7 @@ local function new_bundle(cm, key, turns)
     return bundle
 end
 
-function M.new(cm, core, collection, state, catalog, definitions, faction_key, changed)
+function M.new(cm, core, collection, state, catalog, definitions, faction_key, changed, personal)
     local controller = {}
     local last_signature, revealed
     local enabled = {}
@@ -24,6 +27,8 @@ function M.new(cm, core, collection, state, catalog, definitions, faction_key, c
     local winds_percent = 0
     local victory_queue = state.reward_victories
     local applied_winds = state.reward_winds
+    local vanguard_force
+    personal = personal or {}
     for race in pairs(definitions) do rules[#rules + 1] = race end
     table.sort(rules)
 
@@ -80,6 +85,34 @@ function M.new(cm, core, collection, state, catalog, definitions, faction_key, c
         end
     end
 
+    local function refresh_vanguard(faction)
+        local captured = state.prisoners[changeling]
+        if not captured and not vanguard_force then return end
+        local target
+        local forces = faction:military_force_list()
+        for i = 0, forces:num_items() - 1 do
+            local force = forces:item_at(i)
+            local cqi = force:command_queue_index()
+            local general = force:has_general() and force:general_character()
+            local has_bundle = force:has_effect_bundle(vanguard_bundle)
+            if captured and force:is_army() and not force:is_armed_citizenry()
+                and valid(general) and general:character_details():character_subtype_key() == eltharion then
+                target = cqi
+                if not has_bundle then cm:apply_effect_bundle_to_force(vanguard_bundle, cqi, 0) end
+            elseif has_bundle then
+                cm:remove_effect_bundle_from_force(vanguard_bundle, cqi)
+            end
+            if cqi == vanguard_force then vanguard_force = nil end
+        end
+        if vanguard_force then
+            local old = cm:get_military_force_by_cqi(vanguard_force)
+            if valid(old) and old:has_effect_bundle(vanguard_bundle) then
+                cm:remove_effect_bundle_from_force(vanguard_bundle, vanguard_force)
+            end
+        end
+        vanguard_force = target
+    end
+
     local function grant_turn_rewards(faction)
         local turn = cm:turn_number()
         if enabled.trade_influence and state.reward_influence_turn ~= turn then
@@ -134,6 +167,12 @@ function M.new(cm, core, collection, state, catalog, definitions, faction_key, c
                 end
             end
         end
+        for key in pairs(state.prisoners) do
+            local reward = personal[key]
+            if reward then
+                for _, effect in ipairs(reward.effects) do add(effect, effect.value) end
+            end
+        end
         local parts = {}
         table.sort(keys)
         for i, id in ipairs(keys) do parts[i] = id .. "=" .. effects[id].value end
@@ -152,6 +191,7 @@ function M.new(cm, core, collection, state, catalog, definitions, faction_key, c
             last_signature = signature
         end
         refresh_winds(faction)
+        refresh_vanguard(faction)
         if enabled.undercity_detection and not revealed then
             reveal_undercities(faction)
             revealed = true
@@ -187,6 +227,17 @@ function M.new(cm, core, collection, state, catalog, definitions, faction_key, c
             guard(function()
                 cm:callback(guard(function() changed() end), 0.1)
             end), true)
+        local function update_vanguard()
+            local faction = cm:get_faction(faction_key)
+            if faction then refresh_vanguard(faction) end
+        end
+        for _, event in ipairs({"CharacterReplacingGeneral", "CharacterRecruited", "CharacterConvalescedOrKilled", "CharacterFactionChangeEvent"}) do
+            core:add_listener("codex_epr_vanguard_" .. event, event,
+                function() return state.prisoners[changeling] ~= nil end,
+                guard(function() cm:callback(guard(update_vanguard), 0.1) end), true)
+        end
+        core:add_listener("codex_epr_vanguard_before_battle", "ScriptEventPendingBattle",
+            function() return state.prisoners[changeling] ~= nil end, guard(update_vanguard), true)
     end
 
     return controller

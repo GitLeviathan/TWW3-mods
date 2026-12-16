@@ -144,9 +144,11 @@ function lua(value){
   return String(value);
 }
 const definitions=Object.fromEntries(catalog.map(r=>[r.key,r]));
-const rewardDefinitions=writeBonusEffects(game,asset,readBonuses(),data.main_units,data.land_units);
+const {racial:rewardDefinitions,personal:personalDefinitions}=writeBonusEffects(game,asset,readBonuses(),data.main_units,data.land_units);
 const modules=['collection','adapter','race_bonuses','bonus_ui','ui'].map(name=>`local ${name}=(function()\n${fs.readFileSync(path.join(here,name.replace('_','-')+'.lua'),'utf8')}\nend)()\n`);
-modules.push('local catalog='+lua(definitions)+'\n','local bonus_definitions='+lua(rewardDefinitions)+'\n','local patrons='+lua(patrons)+'\n',fs.readFileSync(path.join(here,'campaign.lua'),'utf8'));
+modules.push('local catalog='+lua(definitions)+'\n','local bonus_definitions='+lua(rewardDefinitions)+'\n',
+  'local personal_definitions='+lua(personalDefinitions)+'\n','local patrons='+lua(patrons)+'\n',
+  fs.readFileSync(path.join(here,'campaign.lua'),'utf8'));
 asset('script/campaign/mod/codex_eltharion_eternal_prison.lua',modules.join('\n'));
 
 // A private native action only releases the ordinary slot: no execution,
@@ -237,7 +239,7 @@ for(const compact of [false,true]){
   const right=compact?664:751,rightWidth=width-right-18,footer=compact?450:572;
   const cardW=Math.floor((right-gridX-12-24)/4),cardH=compact?148:191;
   const diamond=Math.min(cardW-4,cardH-49),detailHeight=footer-gridTop-8;
-  const detailDiamond=compact?130:167;
+  const detailDiamond=compact?94:131;
   label('rune',width-414,56,394,394,{text:false,priority:1,images:[{path:rune,colour:'#FFFFFF28'}]});
   label('sigil',19,14,30,37,{text:false,images:[sign]});
   label('title',62,compact?6:12,compact?390:472,compact?26:30,{font:compact?18:21});
@@ -277,7 +279,8 @@ for(const compact of [false,true]){
   const detailPortrait=Math.round(detailDiamond*120/181);
   portrait('selected_portrait',right+Math.floor((rightWidth-detailPortrait)/2),detailY+Math.floor((detailDiamond-detailPortrait)/2)-3,detailPortrait);
   label('selected_status',right+8,detailY+detailDiamond,rightWidth-16,23,{font:12,align:'Center'});
-  const medallionY=detailY+detailDiamond+24,medallionSize=compact?36:52;
+  label('selected_reward',right+8,detailY+detailDiamond+23,rightWidth-16,36,{font:compact?10:11,align:'Center',wrap:true});
+  const medallionY=detailY+detailDiamond+60,medallionSize=compact?36:52;
   label('selected_race_count',right+24,medallionY,medallionSize,medallionSize,{font:12,align:'Center',images:[disc]});
   label('selected_rule',right+32+medallionSize,medallionY,rightWidth-medallionSize-46,medallionSize,{font:11,wrap:true});
   quietButton('selected_bonus',right+14,footer-77,rightWidth-28,26,{flat:true});
@@ -350,7 +353,7 @@ const output=path.join(here,'eltharion_eternal_prison.pack');
 const pack=modPack(assets);fs.writeFileSync(output,pack);
 for(const [name,data]of assets)if(!readEntry(output,name).equals(data))throw Error('Roundtrip failed: '+name);
 const sha256=crypto.createHash('sha256').update(pack).digest('hex');
-const manifest={version:'0.1.0-test.12',sha256,catalog,warnings,activeMods:active,entries:[...assets.keys()]};
+const manifest={version:'0.1.0-test.13',sha256,catalog,warnings,activeMods:active,entries:[...assets.keys()]};
 fs.writeFileSync(path.join(cache,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
 fs.writeFileSync(path.join(cache,'entries.json'),JSON.stringify(Object.fromEntries([...assets].filter(([n])=>/\.(lua|xml)$/.test(n)).map(([n,b])=>[n,b.toString('utf8')]))));
 console.log(`Built ${output}\nSHA256 ${sha256}\nCatalog: ${catalog.length} legendary lords, ${new Set(catalog.map(r=>r.race)).size} races; ${warnings.length} warnings`);
