@@ -1,20 +1,4 @@
 {
-  "campaign_groups": {
-    "version": 0,
-    "fields": [["id","StringU8"]]
-  },
-  "campaign_group_members": {
-    "version": 1,
-    "fields": [["group","StringU8"],["id","StringU8"],["priority","F32"]]
-  },
-  "campaign_group_member_criteria_factions": {
-    "version": 1,
-    "fields": [["faction","StringU8"],["member","StringU8"],["context","StringU8"]]
-  },
-  "campaign_group_campaign_prison_actions": {
-    "version": 0,
-    "fields": [["campaign_group","StringU8"],["prison_action","StringU8"]]
-  },
   "agent_subtypes": {
     "version": 3,
     "fields": [

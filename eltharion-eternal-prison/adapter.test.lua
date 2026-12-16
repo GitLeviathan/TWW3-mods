@@ -2,6 +2,7 @@
 -- protecting by stale CQI, and admitting unique heroes/generic lords.
 local c=dofile('collection.lua')
 local A=dofile('adapter.lua')
+local release_action='wh2_dlc15_prison_action_indoctrinate'
 local function eq(a,b) assert(a==b,tostring(a)..' ~= '..tostring(b)) end
 local function list(items)
     return {num_items=function() return #items end,item_at=function(_,i) return items[i+1] end}
@@ -45,7 +46,7 @@ local function fixture(mode)
             events.ImprisonmentEvent[2]({faction=function()return warden end,prisoner_family_member=function()return fm end})
         end,
         faction_perform_action_on_prisoner=function(_,f,p,action)
-            eq(f,warden);eq(p,fm);eq(action,'codex_eltharion_eternal_transfer')
+            eq(f,warden);eq(p,fm);eq(action,release_action)
             if mode=='error' then error('engine failure') end
             local function release()
                 table.remove(held,1)
@@ -114,6 +115,14 @@ f=fixture('delayed');f.control.transfer('malekith');f.flush();eq(c.count(f.state
 -- A reservation from an older build can retry without buying another cell.
 f=fixture();eq(c.reserve(f.state,{key='malekith',race='dark_elves',fm=17}),true)
 eq(f.control.transfer('malekith'),true);f.flush();eq(c.count(f.state),1);eq(#f.held,0)
+-- The ordinary prison can still use the same action independently.
+f=fixture();eq(c.reserve(f.state,{key='malekith',race='dark_elves',fm=17}),true)
+local releaseEvent=f.events.PrisonActionTakenEvent
+local releaseContext={faction=function()return {name=function()return A.faction end}end,
+    action_key=function()return release_action end,prisoner_family_member=function()return f.fm end}
+table.remove(f.held,1)
+if releaseEvent[1](releaseContext) then releaseEvent[2](releaseContext) end
+f.flush();f.control.reconcile();eq(c.count(f.state),0);eq(c.occupied(f.state),0)
 -- If the previous prisoner disappeared and the same lord was captured again,
 -- reuse the occupied reservation with the actual prisoner now held.
 f=fixture();eq(c.reserve(f.state,{key='malekith',race='dark_elves',fm=16}),true)
@@ -142,7 +151,7 @@ local capture=f.events.ImprisonmentEvent
 local context={faction=function()return {name=function()return 'wh2_main_hef_yvresse'end}end,
     prisoner_family_member=function()return f.fm end}
 eq(capture[1](context),true);capture[2](context)
-f.fm.is_null_interface=function()return true end;f.world[1]=nil
+eq(#f.held,1) -- The release must run after the ImprisonmentEvent has returned.
 f.flush();eq(c.count(f.state),1)
 f=fixture();f.control.install_listeners();f.control.transfer('malekith');f.flush()
 f.char.command_queue_index=function()return 123 end;f.char.is_wounded=function()return false end

@@ -258,6 +258,10 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
         button("selected_bonus","Бонусы этой расы",selected~=nil)
         button("transfer",transferring and "Переводим…" or retry and "Повторить перевод" or "В постоянную камеру",
             active and can_transfer or false)
+        local transfer=control("transfer")
+        if transfer then
+            transfer:SetTooltipText("Перевод даёт штатные припасы и бонус к влиянию за освобождение узника.",true)
+        end
         local portrait=control("selected_portrait")
         if portrait then portrait:SetImagePath(selected and selected.portrait or silhouette)end
     end

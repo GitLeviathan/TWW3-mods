@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {crc32,deflateSync} from 'node:zlib';
 import {modPack,readEntry} from '../mod-tools/pack.mjs';
-import {index,decode,encode} from './data.mjs';
+import {index,decode} from './data.mjs';
 import {patrons,readBonuses} from './bonus-data.mjs';
 import {writeBonusEffects} from './bonus-effects.mjs';
 
@@ -151,23 +151,6 @@ modules.push('local catalog='+lua(definitions)+'\n','local bonus_definitions='+l
   fs.readFileSync(path.join(here,'campaign.lua'),'utf8'));
 asset('script/campaign/mod/codex_eltharion_eternal_prison.lua',modules.join('\n'));
 
-// A private native action only releases the ordinary slot: no execution,
-// indoctrination rewards, faction effects or audio from those vanilla actions.
-function u32(n){const b=Buffer.alloc(4);b.writeUInt32LE(n);return b;}
-function str(s){const data=Buffer.from(s),h=Buffer.alloc(2);h.writeUInt16LE(data.length);return Buffer.concat([h,data]);}
-const transferAction='codex_eltharion_eternal_transfer';
-asset(`db/campaign_prison_actions_tables/${transferAction}`,Buffer.concat([
-  u32(0xfffefdfc),u32(1),Buffer.from([1]),u32(1),str(transferAction),str('RELEASE'),
-  Buffer.from([0,0]),u32(9999999),Buffer.from([0]),
-]));
-// The engine resolves eligible prison actions through a campaign group.
-// Match the native indoctrination group's warden criterion for the private RELEASE.
-for (const [table,row] of [
-  ['campaign_groups',{id:transferAction}],
-  ['campaign_group_members',{group:transferAction,id:transferAction,priority:0}],
-  ['campaign_group_member_criteria_factions',{faction:'wh2_main_hef_yvresse',member:transferAction,context:'ACTOR'}],
-  ['campaign_group_campaign_prison_actions',{campaign_group:transferAction,prison_action:transferAction}],
-]) asset(`db/${table}_tables/${transferAction}`,encode(table,[row]));
 
 const prefix='ui/campaign ui/codex_eltharion_prison/';
 const skin='ui/skins/default/';
@@ -363,7 +346,7 @@ const output=path.join(here,'eltharion_eternal_prison.pack');
 const pack=modPack(assets);fs.writeFileSync(output,pack);
 for(const [name,data]of assets)if(!readEntry(output,name).equals(data))throw Error('Roundtrip failed: '+name);
 const sha256=crypto.createHash('sha256').update(pack).digest('hex');
-const manifest={version:'0.1.0-test.15',sha256,catalog,warnings,activeMods:active,entries:[...assets.keys()]};
+const manifest={version:'0.1.0-test.16',sha256,catalog,warnings,activeMods:active,entries:[...assets.keys()]};
 fs.writeFileSync(path.join(cache,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
 fs.writeFileSync(path.join(cache,'entries.json'),JSON.stringify(Object.fromEntries([...assets].filter(([n])=>/\.(lua|xml)$/.test(n)).map(([n,b])=>[n,b.toString('utf8')]))));
 console.log(`Built ${output}\nSHA256 ${sha256}\nCatalog: ${catalog.length} legendary lords, ${new Set(catalog.map(r=>r.race)).size} races; ${warnings.length} warnings`);

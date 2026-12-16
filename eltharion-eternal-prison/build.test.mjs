@@ -1,5 +1,5 @@
 // Catches a package with missing executable/UI assets, accidental heroes in the
-// collection, or a transfer that kills/rewards instead of only releasing a slot.
+// collection, or entries that register a second release action in the prison.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {readEntry} from '../mod-tools/pack.mjs';
@@ -8,7 +8,7 @@ import {lordRewards} from './lord-bonus-data.mjs';
 const root=new URL('./',import.meta.url);
 const file=new URL('eltharion_eternal_prison.pack',root);
 const manifest=JSON.parse(readFileSync(new URL('.build-cache/manifest.json',root)));
-assert.equal(manifest.version,'0.1.0-test.15');
+assert.equal(manifest.version,'0.1.0-test.16');
 assert(!manifest.entries.some(n=>n.endsWith('\\tabs.twui.xml')),'top navigation tabs must be absent');
 assert(!manifest.entries.some(n=>n.endsWith('\\open.twui.xml')),'standalone launcher must be absent');
 assert(!manifest.entries.includes('ui\\campaign ui\\dungeon_of_athel_tamarha.twui.xml'),'native prison layout must not be overwritten');
@@ -31,29 +31,17 @@ for(const name of ['script\\campaign\\mod\\codex_eltharion_eternal_prison.lua',
     'ui\\campaign ui\\codex_eltharion_prison\\panel_compact.twui.xml',
     'ui\\campaign ui\\codex_eltharion_prison\\entry.twui.xml',
     'ui\\campaign ui\\codex_eltharion_prison\\bonus_hud.twui.xml',
-    'ui\\campaign ui\\codex_eltharion_prison\\bonus_popup.twui.xml',
-    'db\\campaign_prison_actions_tables\\codex_eltharion_eternal_transfer']){
+    'ui\\campaign ui\\codex_eltharion_prison\\bonus_popup.twui.xml']){
     assert(readEntry(file,name).length>20,name);
 }
-const row=readEntry(file,'db\\campaign_prison_actions_tables\\codex_eltharion_eternal_transfer');
-let p=0;assert.equal(row.readUInt32LE(p),0xfffefdfc);p+=4;
-assert.equal(row.readUInt32LE(p),1);p+=4;assert.equal(row[p++],1);assert.equal(row.readUInt32LE(p),1);p+=4;
-function str(){const n=row.readUInt16LE(p);p+=2;const s=row.toString('utf8',p,p+n);p+=n;return s;}
-assert.equal(str(),'codex_eltharion_eternal_transfer');assert.equal(str(),'RELEASE');
-assert.equal(row[p++],0);assert.equal(row[p++],0);assert.equal(row.readInt32LE(p),9999999);p+=4;
-assert.equal(row[p++],0);assert.equal(p,row.length);
 const packaged=index(file);
-const transferKey='codex_eltharion_eternal_transfer';
-for (const [table,expected] of [
-    ['campaign_groups',{id:transferKey}],
-    ['campaign_group_members',{group:transferKey,id:transferKey,priority:0}],
-    ['campaign_group_member_criteria_factions',{faction:'wh2_main_hef_yvresse',member:transferKey,context:'ACTOR'}],
-    ['campaign_group_campaign_prison_actions',{campaign_group:transferKey,prison_action:transferKey}],
-]) {
-    const registration=packaged.find(entry=>entry.name===`db\\${table}_tables\\${transferKey}`);
-    assert(registration,`Missing prison action registration in ${table}`);
-    assert.deepEqual(decode(registration,table),[expected]);
+for (const table of ['campaign_prison_actions','campaign_group_campaign_prison_actions','campaign_groups',
+                     'campaign_group_members','campaign_group_member_criteria_factions']) {
+    assert(!packaged.some(entry=>entry.name.startsWith(`db\\${table}_tables\\`)),
+        `Adding a prison action in ${table} can break the native prison UI`);
 }
+const source = readEntry(file,'script\\campaign\\mod\\codex_eltharion_eternal_prison.lua').toString('utf8');
+assert(source.includes('action="wh2_dlc15_prison_action_indoctrinate"'));
 function rewards(table){
     const entry=packaged.find(entry=>entry.name===`db\\${table}_tables\\codex_epr_race_rewards`);
     assert(entry,`Missing racial bonuses table ${table}`);
@@ -90,4 +78,4 @@ assert.deepEqual(rewards('effect_bundles_to_effects_junctions').filter(r=>r.effe
     effect_key:'wh2_dlc16_effect_force_enable_attribute_guerrilla_deployment_all',
     effect_scope:'force_to_force_own',value:1,advancement_stage:'start_turn_completed',
 }]);
-console.log(`PASS: package, RELEASE action and ${manifest.catalog.length} legendary lords`);
+console.log(`PASS: package, native RELEASE action and ${manifest.catalog.length} legendary lords`);

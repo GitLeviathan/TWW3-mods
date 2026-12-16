@@ -1,4 +1,5 @@
-local M={faction="wh2_main_hef_yvresse",action="codex_eltharion_eternal_transfer",turns=1000000}
+-- The native prison UI assumes the stock action list. Use its RELEASE action.
+local M={faction="wh2_main_hef_yvresse",action="wh2_dlc15_prison_action_indoctrinate",turns=1000000}
 local autoresolve_retry_chance=50
 local transfer_timeout=2
 local available_cage="wh2_dlc15_bundle_wardens_cage"
@@ -271,7 +272,7 @@ function M.new(cm,core,collection,state,catalog,changed)
             if not valid(fm)then return end
             local id=fm:command_queue_index()
             for key,record in pairs(state.pending)do
-                if record.fm==id then
+                if self.busy[key] and record.fm==id then
                     record.action_seen=true
                     log("transfer_acknowledged|"..key.."|fm="..id)
                     notify()
@@ -287,7 +288,10 @@ function M.new(cm,core,collection,state,catalog,changed)
             local character=ctx:prisoner_family_member():character()
             if self.eligible(character) then
                 local key=key_of(character)
-                if not state.prisoners[key] then self.transfer(key) end
+                cm:callback(safe(function()
+                    -- Let the native capture action finish before requesting RELEASE.
+                    if not state.prisoners[key] then self.transfer(key) end
+                end),0.1)
             end
             notify()
         end),true)
