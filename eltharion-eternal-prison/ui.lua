@@ -147,9 +147,11 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
         button("bonuses","Бонусы",true,show_bonuses)
         text("title","Легендарные узники")
         local treasury=cm:get_faction("wh2_main_hef_yvresse"):treasury()
-        text("capacity",string.format("Камеры: %d / %d занято  ·  Казна: %d",collection.occupied(state),state.chambers,treasury))
+        local occupied=collection.occupied(state)
+        text("capacity",string.format("Камеры — всего %d, занято %d, свободно %d  ·  Казна %d",
+            state.chambers,occupied,state.chambers-occupied,treasury))
         text("disclosure","")
-        button("back","‹  В Атель Тамару",true)
+        button("back","В Атель Тамару",true)
         if show_bonuses then
             for i=1,per_page do
                 for _,part in ipairs({"card","name","status"})do visible(part..i,false)end
@@ -195,13 +197,14 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
         button("buy","Построить камеру · "..price.." монет",active and not purchase_pending and treasury>=price)
         button("confirm_buy",purchase_quote and "Потратить "..purchase_quote.." монет" or "",active and treasury>=price and purchase_quote==price)
         button("cancel_buy","Отмена",true)
-        button("race_previous","‹",self.race_page>1)
-        button("race_next","›",self.race_page<race_pages)
+        button("race_previous","Назад",self.race_page>1)
+        button("race_next","Далее",self.race_page<race_pages)
         text("race",race_name(self.race))
         text("page",self.page.." / "..last)
         button("previous","Назад",self.page>1)
         button("next","Далее",self.page<last)
-        text("feedback",purchase_quote and string.format("Вместимость: %d → %d. В казне останется %d монет.",state.chambers,state.chambers+1,math.max(0,treasury-purchase_quote)) or controller.status or "")
+        text("feedback",purchase_quote and string.format("Сейчас камер %d, после покупки будет %d. Остаток в казне %d монет.",
+            state.chambers,state.chambers+1,math.max(0,treasury-purchase_quote)) or controller.status or "")
         if self.race~="" then
             local k,n,complete=collection.progress(state,catalog,self.race)
             text("progress",string.format("Поймано: %d / %d%s",k,n,complete and " · Собрана!" or ""))
@@ -230,15 +233,17 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
                     local summary=reward_lines(row.key,true)
                     card:SetTooltipText(name(row)..(summary~="" and "\n"..summary or ""),true)
                 end
-                text("status"..i,state.prisoners[row.key] and "В вечном заточении"
-                    or state.pending[row.key] and "Переводится…" or native[row.key] and "В обычной тюрьме" or "Ещё не пойман")
+                text("status"..i,state.prisoners[row.key] and "В вечном заточении" or controller.busy[row.key] and "Переводится…"
+                    or state.pending[row.key] and "Перевод не завершён" or native[row.key] and "В обычной тюрьме" or "Ещё не пойман")
                 local portrait=control("portrait"..i)
                 if portrait then portrait:SetImagePath(row.portrait or silhouette)end
             end
         end
         local selected=self.selected and catalog[self.selected]
-        local can_transfer=selected and native[selected.key] and not state.prisoners[selected.key]
-            and (state.pending[selected.key]~=nil or collection.occupied(state)<state.chambers)
+        local transferring=selected and controller.busy[selected.key]
+        local retry=selected and state.pending[selected.key]
+        local can_transfer=selected and native[selected.key] and not state.prisoners[selected.key] and not transferring
+            and (retry~=nil or occupied<state.chambers)
         text("selected_name",selected and name(selected) or "Выберите легендарного лорда")
         text("selected_race",selected and race_name(selected.race) or "")
         text("selected_status",selected and (state.prisoners[selected.key] and "Постоянный узник"
@@ -251,7 +256,8 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
         text("selected_rule",selected and (complete and "Коллекция расы собрана" or "Коллекция расы") or "")
         visible("selected_bonus",selected~=nil)
         button("selected_bonus","Бонусы этой расы",selected~=nil)
-        button("transfer",selected and state.pending[selected.key] and "Повторить перевод" or "В постоянную камеру",active and can_transfer or false)
+        button("transfer",transferring and "Переводим…" or retry and "Повторить перевод" or "В постоянную камеру",
+            active and can_transfer or false)
         local portrait=control("selected_portrait")
         if portrait then portrait:SetImagePath(selected and selected.portrait or silhouette)end
     end
@@ -460,6 +466,7 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
             controller.status=ok and "Новая камера построена." or reason=="funds" and "Недостаточно монет." or "Покупка не выполнена."
             changed()
         elseif action=="transfer" and player_turn() and self.selected then
+            purchase_quote=nil
             controller.transfer(self.selected)
         elseif action=="next" then self.page=math.min(self.page+1,math.max(1,math.ceil(#self.rows()/per_page)))
         elseif action=="previous" then self.page=math.max(1,self.page-1)

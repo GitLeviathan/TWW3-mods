@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {crc32,deflateSync} from 'node:zlib';
 import {modPack,readEntry} from '../mod-tools/pack.mjs';
-import {index,decode} from './data.mjs';
+import {index,decode,encode} from './data.mjs';
 import {patrons,readBonuses} from './bonus-data.mjs';
 import {writeBonusEffects} from './bonus-effects.mjs';
 
@@ -155,10 +155,19 @@ asset('script/campaign/mod/codex_eltharion_eternal_prison.lua',modules.join('\n'
 // indoctrination rewards, faction effects or audio from those vanilla actions.
 function u32(n){const b=Buffer.alloc(4);b.writeUInt32LE(n);return b;}
 function str(s){const data=Buffer.from(s),h=Buffer.alloc(2);h.writeUInt16LE(data.length);return Buffer.concat([h,data]);}
-asset('db/campaign_prison_actions_tables/codex_eltharion_eternal_transfer',Buffer.concat([
-  u32(0xfffefdfc),u32(1),Buffer.from([1]),u32(1),str('codex_eltharion_eternal_transfer'),str('RELEASE'),
+const transferAction='codex_eltharion_eternal_transfer';
+asset(`db/campaign_prison_actions_tables/${transferAction}`,Buffer.concat([
+  u32(0xfffefdfc),u32(1),Buffer.from([1]),u32(1),str(transferAction),str('RELEASE'),
   Buffer.from([0,0]),u32(9999999),Buffer.from([0]),
 ]));
+// The engine resolves eligible prison actions through a campaign group.
+// Match the native indoctrination group's warden criterion for the private RELEASE.
+for (const [table,row] of [
+  ['campaign_groups',{id:transferAction}],
+  ['campaign_group_members',{group:transferAction,id:transferAction,priority:0}],
+  ['campaign_group_member_criteria_factions',{faction:'wh2_main_hef_yvresse',member:transferAction,context:'ACTOR'}],
+  ['campaign_group_campaign_prison_actions',{campaign_group:transferAction,prison_action:transferAction}],
+]) asset(`db/${table}_tables/${transferAction}`,encode(table,[row]));
 
 const prefix='ui/campaign ui/codex_eltharion_prison/';
 const skin='ui/skins/default/';
@@ -252,9 +261,10 @@ for(const compact of [false,true]){
   label('race_side',18,gridTop,leftWidth,detailHeight,{text:false,images:[{path:paper,colour:'#FFFFFFE0'}],priority:2});
   for(let i=1;i<=8;i++)quietButton('race_pick'+i,21,gridTop+3+(i-1)*(compact?33:39),leftWidth-6,compact?31:37,{align:'Left',font:12,wrap:true});
   const raceFooter=gridTop+detailHeight-31;
-  quietButton('race_previous',21,raceFooter,33,26);
-  label('race_page',59,raceFooter,leftWidth-82,26,{align:'Center',font:12});
-  quietButton('race_next',leftWidth-18,raceFooter,33,26);
+  const racePageWidth=leftWidth-118;
+  quietButton('race_previous',21,raceFooter,51,26,{font:11});
+  label('race_page',76,raceFooter,racePageWidth,26,{align:'Center',font:11});
+  quietButton('race_next',80+racePageWidth,raceFooter,53,26,{font:11});
   label('race',gridX,gridTop-24,235,22);
   label('progress',gridX+236,gridTop-24,right-gridX-250,22,{align:'Right',font:12});
   label('empty_roster',gridX,gridTop+26,right-gridX-12,44,{align:'Center',wrap:true});
@@ -353,7 +363,7 @@ const output=path.join(here,'eltharion_eternal_prison.pack');
 const pack=modPack(assets);fs.writeFileSync(output,pack);
 for(const [name,data]of assets)if(!readEntry(output,name).equals(data))throw Error('Roundtrip failed: '+name);
 const sha256=crypto.createHash('sha256').update(pack).digest('hex');
-const manifest={version:'0.1.0-test.13',sha256,catalog,warnings,activeMods:active,entries:[...assets.keys()]};
+const manifest={version:'0.1.0-test.14',sha256,catalog,warnings,activeMods:active,entries:[...assets.keys()]};
 fs.writeFileSync(path.join(cache,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
 fs.writeFileSync(path.join(cache,'entries.json'),JSON.stringify(Object.fromEntries([...assets].filter(([n])=>/\.(lua|xml)$/.test(n)).map(([n,b])=>[n,b.toString('utf8')]))));
 console.log(`Built ${output}\nSHA256 ${sha256}\nCatalog: ${catalog.length} legendary lords, ${new Set(catalog.map(r=>r.race)).size} races; ${warnings.length} warnings`);

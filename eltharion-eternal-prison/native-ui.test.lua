@@ -93,7 +93,7 @@ local function native_window(id)
     return host
 end
 local transferred
-local controller={status='',native_prisoners=function()return {a={}}end,transfer=function(key)transferred=key;return true end}
+local controller={status='',busy={},native_prisoners=function()return {a={}}end,transfer=function(key)transferred=key;return true end}
 local ui=U.new(cm,core,c,state,cat,controller,function()end,B,bonuses)
 ui.install();eq(created,0);ui.click('epr_buy');eq(paid,0)
 local host=native_window();fire('PanelOpenedCampaign','dungeon_of_athel_tamarha');flush();eq(created,2)
@@ -109,6 +109,8 @@ ring.x=ring.x+40;repeat_sync();eq(tabs.x+60,ring.x+973)
 ui.click('epr_section_collection')
 local back=page.children.epr_back
 local back_caption=back.text
+eq(back_caption,'В Атель Тамару')
+eq(page.children.epr_capacity.text,'Камеры — всего 1, занято 0, свободно 1  ·  Казна 2000')
 back:SetState('hover')
 assert(back_caption~='' and back.text==back_caption,'Button caption must survive the transition to hover')
 ui.render()
@@ -119,19 +121,28 @@ eq(host.children.movie_holder.visible,true);eq(host.children.button_close.visibl
 assert(page.x>=host.x and page.x+page.w<=host.x+host.w)
 assert(page.y>=host.y+70 and page.y+page.h<=host.y+host.h-70)
 ui.click('epr_buy');eq(state.chambers,1);eq(paid,0)
+eq(page.children.epr_feedback.text,'Сейчас камер 1, после покупки будет 2. Остаток в казне 1500 монет.')
 ui.click('epr_cancel_buy');ui.click('epr_confirm_buy');eq(paid,0)
 ui.click('epr_buy');ui.click('epr_confirm_buy');eq(state.chambers,2);eq(paid,500)
+eq(page.children.epr_capacity.text,'Камеры — всего 2, занято 0, свободно 2  ·  Казна 1500')
 ui.click('epr_buy');eq(state.chambers,2);eq(paid,500)
 flush();treasury=0;ui.click('epr_buy');eq(state.chambers,2)
 turn=false;treasury=10000;ui.click('epr_buy');ui.click('epr_transfer');eq(transferred,nil)
 turn=true;ui.click('epr_card1');ui.click('epr_transfer');eq(transferred,'a')
 eq(page.children.epr_race_previous.enabled,false);eq(page.children.epr_race_next.enabled,false)
+eq(page.children.epr_race_previous.text,'Назад');eq(page.children.epr_race_next.text,'Далее')
 ui.click('epr_race_pick2');eq(ui.race,'r2');eq(ui.selected,'b')
 eq(page.children.epr_selected_race_count.text,'0 / 1')
 ui.click('epr_race_pick3');eq(ui.race,'r1');eq(ui.selected,'a')
 ui.click('epr_captured');eq(page.children.epr_empty_roster.visible,true);eq(page.children.epr_portrait1_mask.visible,false)
 ui.click('epr_all')
-state.pending.a={key='a',race='r1',fm=17};ui.selected='a';ui.render();eq(page.children.epr_transfer.enabled,true);state.pending.a=nil
+state.pending.a={key='a',race='r1',fm=17};ui.selected='a';ui.render();eq(page.children.epr_transfer.enabled,true)
+eq(page.children.epr_transfer.text,'Повторить перевод')
+ui.click('epr_buy');assert(page.children.epr_feedback.text:find('после покупки',1,true))
+controller.status='Перевод принят';ui.click('epr_transfer');eq(page.children.epr_feedback.text,'Перевод принят')
+controller.busy.a=true;ui.render();eq(page.children.epr_transfer.enabled,false)
+eq(page.children.epr_transfer.text,'Переводим…')
+controller.busy.a=nil;state.pending.a=nil
 assert(c.reserve(state,{key='a',race='r1'}));assert(c.commit(state,'a'))
 ui.race='';ui.click('epr_captured');eq(page.children.epr_progress.text,'Поймано: 1 / 2')
 eq(page.children.epr_all.text,'Все лорды  1 / 2');eq(page.children.epr_captured.text,'Постоянные узники  1 / 2')

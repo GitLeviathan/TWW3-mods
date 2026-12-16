@@ -9,7 +9,7 @@ local function list(items)
     return {num_items=function()return #(items or {})end,item_at=function(_,i)return items[i+1]end}
 end
 local saved,first,created,listeners,applied,applied_force
-local callbacks,armies={},{}
+local callbacks,armies,held={},{},{}
 local function force(id,subtype)
     local army={subtype=subtype}
     function army:has_general()return self.subtype~=nil end
@@ -28,7 +28,8 @@ end
 local function boot(multiplayer,faction)
     created,listeners,applied=0,{},nil
     callbacks,applied_force={},0
-    local yvresse={has_effect_bundle=function()return false end,military_force_list=function()return list(armies)end}
+    local yvresse={has_effect_bundle=function()return false end,military_force_list=function()return list(armies)end,
+        is_null_interface=function()return false end}
     local object={}
     for _,name in ipairs({'SetStateText','SetTooltipText','PropagatePriority','MoveTo'})do object[name]=function()end end
     object.Dimensions=function()return 1920,1080 end
@@ -64,7 +65,8 @@ local function boot(multiplayer,faction)
             end
         end,
         callback=function(_,fn)fn()end,
-        model=function()return {world=function()return {faction_list=list}end}end,
+        model=function()return {world=function()return {faction_list=list}end,
+            prison_system=function()return {get_faction_prisoners=function()return list(held)end}end}end,
         repeat_real_callback=function()end,
         real_callback=function()end,
         add_saving_game_callback=function()end,
@@ -122,11 +124,13 @@ assert(applied.codex_epr_archer_stalk[2]==1 and not applied.codex_epr_missile_da
 local changeling='wh3_dlc24_tze_the_changeling'
 local eltharion='wh2_dlc15_hef_eltharion'
 armies={force(12,eltharion),force(13,'another_lord')}
-saved.pending[changeling]={key=changeling,race=saved.catalog[changeling].race}
+held[1]={is_null_interface=function()return false end,command_queue_index=function()return 44 end}
+saved.pending[changeling]={key=changeling,race=saved.catalog[changeling].race,fm=44}
 boot(false,'wh2_main_hef_yvresse')
 assert(not armies[1].vanguard and not applied.codex_epr_mw_faith_stalk)
 saved.prisoners[changeling]=saved.pending[changeling]
 saved.pending[changeling]=nil
+held[1]=nil
 boot(false,'wh2_main_hef_yvresse')
 assert(armies[1].vanguard and not armies[2].vanguard and applied_force==1)
 assert(applied.codex_epr_mw_faith_stalk[1]=='faction_to_force_own')

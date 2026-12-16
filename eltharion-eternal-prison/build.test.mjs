@@ -8,7 +8,7 @@ import {lordRewards} from './lord-bonus-data.mjs';
 const root=new URL('./',import.meta.url);
 const file=new URL('eltharion_eternal_prison.pack',root);
 const manifest=JSON.parse(readFileSync(new URL('.build-cache/manifest.json',root)));
-assert.equal(manifest.version,'0.1.0-test.13');
+assert.equal(manifest.version,'0.1.0-test.14');
 assert(!manifest.entries.some(n=>n.endsWith('\\tabs.twui.xml')),'top navigation tabs must be absent');
 assert(!manifest.entries.some(n=>n.endsWith('\\open.twui.xml')),'standalone launcher must be absent');
 assert(!manifest.entries.includes('ui\\campaign ui\\dungeon_of_athel_tamarha.twui.xml'),'native prison layout must not be overwritten');
@@ -43,6 +43,17 @@ assert.equal(str(),'codex_eltharion_eternal_transfer');assert.equal(str(),'RELEA
 assert.equal(row[p++],0);assert.equal(row[p++],0);assert.equal(row.readInt32LE(p),9999999);p+=4;
 assert.equal(row[p++],0);assert.equal(p,row.length);
 const packaged=index(file);
+const transferKey='codex_eltharion_eternal_transfer';
+for (const [table,expected] of [
+    ['campaign_groups',{id:transferKey}],
+    ['campaign_group_members',{group:transferKey,id:transferKey,priority:0}],
+    ['campaign_group_member_criteria_factions',{faction:'wh2_main_hef_yvresse',member:transferKey,context:'ACTOR'}],
+    ['campaign_group_campaign_prison_actions',{campaign_group:transferKey,prison_action:transferKey}],
+]) {
+    const registration=packaged.find(entry=>entry.name===`db\\${table}_tables\\${transferKey}`);
+    assert(registration,`Missing prison action registration in ${table}`);
+    assert.deepEqual(decode(registration,table),[expected]);
+}
 function rewards(table){
     const entry=packaged.find(entry=>entry.name===`db\\${table}_tables\\codex_epr_race_rewards`);
     assert(entry,`Missing racial bonuses table ${table}`);

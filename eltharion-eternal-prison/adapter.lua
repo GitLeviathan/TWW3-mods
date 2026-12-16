@@ -1,5 +1,6 @@
 local M={faction="wh2_main_hef_yvresse",action="codex_eltharion_eternal_transfer",turns=1000000}
 local autoresolve_retry_chance=50
+local transfer_timeout=2
 local available_cage="wh2_dlc15_bundle_wardens_cage"
 local function valid(value) return value and not value:is_null_interface() end
 local function canonical(key)
@@ -24,7 +25,7 @@ function M.new(cm,core,collection,state,catalog,changed)
     local function warden()return cm:get_faction(M.faction)end
     local function native_contains(fm_cqi)
         local faction=warden()
-        if not valid(faction) then return false end
+        if not valid(faction) then return nil end
         local list=cm:model():prison_system():get_faction_prisoners(faction)
         for i=0,list:num_items()-1 do
             local fm=list:item_at(i)
@@ -122,46 +123,61 @@ function M.new(cm,core,collection,state,catalog,changed)
         local character=find_record_character(record)
         if character then self.protect(character) end
     end
-    local function finish(key)
-        self.busy[key]=nil
+    local function finish(key,expired)
         local record=state.pending[key]
         if not record then return end
-        if not record.action_seen or native_contains(record.fm)then
-            -- Lack of a live character is not proof of RELEASE. Keep the
-            -- reservation until our specific action event and native removal
-            -- have both been observed, including across saves and delays.
-            notify("Ожидается подтверждение перевода. Можно повторить перевод из обычной тюрьмы.")
-            return
+        local held=native_contains(record.fm)
+        if record.action_seen and held==false then
+            self.busy[key]=nil
+            collection.commit(state,key)
+            protect_record(record)
+            notify("Лорд переведён в постоянную камеру.")
+        elseif expired or (held==false and not self.busy[key]) then
+            self.busy[key]=nil
+            collection.abort(state,key)
+            log("transfer_unconfirmed|"..key.."|fm="..tostring(record.fm)
+                .."|held="..tostring(held).."|action_seen="..tostring(record.action_seen))
+            notify(held and "Игра не подтвердила перевод. Лорд остался в обычной тюрьме."
+                or "Перевод не подтверждён. Постоянная камера снова свободна.")
         end
-        collection.commit(state,key)
-        protect_record(state.prisoners[key])
-        notify("Лорд переведён в постоянную камеру.")
     end
     function self.transfer(key)
         if self.busy[key] or state.prisoners[key] then return false,"duplicate" end
         local target=self.native_prisoners()[key]
-        if not target or not self.eligible(target.character) then return false,"ineligible" end
+        if not target or not self.eligible(target.character) then
+            notify("Этот лорд недоступен для перевода из обычной тюрьмы.")
+            return false,"ineligible"
+        end
         local existing=state.pending[key]
-        if existing and existing.fm~=target.fm:command_queue_index()then return false,"identity"end
+        local id=target.fm:command_queue_index()
+        if existing and existing.fm~=id then
+            finish(key)
+            if state.prisoners[key] then return true end
+            existing=state.pending[key]
+            if existing then
+                notify("В обычной тюрьме ещё числится узник из предыдущего перевода.")
+                return false,"identity"
+            end
+        end
         local ok,reason=true
         if not existing then ok,reason=collection.reserve(state,snapshot(target.character,target.fm))end
         if not ok then notify(reason=="full" and "Нет свободной постоянной камеры." or "Перевод недоступен.");return false,reason end
         self.busy[key]=true
         -- Persist a reservation before asking the engine to release the native
         -- slot. Its progress is earned only after the actual list changes.
-        notify()
+        local record=state.pending[key]
+        log("transfer_requested|"..key.."|fm="..id)
+        notify("Переводим лорда в постоянную камеру…")
         local released,problem=pcall(function()
             cm:faction_perform_action_on_prisoner(warden(),target.fm,M.action)
         end)
         if not released then
-            self.busy[key]=nil
-            local pending=state.pending[key]
-            if pending and not pending.action_seen and native_contains(pending.fm)then collection.abort(state,key)end
             log("transfer_error|"..tostring(problem))
-            notify("Не удалось перевести лорда; обычный плен сохранён.")
+            finish(key,true)
             return false,"release"
         end
-        cm:callback(function()finish(key)end,0.1)
+        cm:callback(function()if state.pending[key]==record then finish(key)end end,0.1)
+        cm:callback(function()if state.pending[key]==record then finish(key,true)end end,transfer_timeout)
         return true
     end
     function self.scan_catalog()
@@ -257,8 +273,9 @@ function M.new(cm,core,collection,state,catalog,changed)
             for key,record in pairs(state.pending)do
                 if record.fm==id then
                     record.action_seen=true
+                    log("transfer_acknowledged|"..key.."|fm="..id)
                     notify()
-                    cm:callback(function()finish(key)end,0.1)
+                    cm:callback(function()if state.pending[key]==record then finish(key)end end,0.1)
                     break
                 end
             end

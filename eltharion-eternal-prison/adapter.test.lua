@@ -107,12 +107,22 @@ eq(#f.wounds,1) -- Native RELEASE may already leave the lord briefly wounded.
 for _,mode in ipairs({'refuse','error'}) do
     f=fixture(mode);f.control.transfer('malekith');f.flush()
     eq(c.count(f.state),0);eq(#f.held,1);eq(#f.wounds,0)
-    eq(c.occupied(f.state),mode=='error' and 0 or 1)
+    eq(c.occupied(f.state),0)
+    assert(f.control.status:find('обычной тюрьме',1,true))
 end
 f=fixture('delayed');f.control.transfer('malekith');f.flush();eq(c.count(f.state),1)
+-- A reservation from an older build can retry without buying another cell.
+f=fixture();eq(c.reserve(f.state,{key='malekith',race='dark_elves',fm=17}),true)
+eq(f.control.transfer('malekith'),true);f.flush();eq(c.count(f.state),1);eq(#f.held,0)
+-- If the previous prisoner disappeared and the same lord was captured again,
+-- reuse the occupied reservation with the actual prisoner now held.
+f=fixture();eq(c.reserve(f.state,{key='malekith',race='dark_elves',fm=16}),true)
+eq(f.control.transfer('malekith'),true);f.flush();eq(f.state.prisoners.malekith.fm,17)
 -- Disappearance of a character is not confirmation of our RELEASE action.
 f=fixture('refuse');f.control.transfer('malekith');f.fm.character=function()return {is_null_interface=function()return true end}end
 f.flush();eq(c.count(f.state),0);eq(#f.held,1)
+f=fixture('refuse');f.control.transfer('malekith');table.remove(f.held,1);f.flush()
+eq(c.count(f.state),0);eq(c.occupied(f.state),0)
 f=fixture();f.details.character_type=function()return false end
 eq(f.control.transfer('malekith'),false);eq(c.count(f.state),0)
 f=fixture();f.details.is_unique=function()return false end
