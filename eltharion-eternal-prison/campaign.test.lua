@@ -105,6 +105,8 @@ assert(applied.wh_main_effect_building_construction_cost_mod[2]==-20)
 assert(applied.wh3_main_effect_building_construction_time_add_mod_all[2]==-1)
 assert(applied.wh_main_effect_agent_action_success_chance[2]==5)
 assert(not applied.wh_main_effect_agent_action_cost_mod)
+assert(applied.codex_epr_mw_all_armour[1]=='faction_to_force_own')
+assert(applied.codex_epr_mw_all_armour[2]==8, 'Malekith and Thorgrim grant +3 and +5 armour to all Mistwalkers')
 local wood_elves={}
 local wood_elf_race='wh_dlc05_sc_wef_wood_elves'
 for key,lord in pairs(saved.catalog)do
@@ -143,6 +145,10 @@ callbacks.codex_epr_vanguard_CharacterReplacingGeneral()
 assert(not armies[1].vanguard and armies[2].vanguard and applied_force==2)
 boot(false,'wh2_main_hef_yvresse')
 assert(not armies[1].vanguard and armies[2].vanguard and applied_force==0)
+local zhatan='wh3_dlc23_chd_zhatan'
+saved.prisoners[zhatan]={race=saved.catalog[zhatan].race}
+boot(false,'wh2_main_hef_yvresse')
+assert(applied.codex_epr_mw_spire_recruit[2]==-8)
 boot(true,'wh2_main_hef_yvresse');assert(created==0)
 boot(false,'wh2_main_hef_eataine');assert(created==0)
 print('campaign: packaged loader, persistent reload and faction/multiplayer scope PASS')
