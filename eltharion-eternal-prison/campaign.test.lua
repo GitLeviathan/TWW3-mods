@@ -63,6 +63,22 @@ assert(applied.wh_main_effect_building_construction_cost_mod[2]==-20)
 assert(applied.wh3_main_effect_building_construction_time_add_mod_all[2]==-1)
 assert(applied.wh_main_effect_agent_action_success_chance[2]==5)
 assert(not applied.wh_main_effect_agent_action_cost_mod)
+local wood_elves={}
+local wood_elf_race='wh_dlc05_sc_wef_wood_elves'
+for key,lord in pairs(saved.catalog)do
+    if lord.race==wood_elf_race then wood_elves[#wood_elves+1]=key end
+end
+assert(#wood_elves>1)
+saved.catalog.extra_wood_elf={race=wood_elf_race}
+wood_elves[#wood_elves+1]='extra_wood_elf'
+saved.prisoners[wood_elves[1]]={race=wood_elf_race}
+boot(false,'wh2_main_hef_yvresse')
+assert(applied.wh3_main_effect_province_growth_faction[1]=='faction_to_province_own')
+assert(applied.wh3_main_effect_province_growth_faction[2]==10 and not applied.codex_epr_archer_stalk)
+for _,key in ipairs(wood_elves)do saved.prisoners[key]={race=wood_elf_race} end
+boot(false,'wh2_main_hef_yvresse')
+assert(applied.wh3_main_effect_province_growth_faction[2]==10*#wood_elves)
+assert(applied.codex_epr_archer_stalk[2]==1 and not applied.codex_epr_missile_damage)
 boot(true,'wh2_main_hef_yvresse');assert(created==0)
 boot(false,'wh2_main_hef_eataine');assert(created==0)
 print('campaign: packaged loader, persistent reload and faction/multiplayer scope PASS')

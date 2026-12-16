@@ -7,11 +7,12 @@
   function currentEffect(bonus, caught, total) {
     if (!bonus.approved || caught === 0) return '';
     if (caught === 1) return bonus.first;
-    if (caught === total) return bonus.last;
+    if (caught === total && !bonus.per_lord) return bonus.last;
     let index = 0;
     return bonus.first.replace(signedNumber, () => {
       const first = bonus.starts[index];
-      const result = first + (bonus.ends[index++] - first) * (caught - 1) / (total - 1);
+      const result = bonus.per_lord ? first * caught : first + (bonus.ends[index] - first) * (caught - 1) / (total - 1);
+      index++;
       return (result < 0 ? '−' : '+') + formatNumber.format(Math.abs(result));
     });
   }
@@ -37,6 +38,7 @@
       const definition = bonuses[race];
       return {
         ...definition, race, caught, total: lords.length,
+        last: definition.per_lord ? currentEffect(definition, lords.length, lords.length) : definition.last,
         effect: currentEffect(definition, caught, lords.length),
         complete: caught === lords.length,
       };

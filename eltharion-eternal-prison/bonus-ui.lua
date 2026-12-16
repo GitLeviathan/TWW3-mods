@@ -11,16 +11,16 @@ function M.set_button(item, caption, enabled, selected)
     if caption then item:SetText(caption, "") end
 end
 
-local function projected_effect(data, count, total, interpolate)
+local function projected_effect(data, count, total, bonus_value)
     if not data.approved or count == 0 then return nil end
-    if count == total then return data.last end
+    if count == total and not data.per_lord then return data.last end
     if count == 1 then return data.first end
     local index = 0
     local template = data.first:gsub("−", "-")
     return (template:gsub("[+-]%d+[.,]?%d*", function(original)
         index = index + 1
         if not (data.starts[index] and data.ends[index]) then return original end
-        local value = interpolate(count, total, data.starts[index], data.ends[index])
+        local value = bonus_value(data, index, count, total)
         local magnitude = string.format("%.1f", math.abs(value)):gsub("%.0$", ""):gsub("%.", ",")
         return (value < 0 and "−" or "+") .. magnitude
     end))
@@ -39,7 +39,7 @@ function M.new(collection, state, catalog, definitions, race_name, core)
         for _, race in ipairs(order) do
             local data = definitions[race]
             local count, total, complete = collection.progress(state, catalog, race)
-            local effect = data and projected_effect(data, count, total, collection.interpolate)
+            local effect = data and projected_effect(data, count, total, collection.bonus_value)
             if effect or not available_only then
                 local destination = effect and found or other
                 destination[#destination + 1] = {key = race, name = race_name(race), data = data,
@@ -94,7 +94,9 @@ function M.new(collection, state, catalog, definitions, race_name, core)
         text("bonus_first_label", data and "За первого лорда" or "")
         text("bonus_first", data and data.first or "")
         text("bonus_last_label", data and "За всех лордов, суммарно" or "")
-        text("bonus_last", data and data.last or "")
+        local full_effect = data and data.per_lord
+            and projected_effect(data, selected.total, selected.total, collection.bonus_value)
+        text("bonus_last", full_effect or (data and data.last) or "")
         text("bonus_reward_label", data and (data.pendingReward and "Награда за полный набор · в разработке"
             or selected.complete and "Награда за полный набор · коллекция собрана" or "Награда за полный набор") or "")
         text("bonus_reward", data and data.reward or "")

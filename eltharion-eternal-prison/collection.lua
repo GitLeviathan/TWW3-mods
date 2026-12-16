@@ -104,4 +104,9 @@ function M.interpolate(k,total,first,last)
     return first+(last-first)*(k-1)/(total-1)
 end
 
+function M.bonus_value(definition,index,count,total)
+    if definition.per_lord then return count*definition.starts[index] end
+    return M.interpolate(count,total,definition.starts[index],definition.ends[index])
+end
+
 return M

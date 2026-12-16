@@ -126,7 +126,7 @@ function M.new(cm, core, collection, state, catalog, definitions, faction_key, c
             if count > 0 then
                 local data = definitions[race]
                 for i, effect in ipairs(data.base) do
-                    add(effect, collection.interpolate(count, total, data.starts[i], data.ends[i]))
+                    add(effect, collection.bonus_value(data, i, count, total))
                 end
                 if complete then
                     for _, effect in ipairs(data.full or {}) do add(effect, effect.value) end

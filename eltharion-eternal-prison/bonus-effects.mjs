@@ -157,7 +157,7 @@ export function writeBonusEffects(game, asset, definitions, mainUnits, landUnits
     'Кхорн': {base:[ref('wh2_dlc17_effect_weapon_str_for_all'),ref(stat('melee_attack','all_units',['melee_attack_mod']))],
       full:[ability('frenzy','wh_main_unit_passive_frenzy',families.flankers)]},
     'Легионы нежити': {base:[ref(undeadStrength)], full:[ref(banishmentEffect,armies,1)]},
-    'Лесные эльфы': {base:[ref(stat('missile_damage',families.missile,['missile_damage_mod_mult','missile_damage_ap_mod_mult','missile_explosion_damage_mod_mult','missile_explosion_damage_ap_mod_mult']))],
+    'Лесные эльфы': {base:[ref('wh3_main_effect_province_growth_faction','faction_to_province_own')],
       full:[attributes('archer_stalk','stalk',families.bowmen)]},
     'Людоящеры': {base:[ref(stat('monster_upkeep',families.monsters,upkeep,{category:'campaign',beneficial:false}))],
       full:[attributes('monster_vigour','fatigue_immune',families.monsters)]},

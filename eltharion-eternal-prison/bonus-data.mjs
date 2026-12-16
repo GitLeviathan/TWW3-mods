@@ -48,7 +48,8 @@ export function readBonuses() {
     const starts = amounts(first);
     const ends = amounts(last);
     if (starts.length !== ends.length) throw Error(`Mismatched effect totals: ${name}`);
-    bonuses[race] = {name, first, last, reward, approved:true, starts, ends};
+    bonuses[race] = {name, first, last, reward, approved:true, starts, ends,
+      per_lord:race===races['Лесные эльфы']};
   }
   if (Object.keys(bonuses).length !== Object.keys(races).length) throw Error('Incomplete collection bonus table');
   return bonuses;
