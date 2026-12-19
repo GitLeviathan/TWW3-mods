@@ -15,7 +15,14 @@ if (-not $nodeExe) {
 }
 if (-not $nodeExe) { throw 'Node.js not found. Install Node.js 22 or newer and try again.' }
 
-$codexExe = (Get-Command codex.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+# Prefer the Desktop CLI so the bridge uses the same executable as the Desktop proxy rule.
+$codexExe = Get-AppxPackage -Name 'OpenAI.Codex' -ErrorAction SilentlyContinue |
+    Sort-Object Version -Descending | ForEach-Object {
+        Join-Path $_.InstallLocation 'app\resources\codex.exe'
+    } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+if (-not $codexExe) {
+    $codexExe = (Get-Command codex.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+}
 if (-not $codexExe) {
     $codexBin = Join-Path $env:LOCALAPPDATA 'OpenAI\Codex\bin'
     $codexExe = Get-ChildItem -LiteralPath $codexBin -Filter 'codex.exe' -File -Recurse -ErrorAction SilentlyContinue |
