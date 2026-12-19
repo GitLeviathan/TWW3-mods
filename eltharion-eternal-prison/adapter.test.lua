@@ -189,12 +189,13 @@ local function autoresolve()
     return setup
 end
 f=autoresolve()
+f.battle.roll=80
 f.events.BattleCompleted[2]()
 f.events.BattleCompleted[2]()
 f.flush()
 eq(f.battle.rolls,1);eq(f.battle.captures,1);eq(c.count(f.state),1)
 f=autoresolve()
-f.battle.roll=51
+f.battle.roll=81
 f.events.BattleCompleted[2]();f.flush()
 eq(f.battle.rolls,1);eq(f.battle.captures,0)
 for _,field in ipairs({'auto','fought','attacker','won','free','withdrawn'})do

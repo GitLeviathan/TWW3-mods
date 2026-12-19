@@ -1,6 +1,7 @@
 -- The native prison UI assumes the stock action list. Use its RELEASE action.
 local M={faction="wh2_main_hef_yvresse",action="wh2_dlc15_prison_action_indoctrinate",turns=1000000}
-local autoresolve_retry_chance=50
+-- With the stock 50% roll, an 80% retry after a miss gives a combined 90%.
+local autoresolve_retry_chance=80
 local transfer_timeout=2
 local available_cage="wh2_dlc15_bundle_wardens_cage"
 local function valid(value) return value and not value:is_null_interface() end
