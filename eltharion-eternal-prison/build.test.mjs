@@ -9,7 +9,7 @@ import {interceptionText} from './interception-text.mjs';
 const root=new URL('./',import.meta.url);
 const file=new URL('eltharion_eternal_prison.pack',root);
 const manifest=JSON.parse(readFileSync(new URL('.build-cache/manifest.json',root)));
-assert.equal(manifest.version,'test.23');
+assert.equal(manifest.version,'test.24');
 assert(!manifest.entries.some(n=>n.endsWith('\\tabs.twui.xml')),'top navigation tabs must be absent');
 assert(!manifest.entries.some(n=>n.endsWith('\\open.twui.xml')),'standalone launcher must be absent');
 assert(!manifest.entries.includes('ui\\campaign ui\\dungeon_of_athel_tamarha.twui.xml'),'native prison layout must not be overwritten');
@@ -85,6 +85,8 @@ for (const [subtype,record] of Object.entries(manifest.interceptions)) {
     assert.equal(mission.localised_mission_completed_text,report);
     const battle=battles.find(r=>r.battle_name===mission.set_piece_battle);
     assert(battle?.teleport_cost===0 && !battle.can_autoresolve_in_campaign);
+    assert.equal(questText.get(`battle_set_pieces_localised_name_${battle.battle_name}`),title);
+    assert.equal(questText.get(`battle_set_pieces_localised_description_${battle.battle_name}`),briefing);
     const battleArmyNames=new Set(battleArmies.filter(r=>r.battle_name===battle.battle_name).map(r=>r.army_name));
     const roster=armies.filter(r=>battleArmyNames.has(r.army_name));
     assert.equal(roster.length,2);

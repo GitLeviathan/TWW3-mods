@@ -13,8 +13,10 @@ local function fixture(mode)
     local turn=9
     local inside_creation=false
     local current_cqi=41
-    local battle={auto=true,fought=true,withdrawn=false,attacker=true,won=true,free=true,roll=50,rolls=0,captures=0}
+    local battle={auto=true,fought=true,withdrawn=false,attacker=true,won=true,free=true,roll=50,rolls=0,captures=0,
+        target_exists=true,owner_dead=false}
     local faction={name=function()return 'enemy'end,is_null_interface=function()return false end,
+        is_dead=function()return battle.owner_dead end,
         character_list=function()return list(world)end,subculture=function()return 'dark_elves'end}
     local warden={name=function()return 'wh2_main_hef_yvresse'end,is_null_interface=function()return false end,
         is_human=function()return true end,treasury=function()return 10000 end,
@@ -35,13 +37,22 @@ local function fixture(mode)
             if (delay or 0)<=0 then f()else callbacks[#callbacks+1]={fn=f,at=now+delay}end
         end,
         get_family_member_by_cqi=function(_,id)if id==17 then return fm end end,
-        get_character_by_fm_cqi=function(_,id)if id==17 then return char end end,
+        get_character_by_fm_cqi=function(_,id)if id==17 and battle.target_exists then return char end end,
         pending_battle_cache_faction_is_attacker=function()return battle.attacker end,
         pending_battle_cache_num_defenders=function()return 1 end,
         pending_battle_cache_get_defender_fm_cqi=function(_,i)eq(i,1);return 17 end,
         random_number=function(_,max)eq(max,100);battle.rolls=battle.rolls+1;return battle.roll end,
         faction_imprison_character=function(_,f,target)
             eq(f,warden);eq(target,char);eq(#held,0)
+            if battle.reject then
+                events.ImprisonmentRejectionEvent[2]({
+                    faction=function()return warden end,prisoner_family_member=function()return fm end,
+                    rejection_reasons=function()return {
+                        is_null_interface=function()return false end,is_from_dead_faction=function()return battle.reject=="dead" end,
+                    }end,
+                })
+                return
+            end
             battle.captures=battle.captures+1
             held[1]=fm
             events.ImprisonmentEvent[2]({faction=function()return warden end,prisoner_family_member=function()return fm end})
@@ -72,12 +83,19 @@ local function fixture(mode)
             end
         end,
         model=function()return {pending_battle=function()return {
+            is_null_interface=function()return false end,
             is_auto_resolved=function()return battle.auto end,has_been_fought=function()return battle.fought end,
             ended_with_withdraw=function()return battle.withdrawn end,attacker_won=function()return battle.won end,
             night_battle=function()return false end,
         }end,prison_system=function()return {get_faction_prisoners=function()return list(held)end}end,
             world=function()return {faction_list=function()return list({faction})end}end}end}
-    local core={add_listener=function(_,name,event,cond,fn)events[event]={cond,fn}end}
+    local core={
+        add_listener=function(_,name,event,cond,fn)
+            if name=="codex_ep_autoresolve_complete" then event=name end
+            events[event]={cond,fn}
+        end,
+        remove_listener=function(_,name)events[name]=nil end,
+    }
     local state=c.new()
     local catalog={malekith={key='malekith',race='dark_elves',name='Malekith'}}
     local controller=A.new(cm,core,c,state,catalog,function()end)
@@ -182,35 +200,61 @@ f.control.protect(f.char);f.flush();eq(#f.wounds,1);eq(f.state.prisoners.malekit
 f=fixture('recreate_on_wound');f.control.transfer('malekith');f.flush();eq(#f.wounds,1)
 print('adapter: transfer confirmation, custody, respawn, capacity and exclusions PASS')
 
-local function autoresolve()
+local function autoresolve(configure)
     local setup=fixture()
     setup.held[1]=nil
+    if configure then configure(setup) end
     setup.events.ScriptEventPendingBattle[2]()
     return setup
 end
+local function complete(fixture)
+    fixture.events.BattleCompleted[2]()
+    local attempt=fixture.events.codex_ep_autoresolve_complete
+    if attempt then attempt[2]()end
+end
 f=autoresolve()
 f.battle.roll=80
-f.events.BattleCompleted[2]()
-f.events.BattleCompleted[2]()
+complete(f);complete(f)
+eq(f.battle.captures,1) -- The engine can remove the character before campaign timers fire.
+f.battle.target_exists=false
 f.flush()
 eq(f.battle.rolls,1);eq(f.battle.captures,1);eq(c.count(f.state),1)
 f=autoresolve()
 f.battle.roll=81
-f.events.BattleCompleted[2]();f.flush()
+complete(f);f.flush()
 eq(f.battle.rolls,1);eq(f.battle.captures,0)
-for _,field in ipairs({'auto','fought','attacker','won','free','withdrawn'})do
-    f=autoresolve()
-    f.battle[field]=field=='withdrawn'
-    f.events.BattleCompleted[2]();f.flush()
+assert(f.control.status:find('Бросок захвата не прошёл',1,true))
+for _,field in ipairs({'auto','fought','attacker','won','withdrawn'})do
+    f=autoresolve(function(setup)setup.battle[field]=field=='withdrawn'end)
+    complete(f);f.flush()
     eq(f.battle.rolls,0);eq(f.battle.captures,0)
 end
+f=autoresolve(function(setup)
+    setup.battle.free=false
+    setup.held[1]={is_null_interface=function()return false end,command_queue_index=function()return 55 end}
+end)
+complete(f);f.flush()
+eq(f.battle.rolls,0);eq(f.battle.captures,0)
+assert(f.control.status:find('нет свободной камеры',1,true))
 f=autoresolve()
-f.events.BattleCompleted[2]()
 f.imprison()
+complete(f)
 f.flush()
 eq(f.battle.rolls,0);eq(f.battle.captures,1);eq(c.count(f.state),1)
-f=autoresolve()
-f.details.is_unique=function()return false end
-f.events.BattleCompleted[2]();f.flush()
+f=autoresolve(function(setup)setup.details.is_unique=function()return false end end)
+complete(f);f.flush()
 eq(f.battle.rolls,0);eq(f.battle.captures,0)
-print('adapter: extra autoresolve capture, victory, capacity and vanilla capture deduplication PASS')
+f=autoresolve()
+f.battle.target_exists=false
+complete(f);f.flush()
+eq(f.battle.rolls,0);eq(f.battle.captures,0)
+assert(f.control.status:find('Лорд недоступен',1,true))
+f=autoresolve()
+f.battle.reject="dead"
+complete(f);f.flush()
+eq(f.battle.rolls,1);eq(f.battle.captures,0)
+assert(f.control.status:find('после гибели фракции',1,true))
+f=autoresolve(function(setup)setup.battle.free=false end)
+complete(f);f.flush()
+eq(f.battle.rolls,1);eq(f.battle.captures,1)
+print('adapter: autoresolve timing, capture eligibility, capacity, failures and native deduplication PASS')

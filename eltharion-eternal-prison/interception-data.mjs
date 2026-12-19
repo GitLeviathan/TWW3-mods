@@ -84,6 +84,8 @@ export function writeInterceptions(game, asset, catalog, data, battleScript) {
     assert(leader, `Missing battle general ${record.key}`);
     const key = `codex_epr_intercept_${startpos}`;
     for (const [field,value] of Object.entries(fields)) locales.push([`missions_${field}_${key}`,value]);
+    locales.push([`battle_set_pieces_localised_name_${key}`,title],
+      [`battle_set_pieces_localised_description_${key}`,briefing]);
     const enemy = key+'_enemy';
     const general = key+'_lord';
     const isEligibleUnit = row => row && !row.is_naval && !row.is_renown &&

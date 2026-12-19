@@ -4,6 +4,7 @@ local M={faction="wh2_main_hef_yvresse",action="wh2_dlc15_prison_action_indoctri
 local autoresolve_retry_chance=80
 local transfer_timeout=2
 local available_cage="wh2_dlc15_bundle_wardens_cage"
+local autoresolve_listener="codex_ep_autoresolve_complete"
 local function valid(value) return value and not value:is_null_interface() end
 local function canonical(key)
     if key then key=key:gsub("^vco_","")end
@@ -234,46 +235,101 @@ function M.new(cm,core,collection,state,catalog,changed)
                 if not ok then log("error|"..tostring(problem)) end
             end
         end
-        local function queue_autoresolve_capture()
-            local battle=tracked_battle
-            if not battle or battle.scheduled or battle.captured then return end
-            battle.scheduled=true
+        local function report(reason,message)
+            log("autoresolve|"..reason)
+            if message then self.status="Автобой · "..message end
+        end
+        local function complete_autoresolve(battle)
+            if tracked_battle~=battle or battle.finished then return end
+            battle.finished=true
             local result=cm:model():pending_battle()
-            if not result:is_auto_resolved() or not result:has_been_fought() or result:ended_with_withdraw()
-                or not result:attacker_won() or not cm:pending_battle_cache_faction_is_attacker(M.faction) then return end
+            if not valid(result) or not result:is_auto_resolved() or not result:has_been_fought()
+                or result:ended_with_withdraw() or not result:attacker_won()
+                or not cm:pending_battle_cache_faction_is_attacker(M.faction) then return end
+            if battle.captured then report("native_capture");return end
+            local night=result:night_battle()
+            local seen,fallen_faction=false,false
             local faction=warden()
-            if not valid(faction) or not faction:has_effect_bundle(available_cage) then return end
-            local defenders={}
-            local count=cm:pending_battle_cache_num_defenders()
-            if result:night_battle() then count=math.min(count,1) end
-            for i=1,count do
-                local id=cm:pending_battle_cache_get_defender_fm_cqi(i)
-                if type(id)=="number" and id>0 then defenders[#defenders+1]=id end
-            end
-            if #defenders==0 then return end
-            -- Let the native battle listener and its imprisonment event finish first.
-            cm:callback(safe(function()
-                if tracked_battle~=battle or battle.captured then return end
-                local current_warden=warden()
-                if not valid(current_warden) or not current_warden:has_effect_bundle(available_cage) then return end
-                for _,id in ipairs(defenders)do
-                    local enemy=cm:get_character_by_fm_cqi(id)
+            if not valid(faction) then return end
+            for _,target in ipairs(battle.targets)do
+                if not night or target.index==1 then
+                    seen=true
+                    local enemy=cm:get_character_by_fm_cqi(target.fm)
                     local owner=self.eligible(enemy) and enemy:faction()
-                    if valid(owner) and owner:name()~=M.faction then
-                        local key=key_of(enemy)
-                        if not state.prisoners[key] and not state.pending[key] and not native_contains(id) then
-                            if cm:random_number(100)<=autoresolve_retry_chance then
-                                cm:faction_imprison_character(current_warden,enemy)
-                            end
+                    if valid(owner) and owner:is_dead() then fallen_faction=true end
+                    if valid(owner) and owner:name()~=M.faction and not owner:is_dead()
+                        and key_of(enemy)==target.key and not state.prisoners[target.key] and not state.pending[target.key]
+                        and not native_contains(target.fm) then
+                        local prisoners=cm:model():prison_system():get_faction_prisoners(faction)
+                        -- An empty native prison always has its first cell. For
+                        -- upgraded prisons the stock cage effect tracks spare slots.
+                        if prisoners:num_items()>0 and not faction:has_effect_bundle(available_cage) then
+                            report("no_free_native_cell","В обычной тюрьме нет свободной камеры.")
                             return
+                        end
+                        local roll=cm:random_number(100)
+                        log("autoresolve|roll|"..target.key.."|"..roll.."/"..autoresolve_retry_chance)
+                        if roll>autoresolve_retry_chance then
+                            report("roll_failed","Бросок захвата не прошёл.")
+                            return
+                        end
+                        battle.request=target
+                        cm:faction_imprison_character(faction,enemy)
+                        cm:callback(safe(function()
+                            if tracked_battle==battle and not battle.captured and not battle.rejected
+                                and not native_contains(target.fm) then
+                                report("capture_unconfirmed|"..target.key,"Игра не подтвердила захват лорда.")
+                            end
+                        end),0.25)
+                        return
+                    end
+                end
+            end
+            if fallen_faction then
+                report("faction_destroyed","Фракция лорда погибла. Его можно искать через вкладку «Розыск».")
+            elseif seen then
+                report("target_unavailable","Лорд недоступен для пленения после боя.")
+            end
+        end
+        core:add_listener("codex_ep_autoresolve_battle","ScriptEventPendingBattle",true,safe(function()
+            core:remove_listener(autoresolve_listener)
+            tracked_battle=nil
+            if not cm:pending_battle_cache_faction_is_attacker(M.faction) then return end
+            local battle={targets={}}
+            for i=1,cm:pending_battle_cache_num_defenders() do
+                local fm=cm:pending_battle_cache_get_defender_fm_cqi(i)
+                if type(fm)=="number" and fm>0 then
+                    local enemy=cm:get_character_by_fm_cqi(fm)
+                    if self.eligible(enemy) then
+                        local key=key_of(enemy)
+                        if not state.prisoners[key] and not state.pending[key] then
+                            battle.targets[#battle.targets+1]={index=i,fm=fm,key=key}
                         end
                     end
                 end
-            end),0.2)
-        end
-        core:add_listener("codex_ep_autoresolve_battle","ScriptEventPendingBattle",true,function()
-            tracked_battle={}
-        end,true)
+            end
+            if #battle.targets==0 then return end
+            tracked_battle=battle
+            -- Register after the native listener, and use the same event while
+            -- the beaten general can still be resolved by family member.
+            core:add_listener(autoresolve_listener,"BattleCompleted",true,safe(function()
+                complete_autoresolve(battle)
+            end),false)
+        end),true)
+        core:add_listener("codex_ep_autoresolve_rejected","ImprisonmentRejectionEvent",function(ctx)
+            return tracked_battle and tracked_battle.request and ctx:faction():name()==M.faction
+        end,safe(function(ctx)
+            local member=ctx:prisoner_family_member()
+            local target=tracked_battle.request
+            if not valid(member) or member:command_queue_index()~=target.fm then return end
+            tracked_battle.rejected=true
+            local reasons=ctx:rejection_reasons()
+            if valid(reasons) and reasons:is_from_dead_faction() then
+                report("faction_destroyed|"..target.key,"Игра отклонила пленение после гибели фракции лорда.")
+            else
+                report("capture_rejected|"..target.key,"Игра отклонила пленение лорда.")
+            end
+        end),true)
         core:add_listener("codex_ep_transfer_action","PrisonActionTakenEvent",function(ctx)
             return ctx:faction():name()==M.faction and ctx:action_key()==M.action
         end,safe(function(ctx)
@@ -293,8 +349,14 @@ function M.new(cm,core,collection,state,catalog,changed)
         core:add_listener("codex_ep_capture","ImprisonmentEvent",function(ctx)
             return ctx:faction():name()==M.faction
         end,safe(function(ctx)
-            if tracked_battle then tracked_battle.captured=true end
-            local character=ctx:prisoner_family_member():character()
+            local member=ctx:prisoner_family_member()
+            if not valid(member) then return end
+            if tracked_battle then
+                local target=tracked_battle.request
+                if target and target.fm==member:command_queue_index() then report("captured|"..target.key)end
+                tracked_battle.captured=true
+            end
+            local character=member:character()
             if self.eligible(character) then
                 local key=key_of(character)
                 cm:callback(safe(function()
@@ -334,7 +396,6 @@ function M.new(cm,core,collection,state,catalog,changed)
         end),true)
         core:add_listener("codex_ep_battle","BattleCompleted",true,safe(function()
             cm:callback(function()self.reconcile()end,0.5)
-            queue_autoresolve_capture()
         end),true)
     end
     return self
