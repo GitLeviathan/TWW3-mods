@@ -107,6 +107,13 @@ assert(applied.wh_main_effect_agent_action_success_chance[2]==5)
 assert(not applied.wh_main_effect_agent_action_cost_mod)
 assert(applied.codex_epr_mw_all_armour[1]=='faction_to_force_own')
 assert(applied.codex_epr_mw_all_armour[2]==8, 'Malekith and Thorgrim grant +3 and +5 armour to all Mistwalkers')
+local ghorst='wh_dlc04_vmp_helman_ghorst'
+local nagash='wh3_dlc29_nag_nagash'
+saved.prisoners[ghorst]={race=saved.catalog[ghorst].race}
+saved.prisoners[nagash]={race=saved.catalog[nagash].race}
+boot(false,'wh2_main_hef_yvresse')
+assert(applied.codex_epr_mw_all_ward[1]=='faction_to_force_own')
+assert(applied.codex_epr_mw_all_ward[2]==5)
 local wood_elves={}
 local wood_elf_race='wh_dlc05_sc_wef_wood_elves'
 for key,lord in pairs(saved.catalog)do

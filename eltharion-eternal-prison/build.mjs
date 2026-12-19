@@ -17,7 +17,7 @@ fs.writeFileSync(path.join(cache,'native-hud.twui.xml'),readEntry(path.join(game
 const assets=new Map();
 const asset=(name,data)=>assets.set(name.replaceAll('/','\\'),Buffer.isBuffer(data)?data:Buffer.from(data));
 const warnings=[];
-const tables=['agent_subtypes','faction_agent_permitted_subtypes','factions','main_units','land_units','campaign_character_art_sets'];
+const tables=['agent_subtypes','faction_agent_permitted_subtypes','factions','main_units','land_units','campaign_character_art_sets','character_skills'];
 const data=Object.fromEntries(tables.map(t=>[t,new Map()]));
 const nativeAgentTypes=new Map();
 const log=path.join(process.env.APPDATA??'C:/Users/moroz/AppData/Roaming','The Creative Assembly/Warhammer3/logs/modified.log');
@@ -145,6 +145,9 @@ function lua(value){
 }
 const definitions=Object.fromEntries(catalog.map(r=>[r.key,r]));
 const {racial:rewardDefinitions,personal:personalDefinitions}=writeBonusEffects(game,asset,readBonuses(),data.main_units,data.land_units);
+rewardDefinitions.wh2_main_sc_hef_high_elves.recruitment_costs=Object.fromEntries(
+  [...data.character_skills.values()].filter(row=>row.is_background_skill&&row.influence_cost>0)
+    .map(row=>[row.key,row.influence_cost]));
 const modules=['collection','adapter','race_bonuses','bonus_ui','ui'].map(name=>`local ${name}=(function()\n${fs.readFileSync(path.join(here,name.replace('_','-')+'.lua'),'utf8')}\nend)()\n`);
 modules.push('local catalog='+lua(definitions)+'\n','local bonus_definitions='+lua(rewardDefinitions)+'\n',
   'local personal_definitions='+lua(personalDefinitions)+'\n','local patrons='+lua(patrons)+'\n',
@@ -346,7 +349,7 @@ const output=path.join(here,'eltharion_eternal_prison.pack');
 const pack=modPack(assets);fs.writeFileSync(output,pack);
 for(const [name,data]of assets)if(!readEntry(output,name).equals(data))throw Error('Roundtrip failed: '+name);
 const sha256=crypto.createHash('sha256').update(pack).digest('hex');
-const manifest={version:'0.1.0-test.17',sha256,catalog,warnings,activeMods:active,entries:[...assets.keys()]};
+const manifest={version:'0.1.0-test.18',sha256,catalog,warnings,activeMods:active,entries:[...assets.keys()]};
 fs.writeFileSync(path.join(cache,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
 fs.writeFileSync(path.join(cache,'entries.json'),JSON.stringify(Object.fromEntries([...assets].filter(([n])=>/\.(lua|xml)$/.test(n)).map(([n,b])=>[n,b.toString('utf8')]))));
 console.log(`Built ${output}\nSHA256 ${sha256}\nCatalog: ${catalog.length} legendary lords, ${new Set(catalog.map(r=>r.race)).size} races; ${warnings.length} warnings`);

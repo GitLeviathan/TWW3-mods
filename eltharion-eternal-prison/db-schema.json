@@ -1,4 +1,19 @@
 {
+  "character_skills": {
+    "version": 5,
+    "fields": [
+      ["image_path","StringU8"],
+      ["key","StringU8"],
+      ["localised_description","StringU8"],
+      ["localised_name","StringU8"],
+      ["unlocked_at_rank","I32"],
+      ["is_background_skill","Boolean"],
+      ["is_female_only_background_skill","Boolean"],
+      ["is_male_only_background_skill","Boolean"],
+      ["background_weighting","I32"],
+      ["influence_cost","I32"]
+    ]
+  },
   "agent_subtypes": {
     "version": 3,
     "fields": [

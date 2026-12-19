@@ -8,7 +8,7 @@ import {lordRewards} from './lord-bonus-data.mjs';
 const root=new URL('./',import.meta.url);
 const file=new URL('eltharion_eternal_prison.pack',root);
 const manifest=JSON.parse(readFileSync(new URL('.build-cache/manifest.json',root)));
-assert.equal(manifest.version,'0.1.0-test.17');
+assert.equal(manifest.version,'0.1.0-test.18');
 assert(!manifest.entries.some(n=>n.endsWith('\\tabs.twui.xml')),'top navigation tabs must be absent');
 assert(!manifest.entries.some(n=>n.endsWith('\\open.twui.xml')),'standalone launcher must be absent');
 assert(!manifest.entries.includes('ui\\campaign ui\\dungeon_of_athel_tamarha.twui.xml'),'native prison layout must not be overwritten');
@@ -55,7 +55,12 @@ assert(rewards('effect_bonus_value_special_ability_group_junctions').some(r=>r.e
 assert(rewards('effect_bundles_to_effects_junctions').some(r=>r.effect_bundle_key==='codex_epr_victory_movement'&&r.value===10));
 assert(rewards('army_special_abilities').some(r=>r.army_special_ability==='codex_epr_banishment'&&r.unit_special_ability==='wh3_main_spell_bound_banishment'));
 assert.equal(Object.keys(lordRewards).length,112);
-assert.equal(Object.values(lordRewards).filter(r=>r.stat==='health').length,7);
+assert.equal(Object.values(lordRewards).filter(r=>r.stat==='ward').length,7);
+const wardEffects=stat.filter(r=>r.effect.startsWith('codex_epr_mw_')&&r.bonus_value_id==='unit_damage_resistance_all_mod');
+assert.deepEqual(wardEffects.map(r=>r.unit_set).sort(),[
+    'codex_epr_mw_faith','codex_epr_mw_knights','codex_epr_mw_spire','wh2_dlc15_mistwalkers',
+]);
+assert(source.includes('["wh2_dlc15_skill_innate_hef_archmage_army_3_dampener"]=15'));
 assert.equal(lordRewards.wh_main_brt_louen_leoncouer.value,15);
 assert.equal(lordRewards.wh2_dlc10_hef_alith_anar.value,15);
 assert.equal(lordRewards.wh3_dlc23_chd_zhatan.value,-8);

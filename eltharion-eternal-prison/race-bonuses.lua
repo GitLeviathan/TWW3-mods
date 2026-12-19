@@ -205,6 +205,50 @@ function M.new(cm, core, collection, state, catalog, definitions, faction_key, c
                 if not ok and out then out("ELTHARION_PRISON|reward_error|" .. tostring(problem)) end
             end
         end
+        local recruitment_costs = (definitions.wh2_main_sc_hef_high_elves or {}).recruitment_costs or {}
+        local refund_batch
+        local function settle_refunds()
+            local batch = refund_batch
+            refund_batch = nil
+            if not enabled.recruitment_refund then return end
+
+            local charges, expected = batch.charges, {}
+            for _, amount in pairs(batch.recruits) do expected[#expected + 1] = amount end
+            if #expected == 0 or #expected ~= #charges then return end
+            table.sort(charges)
+            table.sort(expected)
+            local refund = 0
+            for i, amount in ipairs(expected) do
+                if charges[i] ~= amount then return end
+                refund = refund + math.ceil(amount / 2)
+            end
+            cm:change_influence(faction_key, refund)
+            if out then out("ELTHARION_PRISON|recruitment_influence_refund|" .. refund) end
+        end
+        local function recruitment_batch()
+            if not refund_batch then
+                -- The engine may report the debit before or after recruitment.
+                -- Reconcile both events together, before handling another purchase.
+                refund_batch = {recruits = {}, charges = {}}
+                cm:callback(guard(settle_refunds), 0.1)
+            end
+            return refund_batch
+        end
+        core:add_listener("codex_epr_recruitment_debit", "InfluenceChangedEvent",
+            function(context)
+                return enabled.recruitment_refund and context:faction():name() == faction_key and context:amount() < 0
+            end, guard(function(context)
+                local charges = recruitment_batch().charges
+                charges[#charges + 1] = -context:amount()
+            end), true)
+        core:add_listener("codex_epr_recruitment_refund", "CharacterRecruited",
+            function(context)
+                return enabled.recruitment_refund and context:character():faction():name() == faction_key
+            end, guard(function(context)
+                local character = context:character()
+                local amount = recruitment_costs[character:background_skill()]
+                if amount then recruitment_batch().recruits[character:command_queue_index()] = amount end
+            end), true)
         core:add_listener("codex_epr_reward_turn", "FactionTurnStart",
             function(context) return context:faction():name() == faction_key end,
             guard(function(context)

@@ -139,7 +139,7 @@ export function writeBonusEffects(game, asset, definitions, mainUnits, landUnits
     'Великий Катай': {base:[ref('wh_main_effect_economy_trade_tariff_mod',faction)], scripted:'trade_influence'},
     'Воины Хаоса': {base:[ref('wh_main_effect_character_stat_armour')],
       full:[ref(stat('melee_magic_attacks',families.melee,['unit_is_magical']),armies,1)]},
-    'Высшие эльфы': {base:[ref('wh2_main_effect_hef_influence_gain',faction)], pendingReward:true},
+    'Высшие эльфы': {base:[ref('wh2_main_effect_hef_influence_gain',faction)], scripted:'recruitment_refund'},
     'Гномы': {base:[ref('wh_main_effect_building_construction_cost_mod',regions)],
       full:[ref('wh3_main_effect_building_construction_time_add_mod_all',regions,-1)]},
     'Гномы Хаоса': {base:[ref(stat('armour_piercing','all_units',['melee_damage_ap_mod_mult','missile_damage_ap_mod_mult','missile_explosion_damage_ap_mod_mult']))],
@@ -209,6 +209,7 @@ export function writeBonusEffects(game, asset, definitions, mainUnits, landUnits
     anti_large:['damage_vs_large_entities'], anti_infantry:['damage_vs_infantry'],
     charge:['charge_bonus'], speed:['mod_land_movement_battle'],
     physical:['unit_damage_resistance_physical_mod'], spell:['unit_damage_resistance_magic_mod'],
+    ward:['unit_damage_resistance_all_mod'],
     fire:['unit_damage_resistance_flame_mod'], fatigue:['unit_fatigue_resistance_mod'],
     ammo:['ammo_mod'], range:['range_mod'], missile:['missile_damage_mod_mult','missile_damage_ap_mod_mult'],
     missile_ap:['missile_damage_ap_mod_mult'], reload:['reload'],
@@ -223,17 +224,12 @@ export function writeBonusEffects(game, asset, definitions, mainUnits, landUnits
     const unitSet = mistwalkers[unit];
     assert(unitSet,unit);
     const result = personal[lord] = {label,target:names[unit],effects:[]};
-    if (modifier === 'health') {
-      // The vanilla health modifier targets lords, while these rewards target units.
-      result.pending = true;
-    } else {
-      if (!personalModifiers.has(id)) {
-        const key = modifiers[modifier] ? stat(id,unitSet,modifiers[modifier])
-          : attributes(id,modifier,unitSet).key;
-        personalModifiers.set(id,key);
-      }
-      result.effects.push(ref(personalModifiers.get(id),armies,modifier==='reload'||modifier==='fatigue'?-value:value));
+    if (!personalModifiers.has(id)) {
+      const key = modifiers[modifier] ? stat(id,unitSet,modifiers[modifier])
+        : attributes(id,modifier,unitSet).key;
+      personalModifiers.set(id,key);
     }
+    result.effects.push(ref(personalModifiers.get(id),armies,modifier==='reload'||modifier==='fatigue'?-value:value));
     if (special) {
       const specialSet = mistwalkers[special.unit];
       assert(specialSet&&spells.some(row=>row.key===special.ability),special.ability);

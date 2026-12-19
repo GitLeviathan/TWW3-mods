@@ -90,7 +90,11 @@ cm.apply_custom_effect_bundle_to_force = function(_,bundle,target)
 end
 cm.char_is_general_with_army = function()return true end
 local core = {add_listener=function(_,_,event,condition,callback)
-    listeners[event]=function(context)if condition(context)then callback(context)end end
+    local previous=listeners[event]
+    listeners[event]=function(context)
+        if previous then previous(context) end
+        if condition(context) then callback(context) end
+    end
 end}
 local turn_context = {faction=function()return faction end}
 local character = {faction=function()return faction end,won_battle=function()return true end,
@@ -124,3 +128,49 @@ assert(effects.winds==15, "Winds bonus must scale with the unmodified capacity a
 local restored = collection.new(state)
 assert(restored.reward_influence_turn==4 and restored.reward_winds[70]==15)
 print("race bonuses: trade, victory queue, selective detection, reserve percentages and save data PASS")
+
+local deferred
+cm.callback=function(_,callback) assert(not deferred);deferred=callback end
+local function settle()
+    if deferred then
+        local callback=deferred
+        deferred=nil
+        callback()
+    end
+end
+local function recruit(id, skill)
+    listeners.CharacterRecruited({character=function()
+        return {faction=function()return faction end,command_queue_index=function()return id end,
+            background_skill=function()return skill end}
+    end})
+end
+local function spend(amount)
+    assert(listeners.InfluenceChangedEvent,"The full collection must observe the influence debit")
+    listeners.InfluenceChangedEvent({faction=function()return faction end,amount=function()return -amount end})
+end
+state=collection.new()
+catalog={lord={race="elves"}}
+definitions={wh2_main_sc_hef_high_elves={base={},scripted="recruitment_refund",recruitment_costs={affinity=15,standard=60}}}
+catalog.lord.race="wh2_main_sc_hef_high_elves"
+listeners={}
+influence=0
+refresh=bonuses.new(cm,core,collection,state,catalog,definitions,"yvresse",function()end)
+refresh.install()
+refresh.refresh()
+spend(60);recruit(1,"standard");settle()
+assert(influence==0)
+state.prisoners.lord=catalog.lord
+refresh.refresh()
+spend(15);recruit(2,"affinity");recruit(2,"affinity");settle()
+assert(influence==8)
+recruit(3,"standard");spend(60);settle()
+assert(influence==38)
+spend(60);settle();recruit(4,"standard");settle()
+assert(influence==38)
+recruit(5,"affinity");spend(40);settle()
+assert(influence==38)
+spend(60);spend(15);recruit(6,"standard");recruit(7,"affinity");settle()
+assert(influence==76)
+spend(60);spend(60);recruit(8,"standard");settle()
+assert(influence==76)
+print("race bonuses: recruitment refunds match confirmed influence costs exactly once PASS")
