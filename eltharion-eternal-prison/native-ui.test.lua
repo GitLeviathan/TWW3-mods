@@ -88,7 +88,10 @@ local function native_window(id)
 end
 local transferred
 local controller={status='',busy={},native_prisoners=function()return {a={}}end,transfer=function(key)transferred=key;return true end}
-local ui=U.new(cm,core,c,state,cat,controller,function()end,B,bonuses)
+local search_state,started
+local search={status=function(key)if key=="b" then return search_state,2 end end,
+    start=function(key)started=key end}
+local ui=U.new(cm,core,c,state,cat,controller,function()end,B,bonuses,nil,search)
 ui.install();eq(created,0);ui.click('epr_buy');eq(paid,0)
 local host=native_window();fire('PanelOpenedCampaign','dungeon_of_athel_tamarha');flush();eq(created,2)
 local page=host.children.codex_eltharion_prison
@@ -127,6 +130,15 @@ eq(page.children.epr_race_previous.enabled,false);eq(page.children.epr_race_next
 eq(page.children.epr_race_previous.text,'Назад');eq(page.children.epr_race_next.text,'Далее')
 ui.click('epr_race_pick2');eq(ui.race,'r2');eq(ui.selected,'b')
 eq(page.children.epr_selected_race_count.text,'0 / 1')
+search_state='available';ui.render()
+eq(page.children.epr_transfer.text,'Начать розыск · 5 припасов')
+eq(page.children.epr_transfer.enabled,true)
+ui.click('epr_transfer');eq(started,'b');eq(transferred,'a')
+search_state='ready';ui.render()
+eq(page.children.epr_selected_status.text,'Перехват доступен в журнале заданий.')
+eq(page.children.epr_transfer.enabled,false)
+assert(page.children.epr_transfer.tip:find('армию Иврессе',1,true))
+search_state=nil
 ui.click('epr_race_pick3');eq(ui.race,'r1');eq(ui.selected,'a')
 ui.click('epr_captured');eq(page.children.epr_empty_roster.visible,true);eq(page.children.epr_portrait1_mask.visible,false)
 ui.click('epr_all')

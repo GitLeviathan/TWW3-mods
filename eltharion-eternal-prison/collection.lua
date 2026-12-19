@@ -30,13 +30,13 @@ local function size(values)
 end
 
 function M.count(state) return size(state.prisoners) end
-function M.occupied(state) return M.count(state)+size(state.pending) end
+function M.occupied(state) return M.count(state)+size(state.pending)+(state.search and 1 or 0) end
 
 function M.new(saved)
     if type(saved)=="table" and type(saved.version)=="number" and saved.version>1 then
         return nil,"unsupported_version"
     end
-    local state={version=1,chambers=1,prisoners={},pending={},catalog={},reward_victories={},reward_winds={}}
+    local state={version=1,chambers=1,prisoners={},pending={},catalog={},reward_victories={},reward_winds={},search_pool={}}
     if type(saved)~="table" then return state end
     if integer(saved.chambers,1) then state.chambers=saved.chambers end
     if integer(saved.reward_influence_turn,0) then state.reward_influence_turn=saved.reward_influence_turn end
@@ -53,6 +53,15 @@ function M.new(saved)
                 if clean and not (group=="pending" and state.prisoners[key]) then state[group][key]=clean end
             end
         end
+    end
+    for key,cqi in pairs(type(saved.search_pool)=="table" and saved.search_pool or {})do
+        if state.catalog[key] and integer(cqi,1) then state.search_pool[key]=cqi end
+    end
+    local search=saved.search
+    if type(search)=="table" and state.catalog[search.key] and not state.prisoners[search.key]
+        and not state.pending[search.key] and integer(search.due,0)
+        and (search.phase=="tracking" or search.phase=="ready" or search.phase=="retry") then
+        state.search={key=search.key,due=search.due,phase=search.phase}
     end
     state.chambers=math.max(state.chambers,M.occupied(state))
     return state
@@ -72,7 +81,9 @@ end
 function M.reserve(state,record)
     local clean=copy_record(record,type(record)=="table" and record.key or nil)
     if not clean then return false,"invalid" end
-    if state.prisoners[clean.key] or state.pending[clean.key] then return false,"duplicate" end
+    if state.prisoners[clean.key] or state.pending[clean.key] or state.search and state.search.key==clean.key then
+        return false,"duplicate"
+    end
     if M.occupied(state)>=state.chambers then return false,"full" end
     state.pending[clean.key]=clean
     return true
@@ -85,6 +96,15 @@ function M.commit(state,key)
 end
 
 function M.abort(state,key) state.pending[key]=nil end
+
+function M.commit_interception(state,record)
+    if not state.search or state.search.phase~="ready" or state.search.key~=record.key
+        or state.prisoners[record.key] or state.pending[record.key] then return false end
+    local clean=copy_record(record,record.key)
+    if not clean then return false end
+    state.prisoners[clean.key],state.search=clean,nil
+    return true
+end
 
 function M.progress(state,catalog,race)
     local captured,total=0,0

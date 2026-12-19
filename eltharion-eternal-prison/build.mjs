@@ -7,6 +7,7 @@ import {modPack,readEntry} from '../mod-tools/pack.mjs';
 import {index,decode} from './data.mjs';
 import {patrons,readBonuses} from './bonus-data.mjs';
 import {writeBonusEffects} from './bonus-effects.mjs';
+import {writeInterceptions} from './interception-data.mjs';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
 const game=process.argv[2]??'D:/Steam/steamapps/common/Total War WARHAMMER III/data';
@@ -150,9 +151,12 @@ const {racial:rewardDefinitions,personal:personalDefinitions}=writeBonusEffects(
 rewardDefinitions.wh2_main_sc_hef_high_elves.recruitment_costs=Object.fromEntries(
   [...data.character_skills.values()].filter(row=>row.is_background_skill&&row.influence_cost>0)
     .map(row=>[row.key,row.influence_cost]));
-const modules=['collection','adapter','race_bonuses','bonus_ui','ui'].map(name=>`local ${name}=(function()\n${fs.readFileSync(path.join(here,name.replace('_','-')+'.lua'),'utf8')}\nend)()\n`);
+const interceptions=writeInterceptions(game,asset,catalog,data,
+  fs.readFileSync(path.join(here,'interception-battle.lua'),'utf8'));
+const modules=['collection','adapter','race_bonuses','bonus_ui','interception','ui'].map(name=>`local ${name}=(function()\n${fs.readFileSync(path.join(here,name.replace('_','-')+'.lua'),'utf8')}\nend)()\n`);
 modules.push('local catalog='+lua(definitions)+'\n','local bonus_definitions='+lua(rewardDefinitions)+'\n',
   'local personal_definitions='+lua(personalDefinitions)+'\n','local patrons='+lua(patrons)+'\n',
+  'local interception_definitions='+lua(interceptions)+'\n',
   fs.readFileSync(path.join(here,'campaign.lua'),'utf8'));
 asset('script/campaign/mod/codex_eltharion_eternal_prison.lua',modules.join('\n'));
 
@@ -332,7 +336,7 @@ const output=path.join(here,'eltharion_eternal_prison.pack');
 const pack=modPack(assets);fs.writeFileSync(output,pack);
 for(const [name,data]of assets)if(!readEntry(output,name).equals(data))throw Error('Roundtrip failed: '+name);
 const sha256=crypto.createHash('sha256').update(pack).digest('hex');
-const manifest={version:'0.1.0-test.19',sha256,catalog,warnings,activeMods:active,entries:[...assets.keys()]};
+const manifest={version:'0.1.0-test.20',sha256,catalog,interceptions,warnings,activeMods:active,entries:[...assets.keys()]};
 fs.writeFileSync(path.join(cache,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
 fs.writeFileSync(path.join(cache,'entries.json'),JSON.stringify(Object.fromEntries([...assets].filter(([n])=>/\.(lua|xml)$/.test(n)).map(([n,b])=>[n,b.toString('utf8')]))));
 console.log(`Built ${output}\nSHA256 ${sha256}\nCatalog: ${catalog.length} legendary lords, ${new Set(catalog.map(r=>r.race)).size} races; ${warnings.length} warnings`);

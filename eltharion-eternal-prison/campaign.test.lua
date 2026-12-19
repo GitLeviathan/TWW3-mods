@@ -68,7 +68,8 @@ local function boot(multiplayer,faction)
             end
         end,
         callback=function(_,fn)fn()end,
-        model=function()return {world=function()return {faction_list=list}end,
+        model=function()return {campaign_name_key=function()return 'wh3_main_combi'end,
+            world=function()return {faction_list=list}end,
             prison_system=function()return {get_faction_prisoners=function()return list(held)end}end}end,
         repeat_real_callback=function()end,
         real_callback=function()end,
@@ -87,6 +88,7 @@ end
 boot(false,'wh2_main_hef_yvresse')
 assert(saved and saved.version==1 and saved.chambers==1)
 assert(created==0 and listeners.codex_ep_capture=='ImprisonmentEvent')
+assert(listeners.codex_epr_search_victory=='MissionSucceeded' and listeners.codex_epr_search_turn=='FactionTurnStart')
 assert(saved.catalog.wh2_main_def_malekith.name_key)
 assert(not saved.catalog.wh2_dlc15_hef_eltharion)
 assert(applied==nil and summary==nil)

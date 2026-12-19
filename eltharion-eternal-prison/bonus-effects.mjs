@@ -17,7 +17,7 @@ const vanguard = 'wh2_dlc16_effect_force_enable_attribute_guerrilla_deployment_a
 const ref = (key, scope=armies, value, multiplier) => ({key, scope,
   ...(value===undefined?{}:{value}), ...(multiplier===undefined?{}:{multiplier})});
 
-function encodeLocalisation(rows) {
+export function encodeLocalisation(rows) {
   const count=Buffer.alloc(4);
   count.writeUInt32LE(rows.length);
   const field=value=>{

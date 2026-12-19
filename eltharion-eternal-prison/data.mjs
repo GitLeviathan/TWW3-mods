@@ -64,6 +64,7 @@ export function encode(table, rows){
     if(type==='I32')return number(4,'writeInt32LE',value);
     if(type==='I64')return number(8,'writeBigInt64LE',BigInt(value));
     if(type==='F32')return number(4,'writeFloatLE',value);
+    if(type==='ColourRGB')return number(4,'writeUInt32LE',value);
     throw Error(`Unsupported field ${type} in ${table}`);
   }
   const versionHeader=version?[Buffer.from('fcfdfeff','hex'),number(4,'writeUInt32LE',version)]:[];

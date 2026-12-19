@@ -5,11 +5,19 @@ local native_ids={"dungeon_of_athel_tamarha","athel_tamarha_dungeon"}
 local native_events={dungeon_of_athel_tamarha=true,athel_tamarha_dungeon=true}
 local native_groups={"centre_holder","out_ring_mask","outer_ring_content_holder"}
 local silhouette="ui/skins/warhammer2/prisoner_silhouette.png"
+local search_text={
+    available="Фракция погибла. Можно начать розыск.",
+    busy="Сначала завершите текущий розыск.",
+    full="Для розыска нужна свободная камера.",
+    supplies="Для розыска нужны 5 припасов Стражей.",
+    ready="Перехват доступен в журнале заданий.",
+    retry="Повторный перехват со следующего хода.",
+}
 local function localise(key,fallback)
     local value=common.get_localised_string(key)
     return type(value)=="string" and value~="" and value~=key and value or fallback
 end
-function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory,bonus_definitions,personal)
+function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory,bonus_definitions,personal,search)
     personal=personal or {}
     local self={race="",race_page=1,tab="all",page=1,selected=nil,section="native"}
     local panel,entry,mounted_address
@@ -232,7 +240,9 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
                     card:SetTooltipText(name(row)..(summary~="" and "\n"..summary or ""),true)
                 end
                 text("status"..i,state.prisoners[row.key] and "В вечном заточении" or controller.busy[row.key] and "Переводится…"
-                    or state.pending[row.key] and "Перевод не завершён" or native[row.key] and "В обычной тюрьме" or "Ещё не пойман")
+                    or state.pending[row.key] and "Перевод не завершён" or native[row.key] and "В обычной тюрьме"
+                    or state.search and state.search.key==row.key and (state.search.phase=="ready" and "Перехват" or "В розыске")
+                    or "Ещё не пойман")
                 local portrait=control("portrait"..i)
                 if portrait then portrait:SetImagePath(row.portrait or silhouette)end
             end
@@ -242,10 +252,14 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
         local retry=selected and state.pending[selected.key]
         local can_transfer=selected and native[selected.key] and not state.prisoners[selected.key] and not transferring
             and (retry~=nil or occupied<state.chambers)
+        local search_status,remaining
+        if search and selected and not native[selected.key] then search_status,remaining=search.status(selected.key) end
         text("selected_name",selected and name(selected) or "Выберите легендарного лорда")
         text("selected_race",selected and race_name(selected.race) or "")
         text("selected_status",selected and (state.prisoners[selected.key] and "Постоянный узник"
-            or native[selected.key] and "Доступен перевод из обычной тюрьмы" or "Лорд ещё не пойман") or "")
+            or native[selected.key] and "Доступен перевод из обычной тюрьмы"
+            or search_status=="tracking" and ("До перехвата · "..remaining.." х.")
+            or search_text[search_status] or "Лорд ещё не пойман") or "")
         text("selected_reward",selected and reward_lines(selected.key,false) or "")
         local k,n,complete
         if selected then k,n,complete=collection.progress(state,catalog,selected.race) end
@@ -254,11 +268,17 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
         text("selected_rule",selected and (complete and "Коллекция расы собрана" or "Коллекция расы") or "")
         visible("selected_bonus",selected~=nil)
         button("selected_bonus","Бонусы этой расы",selected~=nil)
-        button("transfer",transferring and "Переводим…" or retry and "Повторить перевод" or "В постоянную камеру",
-            active and can_transfer or false)
+        local search_button=search_status and (search_status=="ready" and "Перехват"
+            or search_status=="tracking" and "В розыске" or search_status=="retry" and "Перехват отложен"
+            or "Начать розыск · 5 припасов")
+        button("transfer",search_button or (transferring and "Переводим…" or retry and "Повторить перевод" or "В постоянную камеру"),
+            active and (can_transfer or search_status=="available") or false)
         local transfer=control("transfer")
         if transfer then
-            transfer:SetTooltipText("Перевод даёт штатные припасы и бонус к влиянию за освобождение узника.",true)
+            local tooltip=search_status=="ready" and "Выберите армию Иврессе и откройте «Перехват» в журнале заданий."
+                or search_status and "Розыск занимает 2 хода и резервирует одну постоянную камеру."
+                or "Перевод даёт штатные припасы и бонус к влиянию за освобождение узника."
+            transfer:SetTooltipText(tooltip,true)
         end
         local portrait=control("selected_portrait")
         if portrait then portrait:SetImagePath(selected and selected.portrait or silhouette)end
@@ -448,7 +468,12 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
             changed()
         elseif action=="transfer" and player_turn() and self.selected then
             purchase_quote=nil
-            controller.transfer(self.selected)
+            local search_status=search and search.status(self.selected)
+            if controller.native_prisoners()[self.selected] or not search_status then
+                controller.transfer(self.selected)
+            elseif search_status=="available" then
+                search.start(self.selected)
+            end
         elseif action=="next" then self.page=math.min(self.page+1,math.max(1,math.ceil(#self.rows()/per_page)))
         elseif action=="previous" then self.page=math.max(1,self.page-1)
         elseif action=="race_next" or action=="race_previous" then

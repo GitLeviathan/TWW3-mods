@@ -1,4 +1,180 @@
 {
+  "battle_set_pieces": {
+    "version": 0,
+    "fields": [
+      ["battle_duration","I32"],
+      ["battle_environment","OptionalStringU8"],
+      ["battle_name","StringU8"],
+      ["battle_script","OptionalStringU8"],
+      ["battle_type","StringU8"],
+      ["is_player_attacker","Boolean"],
+      ["bmd_layer_type","OptionalStringU8"],
+      ["use_large_armies","Boolean"],
+      ["battlefield_folder","OptionalStringU8"],
+      ["teleport_cost","I32"],
+      ["catchment_area","OptionalStringU8"],
+      ["campaign_pre_battle_intro_movie","OptionalStringU8"],
+      ["intro_movie","OptionalStringU8"],
+      ["outro_movie_lose","OptionalStringU8"],
+      ["outro_movie_win","OptionalStringU8"],
+      ["screenshot_path","StringU8"],
+      ["battle_environment_audio","OptionalStringU8"],
+      ["culture","StringU8"],
+      ["can_retreat","Boolean"],
+      ["can_retreat_multiplayer","Boolean"],
+      ["can_autoresolve_in_campaign","Boolean"],
+      ["difficulty","StringU8"],
+      ["campaign_loot_multiplier","F32"]
+    ]
+  },
+  "battle_set_piece_armies": {
+    "version": 1,
+    "fields": [
+      ["ai_army_tactic","OptionalStringU8"],
+      ["approach_angle","I32"],
+      ["army_emblem","StringU8"],
+      ["army_model","I32"],
+      ["army_name","StringU8"],
+      ["deployment_zone_id","I32"],
+      ["faction","StringU8"],
+      ["is_allied_to_player","Boolean"],
+      ["is_reinforcement_army","Boolean"],
+      ["is_frontend_player_army","Boolean"],
+      ["use_default_deployment_zones","Boolean"],
+      ["is_hidden_army","Boolean"],
+      ["should_merge_army","Boolean"],
+      ["reinforcement_is_support","Boolean"],
+      ["override_uniform_colours","Boolean"],
+      ["uniform_colour_primary_override","ColourRGB"],
+      ["uniform_colour_secondary_override","ColourRGB"],
+      ["uniform_colour_tertiary_override","ColourRGB"],
+      ["override_banner_colours","Boolean"],
+      ["banner_colour_primary_override","ColourRGB"],
+      ["banner_colour_secondary_override","ColourRGB"],
+      ["banner_colour_tertiary_override","ColourRGB"],
+      ["flag_path","OptionalStringU8"],
+      ["is_primary_army","Boolean"]
+    ]
+  },
+  "battle_set_piece_armies_characters_junctions": {
+    "version": 0,
+    "fields": [
+      ["army_name","StringU8"],
+      ["character_name","StringU8"],
+      ["script_name","OptionalStringU8"]
+    ]
+  },
+  "battle_set_piece_armies_junctions": {
+    "version": 0,
+    "fields": [
+      ["army_name","StringU8"],
+      ["battle_name","StringU8"]
+    ]
+  },
+  "battle_set_piece_armies_units_junctions": {
+    "version": 0,
+    "fields": [
+      ["army_name","StringU8"],
+      ["unit_name","StringU8"],
+      ["script_name","OptionalStringU8"],
+      ["number_of_unit","I32"]
+    ]
+  },
+  "battle_set_piece_armies_units": {
+    "version": 4,
+    "fields": [
+      ["unit_level","I32"],
+      ["unit_name","StringU8"],
+      ["unit_type","StringU8"],
+      ["percentage_num_men","I32"],
+      ["percentage_num_health","I32"],
+      ["reduce_max_number","Boolean"]
+    ]
+  },
+  "pooled_resource_factors": {
+    "version": 5,
+    "fields": [
+      ["key","StringU8"],
+      ["is_hidden","Boolean"]
+    ]
+  },
+  "pooled_resource_factor_junctions": {
+    "version": 3,
+    "fields": [
+      ["unique_id","StringU8"],
+      ["factor","StringU8"],
+      ["resource","StringU8"],
+      ["minimum","I32"],
+      ["maximum","I32"],
+      ["specific_faction_set","OptionalStringU8"],
+      ["sort_order","I32"]
+    ]
+  },
+  "units_to_groupings_military_permissions": {
+    "version": 0,
+    "fields": [
+      ["unit","StringU8"],
+      ["military_group","StringU8"]
+    ]
+  },
+  "units_custom_battle_permissions": {
+    "version": 11,
+    "fields": [
+      ["faction","StringU8"],
+      ["general_unit","Boolean"],
+      ["unit","StringU8"],
+      ["siege_unit_attacker","Boolean"],
+      ["siege_unit_defender","Boolean"],
+      ["general_portrait","OptionalStringU8"],
+      ["general_uniform","OptionalStringU8"],
+      ["set_piece_character","OptionalStringU8"],
+      ["campaign_exclusive","Boolean"],
+      ["armory_item_set","OptionalStringU8"],
+      ["supports_upgrades","Boolean"]
+    ]
+  },
+  "battle_set_piece_armies_characters": {
+    "version": 8,
+    "fields": [
+      ["character_level","I32"],
+      ["character_name","StringU8"],
+      ["forename","StringU8"],
+      ["magic_lore","OptionalStringU8"],
+      ["num_men","I32"],
+      ["surname","StringU8"],
+      ["unit_type","StringU8"],
+      ["agent_type","StringU8"],
+      ["agent_subtype","OptionalStringU8"],
+      ["portrait","OptionalStringU8"],
+      ["character_model","I32"],
+      ["skillset","OptionalStringU8"],
+      ["male","Boolean"]
+    ]
+  },
+  "missions": {
+    "version": 0,
+    "fields": [
+      ["key","StringU8"],
+      ["mission_type","StringU8"],
+      ["localised_title","StringU8"],
+      ["localised_description","StringU8"],
+      ["ui_image","StringU8"],
+      ["ui_icon","StringU8"],
+      ["generate","Boolean"],
+      ["prioritised","Boolean"],
+      ["event_category","OptionalStringU8"],
+      ["set_piece_battle","OptionalStringU8"],
+      ["location_x","I32"],
+      ["location_y","I32"],
+      ["quest_mission","Boolean"],
+      ["quest_mission_final","Boolean"],
+      ["trigger_radius","F32"],
+      ["quest_character","OptionalStringU8"],
+      ["sticky_by_default","Boolean"],
+      ["localised_mission_completed_text","StringU8"],
+      ["can_be_manually_cancelled","Boolean"]
+    ]
+  },
   "character_skills": {
     "version": 5,
     "fields": [

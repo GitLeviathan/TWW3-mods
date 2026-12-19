@@ -8,7 +8,7 @@ import {lordRewards} from './lord-bonus-data.mjs';
 const root=new URL('./',import.meta.url);
 const file=new URL('eltharion_eternal_prison.pack',root);
 const manifest=JSON.parse(readFileSync(new URL('.build-cache/manifest.json',root)));
-assert.equal(manifest.version,'0.1.0-test.19');
+assert.equal(manifest.version,'0.1.0-test.20');
 assert(!manifest.entries.some(n=>n.endsWith('\\tabs.twui.xml')),'top navigation tabs must be absent');
 assert(!manifest.entries.some(n=>n.endsWith('\\open.twui.xml')),'standalone launcher must be absent');
 assert(!manifest.entries.includes('ui\\campaign ui\\dungeon_of_athel_tamarha.twui.xml'),'native prison layout must not be overwritten');
@@ -33,6 +33,43 @@ for(const name of ['script\\campaign\\mod\\codex_eltharion_eternal_prison.lua',
     assert(readEntry(file,name).length>20,name);
 }
 const packaged=index(file);
+function interceptionTable(name) {
+    const entry=packaged.find(e=>e.name===`db\\${name}_tables\\codex_epr_interception`);
+    assert(entry,`Missing interception table ${name}`);
+    return decode(entry,name);
+}
+const missions=interceptionTable('missions');
+const battles=interceptionTable('battle_set_pieces');
+const armies=interceptionTable('battle_set_piece_armies');
+const battleArmies=interceptionTable('battle_set_piece_armies_junctions');
+const generals=interceptionTable('battle_set_piece_armies_characters');
+const armyGenerals=interceptionTable('battle_set_piece_armies_characters_junctions');
+const escorts=interceptionTable('battle_set_piece_armies_units');
+const armyEscorts=interceptionTable('battle_set_piece_armies_units_junctions');
+assert.equal(missions.length,112);
+assert.equal(new Set(missions.map(r=>r.key)).size,missions.length);
+assert.equal(manifest.interceptions.wh3_main_sla_nkari.faction,'wh3_main_sla_seducers_of_slaanesh');
+for (const [subtype,record] of Object.entries(manifest.interceptions)) {
+    const mission=missions.find(r=>r.key===record.mission);
+    assert(mission?.mission_type==='FIGHT_SET_PIECE_BATTLE' && mission.quest_mission &&
+        mission.quest_character===null && !mission.can_be_manually_cancelled && mission.location_x>0 && mission.location_y>0);
+    const battle=battles.find(r=>r.battle_name===mission.set_piece_battle);
+    assert(battle?.teleport_cost===0 && !battle.can_autoresolve_in_campaign);
+    const battleArmyNames=new Set(battleArmies.filter(r=>r.battle_name===battle.battle_name).map(r=>r.army_name));
+    const roster=armies.filter(r=>battleArmyNames.has(r.army_name));
+    assert.equal(roster.length,2);
+    assert(roster.some(r=>r.is_frontend_player_army && r.faction==='wh2_main_hef_yvresse'));
+    const enemy=roster.find(r=>r.is_primary_army && !r.is_frontend_player_army);
+    assert(enemy && /_qb\d*$/.test(enemy.faction));
+    const general=generals.find(r=>r.character_name===armyGenerals.find(a=>a.army_name===enemy.army_name)?.character_name);
+    assert.equal(general?.agent_subtype,subtype);
+    assert.equal(general.unit_type,manifest.catalog.find(r=>r.key===subtype).unit);
+    const units=armyEscorts.filter(r=>r.army_name===enemy.army_name);
+    assert(units.every(r=>escorts.some(e=>e.unit_name===r.unit_name)));
+    assert.equal(units.reduce((sum,r)=>sum+r.number_of_unit,0),10);
+    assert(readEntry(file,battle.battle_script.replaceAll('/','\\')).length>20);
+}
+assert(interceptionTable('pooled_resource_factor_junctions').some(r=>r.resource==='wardens_supply' && r.factor==='codex_epr_interception'));
 assert(!packaged.some(entry=>/\\(?:bonus_hud|bonus_popup|hud_campaign_resource_bar_default)\.twui\.xml$/.test(entry.name)));
 for (const table of ['campaign_prison_actions','campaign_group_campaign_prison_actions','campaign_groups',
                      'campaign_group_members','campaign_group_member_criteria_factions']) {

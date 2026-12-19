@@ -11,6 +11,7 @@ local function canonical(key)
     end
     return key
 end
+M.canonical=canonical
 
 function M.new(cm,core,collection,state,catalog,changed)
     local self={state=state,catalog=catalog,status="",busy={}}
