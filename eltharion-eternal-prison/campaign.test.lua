@@ -8,7 +8,7 @@ math.huge=nil
 local function list(items)
     return {num_items=function()return #(items or {})end,item_at=function(_,i)return items[i+1]end}
 end
-local saved,first,created,listeners,applied,applied_force
+local saved,first,created,listeners,applied,summary,applied_force
 local callbacks,armies,held={},{},{}
 local function force(id,subtype)
     local army={subtype=subtype}
@@ -26,7 +26,7 @@ local function force(id,subtype)
     return army
 end
 local function boot(multiplayer,faction)
-    created,listeners,applied=0,{},nil
+    created,listeners,applied,summary=0,{},nil,nil
     callbacks,applied_force={},0
     local yvresse={has_effect_bundle=function()return false end,military_force_list=function()return list(armies)end,
         is_null_interface=function()return false end}
@@ -46,11 +46,14 @@ local function boot(multiplayer,faction)
         set_saved_value=function(_,key,value)assert(key=='codex_eltharion_eternal_prison_v1');saved=value end,
         get_faction=function()return yvresse end,
         get_family_member_by_cqi=function()return {is_null_interface=function()return true end}end,
-        create_new_custom_effect_bundle=function()
-            return {is_null_interface=function()return false end,set_duration=function()end,
+        create_new_custom_effect_bundle=function(_,key)
+            return {key=key,is_null_interface=function()return false end,set_duration=function()end,
                 add_effect=function(self,key,scope,value)self[key]={scope,value}end}
         end,
-        apply_custom_effect_bundle_to_faction=function(_,bundle,target)assert(target==yvresse);applied=bundle end,
+        apply_custom_effect_bundle_to_faction=function(_,bundle,target)
+            assert(target==yvresse)
+            if bundle.key=='codex_epr_reward_summary' then summary=bundle else applied=bundle end
+        end,
         apply_effect_bundle_to_force=function(_,key,id,duration)
             assert(key=='codex_epr_eltharion_vanguard' and duration==0)
             for _,army in ipairs(armies) do
@@ -86,7 +89,7 @@ assert(saved and saved.version==1 and saved.chambers==1)
 assert(created==0 and listeners.codex_ep_capture=='ImprisonmentEvent')
 assert(saved.catalog.wh2_main_def_malekith.name_key)
 assert(not saved.catalog.wh2_dlc15_hef_eltharion)
-assert(applied==nil)
+assert(applied==nil and summary==nil)
 saved.chambers=5
 saved.prisoners.wh2_main_def_malekith={key='wh2_main_def_malekith',race='wh2_main_sc_def_dark_elves',fm=17,cqi=42}
 local valkia='wh3_dlc20_kho_valkia'
@@ -102,6 +105,9 @@ assert(listeners.codex_ep_panel_open=='PanelOpenedCampaign' and listeners.codex_
 assert(saved.catalog.wh2_main_def_malekith.name_key)
 assert(saved.catalog[valkia].race=='wh3_main_sc_kho_khorne' and saved.prisoners[valkia].race=='wh3_main_sc_kho_khorne')
 assert(applied.wh_main_effect_building_construction_cost_mod[2]==-20)
+assert(summary.codex_epr_tooltip_wh_main_sc_dwf_dwarfs_0[2]==-20)
+assert(summary.codex_epr_tooltip_wh_main_sc_dwf_dwarfs_full[2]==1)
+assert(not applied.codex_epr_tooltip_wh_main_sc_dwf_dwarfs_0)
 assert(applied.wh3_main_effect_building_construction_time_add_mod_all[2]==-1)
 assert(applied.wh_main_effect_agent_action_success_chance[2]==5)
 assert(not applied.wh_main_effect_agent_action_cost_mod)

@@ -17,6 +17,18 @@ const vanguard = 'wh2_dlc16_effect_force_enable_attribute_guerrilla_deployment_a
 const ref = (key, scope=armies, value, multiplier) => ({key, scope,
   ...(value===undefined?{}:{value}), ...(multiplier===undefined?{}:{multiplier})});
 
+function encodeLocalisation(rows) {
+  const count=Buffer.alloc(4);
+  count.writeUInt32LE(rows.length);
+  const field=value=>{
+    const length=Buffer.alloc(2);
+    length.writeUInt16LE(value.length);
+    return Buffer.concat([length,Buffer.from(value,'utf16le')]);
+  };
+  return Buffer.concat([Buffer.from('fffe4c4f430001000000','hex'),count,
+    ...rows.flatMap(([key,value])=>[field(key),field(value),Buffer.from([0])])]);
+}
+
 export function writeBonusEffects(game, asset, definitions, mainUnits, landUnits) {
   const native = new Map(index(path.join(game,'db.pack')).map(entry => [entry.name,entry]));
   const tables = new Map();
@@ -36,11 +48,11 @@ export function writeBonusEffects(game, asset, definitions, mainUnits, landUnits
   const nativeEffects = new Set(read('effects').map(value => value.effect));
   const scopeKeys = new Set(read('campaign_effect_scopes').map(value => value.key));
   const generated = new Set();
-  function effect(id, {icon='army.png', beneficial=true, category='battle'}={}) {
+  function effect(id, {icon='army.png', beneficial=true, category='battle',priority=0}={}) {
     const key = prefix+id;
     assert(!nativeEffects.has(key)&&!generated.has(key),key);
     generated.add(key);
-    row('effects',{effect:key,icon,icon_negative:icon,priority:0,category,is_positive_value_good:beneficial});
+    row('effects',{effect:key,icon,icon_negative:icon,priority,category,is_positive_value_good:beneficial});
     return key;
   }
   const cavalry = ['melee_cavalry','missile_cavalry','monstrous_cavalry'];
@@ -241,14 +253,35 @@ export function writeBonusEffects(game, asset, definitions, mainUnits, landUnits
   assert(nativeEffects.has(vanguard)&&scopeKeys.has(ownForce));
   assert(read('effect_bundles_to_effects_junctions').some(row=>row.effect_key===vanguard&&row.effect_scope===ownForce&&row.value===1));
 
-  for (const [id,target,title,icon] of [
-    ['racial_rewards','faction','Награды Атель Тамары','gloat.png'],
-    ['victory_movement','force','Движение после победы','movement.png'],
-    ['winds_cap','force','Запас Ветров магии Атель Тамары','magic_campaign.png'],
-    ['eltharion_vanguard','force','Передовое развёртывание армии Эльтариона','army.png'],
+  const tooltips=[
+    ['effect_bundles_localised_title_codex_epr_reward_summary','Награды Атель Тамары'],
+    ['effect_bundles_localised_description_codex_epr_reward_summary',
+      'Расовые награды за постоянных узников. Подробности во вкладке «Бонусы» в Атель Тамаре.'],
+  ];
+  // The HUD shows the game's native global-effect tooltip. Its display-only
+  // effects summarise the rewards, including those applied through Lua.
+  for (const [race,data] of Object.entries(definitions)) {
+    const parts=data.first.split(/;\s*| и (?=[+−]\d)/);
+    assert.equal(parts.length,data.base.length,data.name);
+    const display=(id,text,beneficial=true)=>{
+      const key=effect(`tooltip_${race}_${id}`,{priority:1,category:'campaign',beneficial});
+      tooltips.push(['effects_description_'+key,`${data.name} · ${text}`]);
+      return key;
+    };
+    data.hud_base=parts.map((part,i)=>display(i,part.replace(/[+−]\d+(?:[,.]\d+)?/,'%+n'),data.starts[i]>0));
+    data.hud_full=display('full',data.reward);
+  }
+  asset('text/db/codex_epr_reward_summary.loc',encodeLocalisation(tooltips));
+
+  for (const [id,target,title,icon,priority] of [
+    ['racial_rewards','faction','Награды Атель Тамары','',0],
+    ['reward_summary','faction','Награды Атель Тамары','vortex_hef_5.png',1],
+    ['victory_movement','force','Движение после победы','movement.png',1],
+    ['winds_cap','force','Запас Ветров магии Атель Тамары','magic_campaign.png',1],
+    ['eltharion_vanguard','force','Передовое развёртывание армии Эльтариона','army.png',1],
   ]) {
     row('effect_bundles',{key:prefix+id,localised_description:'',localised_title:title,bundle_target:target,
-      priority:1,ui_icon:icon,is_global_effect:target==='faction',show_in_3d_space:false,owner_only:true});
+      priority,ui_icon:icon,is_global_effect:id==='reward_summary',show_in_3d_space:false,owner_only:true});
   }
   row('effect_bundles_to_effects_junctions',{effect_bundle_key:prefix+'victory_movement',effect_key:movement,
     effect_scope:ownForce,value:10,advancement_stage:'start_turn_completed'});

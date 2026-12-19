@@ -14,6 +14,8 @@ const cache=path.join(here,'.build-cache');fs.mkdirSync(cache,{recursive:true});
 // For structural verification only; vanilla layout is never shipped/replaced.
 fs.writeFileSync(path.join(cache,'native-prison.twui.xml'),readEntry(path.join(game,'ui3.pack'),'ui\\campaign ui\\dungeon_of_athel_tamarha.twui.xml'));
 fs.writeFileSync(path.join(cache,'native-hud.twui.xml'),readEntry(path.join(game,'ui3.pack'),'ui\\campaign ui\\hud_campaign.twui.xml'));
+fs.writeFileSync(path.join(cache,'native-resource-bar.twui.xml'),readEntry(path.join(game,'ui3.pack'),
+  'ui\\campaign ui\\hud_campaign_resource_bar_default.twui.xml'));
 const assets=new Map();
 const asset=(name,data)=>assets.set(name.replaceAll('/','\\'),Buffer.isBuffer(data)?data:Buffer.from(data));
 const warnings=[];
@@ -304,25 +306,6 @@ for(const compact of [false,true]){
   });
   asset(prefix+(compact?'panel_compact.twui.xml':'panel.twui.xml'),layout('codex_eltharion_prison',width,height));
 }
-{
-  label('hud_toggle',0,0,38,38,{button:true,text:false,images:[sign]});
-  asset(prefix+'bonus_hud.twui.xml',layout('codex_prison_bonus_hud',38,38));
-  label('hud_backdrop',0,0,480,351,{text:false,images:[paper],priority:1});
-  label('hud_title',14,8,355,26,{font:18});
-  button('hud_close',398,6,68,28);
-  label('hud_note',14,39,452,25,{font:12});
-  for(let i=1;i<=3;i++){
-    const y=69+(i-1)*72;
-    label('hud_race'+i,14,y,452,19);
-    label('hud_effect'+i,14,y+19,452,28,{font:12,wrap:true});
-    label('hud_reward'+i,14,y+47,452,23,{font:11,wrap:true});
-  }
-  button('hud_prev',14,291,80,25);
-  label('hud_page',102,291,70,25,{align:'Center'});
-  button('hud_next',180,291,84,25);
-  button('hud_details',14,320,452,26);
-  asset(prefix+'bonus_popup.twui.xml',layout('codex_prison_bonus_popup',480,351));
-}
 // Match the native room buttons: dark disk, gold prison rune, luminous frame.
 // Use native art by reference; no game textures or native callbacks are copied.
 {
@@ -349,7 +332,7 @@ const output=path.join(here,'eltharion_eternal_prison.pack');
 const pack=modPack(assets);fs.writeFileSync(output,pack);
 for(const [name,data]of assets)if(!readEntry(output,name).equals(data))throw Error('Roundtrip failed: '+name);
 const sha256=crypto.createHash('sha256').update(pack).digest('hex');
-const manifest={version:'0.1.0-test.18',sha256,catalog,warnings,activeMods:active,entries:[...assets.keys()]};
+const manifest={version:'0.1.0-test.19',sha256,catalog,warnings,activeMods:active,entries:[...assets.keys()]};
 fs.writeFileSync(path.join(cache,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
 fs.writeFileSync(path.join(cache,'entries.json'),JSON.stringify(Object.fromEntries([...assets].filter(([n])=>/\.(lua|xml)$/.test(n)).map(([n,b])=>[n,b.toString('utf8')]))));
 console.log(`Built ${output}\nSHA256 ${sha256}\nCatalog: ${catalog.length} legendary lords, ${new Set(catalog.map(r=>r.race)).size} races; ${warnings.length} warnings`);

@@ -38,7 +38,7 @@ if "--package" in sys.argv:
             identifiers = [e.get('id') for e in layout.iter() if e.get('id')]
             assert len(identifiers) == len(set(identifiers)), f'Duplicate component IDs: {name}'
             assert 'epr_open' not in identifiers and 'epr_close' not in identifiers
-            if name.endswith(('panel.twui.xml','panel_compact.twui.xml','bonus_hud.twui.xml','bonus_popup.twui.xml')):
+            if name.endswith(('panel.twui.xml','panel_compact.twui.xml')):
                 elements = [e for e in layout.find('components') if e.get('id')]
                 owner = next(e for e in elements if e.get('id').startswith('codex_'))
                 owner_state = next(iter(owner.find('states')))
@@ -95,4 +95,6 @@ if "--package" in sys.argv:
     native_bar = hud.find('./hierarchy/root/hud_campaign')
     assert native_bar.find('resources_bar_holder') is not None
     assert native_bar.find('faction_buttons_docker/button_group_management/button_athel_tamarha_dungeon') is not None
-    print("PASS: packaged Lua compiles; 5 XML layouts and native prison/HUD anchors validated")
+    resources = ET.fromstring((root / '.build-cache/native-resource-bar.twui.xml').read_text(encoding='utf-8'))
+    assert resources.find('.//global_effect_list/template_global_effect_icon/effect_bundle_tooltip_hover') is not None
+    print("PASS: packaged Lua compiles; 3 XML layouts, native prison and global-effect tooltip validated")

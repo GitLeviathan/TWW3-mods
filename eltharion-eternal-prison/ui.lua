@@ -18,12 +18,10 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
     local failed_page,entry_hint
     local open_epoch=0
     local last_diagnostic
-    local last_hud_error
     local native_visibility={}
     local per_page=8
     local page_rows={}
     local purchase_pending, purchase_quote = false, nil
-    local bonus_request
     local races={""}
     local found={}
     for _,record in pairs(catalog)do found[record.race]=true end
@@ -34,7 +32,7 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
         return definition and definition.name or localise("cultures_subcultures_name_"..race,race)
     end
     local races_sorted=false
-    local bonus=bonus_factory.new(collection,state,catalog,bonus_definitions,race_name,core)
+    local bonus=bonus_factory.new(collection,state,catalog,bonus_definitions,race_name)
     local function name(record)
         return record.name_key and localise(record.name_key,record.name or record.key) or record.name or record.key
     end
@@ -409,37 +407,16 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
     end
     function self.sync()
         local host=native_window()
-        local hud_ok,hud_error=pcall(bonus.hud_sync,host and host:Visible())
-        if not hud_ok and hud_error~=last_hud_error then
-            last_hud_error=hud_error
-            if out then out("ELTHARION_PRISON|hud_error|"..tostring(hud_error))end
-        elseif hud_ok then last_hud_error=nil end
         if not host or not host:Visible()then
             if mounted_address then self.detach()end
             return
         end
         if not self.mount()then return end
-        if bonus_request then
-            bonus_request=nil
-            self.tab="bonuses"
-            bonus.select()
-            self.select_section("collection")
-        end
         if self.section=="collection"then hide_native(host)end
         place_entry(host);place_page(host)
     end
     function self.click(id)
         local action=id:match("^epr_(.+)$")
-        if action and action:match("^hud_") then
-            if active_host() then return end
-            bonus.hud_click(action,function(anchor)
-                local request={}
-                bonus_request=request
-                cm:real_callback(function() if bonus_request==request then bonus_request=nil end end,2000)
-                anchor:SimulateLClick()
-            end)
-            return
-        end
         if action=="section_collection"then
             self.select_section("collection");return
         end

@@ -55,12 +55,6 @@ local cm={get_local_faction_name=function()return 'wh2_main_hef_yvresse'end,
     real_callback=function(_,fn)callbacks[#callbacks+1]=fn end}
 local core={get_ui_root=function()return root end,
     get_or_create_component=function(_,id,file,parent)
-        if parent and parent.id=='hud_campaign' then
-            if parent.children[id] then return parent.children[id],false end
-            local panel=component(id,parent,id=='codex_prison_bonus_hud' and 38 or 480,351)
-            for _,part in ipairs({'toggle','title','note','page','prev','next','details','close','race1','effect1','reward1'})do component('epr_hud_'..part,panel)end
-            return panel,true
-        end
         assert(parent and (parent.id=='dungeon_of_athel_tamarha' or parent.id=='athel_tamarha_dungeon'),'New UI must be a child of the native prison')
         if parent.children[id]then return parent.children[id],false end
         created=created+1
@@ -223,26 +217,13 @@ eq(runtime_host.children.centre_holder.visible,true)
 runtime_host.visible=false
 local hud=component('hud_campaign',root,1920,1080)
 local resources=component('resources_bar_holder',hud,790,67)
-resources.x,resources.y=400,0
-local anchor=component('button_athel_tamarha_dungeon',hud,48,44)
-anchor.x,anchor.y=1500,820
-function anchor:SimulateLClick()
-    runtime_host.visible=true
-    fire('PanelOpenedCampaign','athel_tamarha_dungeon')
-end
+component('global_effect_list',resources)
 repeat_sync()
-assert(hud.children.codex_prison_bonus_hud and hud.children.codex_prison_bonus_hud.visible)
-assert(hud.children.codex_prison_bonus_hud.y<resources.h,'Bonus icon stays at the campaign top bar')
-ui.click('epr_hud_toggle')
-local popup=hud.children.codex_prison_bonus_popup
-assert(popup and popup.visible)
-eq(popup.children.epr_hud_effect1.text,'+5% к эффекту')
-local details=popup.children.epr_hud_details
-local details_caption=details.text
-details:SetState('hover')
-assert(details_caption~='' and details.text==details_caption,'HUD button caption must survive hover')
-ui.click('epr_hud_details');repeat_sync()
-eq(popup.visible,false)
+assert(not hud.children.codex_prison_bonus_hud and not hud.children.codex_prison_bonus_popup)
+runtime_host.visible=true
+fire('PanelOpenedCampaign','athel_tamarha_dungeon');flush()
+ui.click('epr_section_collection')
+ui.click('epr_bonuses')
 eq(runtime_host.children.codex_eltharion_prison.visible,true)
 eq(ui.tab,'bonuses')
 -- A page load or render error must leave the native window and its ring entry usable.

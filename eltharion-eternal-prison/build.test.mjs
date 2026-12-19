@@ -8,7 +8,7 @@ import {lordRewards} from './lord-bonus-data.mjs';
 const root=new URL('./',import.meta.url);
 const file=new URL('eltharion_eternal_prison.pack',root);
 const manifest=JSON.parse(readFileSync(new URL('.build-cache/manifest.json',root)));
-assert.equal(manifest.version,'0.1.0-test.18');
+assert.equal(manifest.version,'0.1.0-test.19');
 assert(!manifest.entries.some(n=>n.endsWith('\\tabs.twui.xml')),'top navigation tabs must be absent');
 assert(!manifest.entries.some(n=>n.endsWith('\\open.twui.xml')),'standalone launcher must be absent');
 assert(!manifest.entries.includes('ui\\campaign ui\\dungeon_of_athel_tamarha.twui.xml'),'native prison layout must not be overwritten');
@@ -29,12 +29,11 @@ assert(manifest.catalog.filter(r=>!r.portrait.includes('build_slot_empty')).leng
 for(const name of ['script\\campaign\\mod\\codex_eltharion_eternal_prison.lua',
     'ui\\campaign ui\\codex_eltharion_prison\\panel.twui.xml',
     'ui\\campaign ui\\codex_eltharion_prison\\panel_compact.twui.xml',
-    'ui\\campaign ui\\codex_eltharion_prison\\entry.twui.xml',
-    'ui\\campaign ui\\codex_eltharion_prison\\bonus_hud.twui.xml',
-    'ui\\campaign ui\\codex_eltharion_prison\\bonus_popup.twui.xml']){
+    'ui\\campaign ui\\codex_eltharion_prison\\entry.twui.xml']){
     assert(readEntry(file,name).length>20,name);
 }
 const packaged=index(file);
+assert(!packaged.some(entry=>/\\(?:bonus_hud|bonus_popup|hud_campaign_resource_bar_default)\.twui\.xml$/.test(entry.name)));
 for (const table of ['campaign_prison_actions','campaign_group_campaign_prison_actions','campaign_groups',
                      'campaign_group_members','campaign_group_member_criteria_factions']) {
     assert(!packaged.some(entry=>entry.name.startsWith(`db\\${table}_tables\\`)),
@@ -48,6 +47,16 @@ function rewards(table){
     return decode(entry,table);
 }
 const stat=rewards('effect_bonus_value_ids_unit_sets');
+const factionBundles=rewards('effect_bundles').filter(row=>row.bundle_target==='faction');
+assert.deepEqual(factionBundles.filter(row=>row.is_global_effect).map(row=>[row.key,row.ui_icon]),
+    [['codex_epr_reward_summary','vortex_hef_5.png']]);
+assert(factionBundles.some(row=>row.key==='codex_epr_racial_rewards'&&row.priority===0));
+const summaries=rewards('effects').filter(row=>row.effect.startsWith('codex_epr_tooltip_'));
+assert(summaries.length>=50&&summaries.every(row=>row.priority>0));
+assert(!stat.some(row=>row.effect.startsWith('codex_epr_tooltip_')));
+const summaryLoc=readEntry(file,'text\\db\\codex_epr_reward_summary.loc');
+assert.equal(summaryLoc.readUInt32LE(10),summaries.length+2);
+assert(summaryLoc.includes(Buffer.from('Гномы · %+n% к стоимости строительства','utf16le')));
 assert(stat.some(r=>r.effect==='codex_epr_cavalry_upkeep'&&r.unit_set==='codex_epr_cavalry'&&r.bonus_value_id==='upkeep_mod'));
 assert(stat.some(r=>r.effect==='codex_epr_large_mass'&&r.unit_set==='codex_epr_large'&&r.bonus_value_id==='unit_mass_percentage_mod'));
 assert(rewards('effect_bonus_value_attrition_record_junctions').some(r=>r.effect==='codex_epr_vampire_immunity'&&r.attrition_record==='vampire_territory'&&r.bonus_value_id==='immunity'));

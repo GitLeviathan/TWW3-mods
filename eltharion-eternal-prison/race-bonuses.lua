@@ -1,5 +1,6 @@
 local M = {}
 local faction_bundle = "codex_epr_racial_rewards"
+local summary_bundle = "codex_epr_reward_summary"
 local movement_bundle = "codex_epr_victory_movement"
 local winds_bundle = "codex_epr_winds_cap"
 local winds_resource = "wh3_main_winds_of_magic"
@@ -21,7 +22,7 @@ end
 
 function M.new(cm, core, collection, state, catalog, definitions, faction_key, changed, personal)
     local controller = {}
-    local last_signature, revealed
+    local last_signature, last_summary, revealed
     local enabled = {}
     local rules = {}
     local winds_percent = 0
@@ -142,7 +143,7 @@ function M.new(cm, core, collection, state, catalog, definitions, faction_key, c
     function controller.refresh()
         local faction = cm:get_faction(faction_key)
         if not faction then return end
-        local effects, keys = {}, {}
+        local effects, keys, summary = {}, {}, {}
         enabled, winds_percent = {}, 0
         local function add(effect, amount)
             if not effect then return end
@@ -159,11 +160,14 @@ function M.new(cm, core, collection, state, catalog, definitions, faction_key, c
             if count > 0 then
                 local data = definitions[race]
                 for i, effect in ipairs(data.base) do
-                    add(effect, collection.bonus_value(data, i, count, total))
+                    local amount = collection.bonus_value(data, i, count, total)
+                    add(effect, amount)
+                    if data.hud_base then summary[#summary+1] = {key=data.hud_base[i],value=amount} end
                 end
                 if complete then
                     for _, effect in ipairs(data.full or {}) do add(effect, effect.value) end
                     if data.scripted then enabled[data.scripted] = true end
+                    if data.hud_full then summary[#summary+1] = {key=data.hud_full,value=1} end
                 end
             end
         end
@@ -189,6 +193,21 @@ function M.new(cm, core, collection, state, catalog, definitions, faction_key, c
                 cm:remove_effect_bundle(faction_bundle, faction_key)
             end
             last_signature = signature
+        end
+        local summary_parts = {}
+        for i, effect in ipairs(summary) do summary_parts[i] = effect.key .. "=" .. effect.value end
+        local summary_signature = table.concat(summary_parts, ";")
+        if summary_signature ~= last_summary then
+            if #summary > 0 then
+                local bundle = new_bundle(cm, summary_bundle, 0)
+                for _, effect in ipairs(summary) do
+                    bundle:add_effect(effect.key, "faction_to_faction_own", effect.value)
+                end
+                cm:apply_custom_effect_bundle_to_faction(bundle, faction)
+            elseif faction:has_effect_bundle(summary_bundle) then
+                cm:remove_effect_bundle(summary_bundle, faction_key)
+            end
+            last_summary = summary_signature
         end
         refresh_winds(faction)
         refresh_vanguard(faction)
