@@ -1,4 +1,11 @@
 {
+  "scripted_objectives": {
+    "version": 2,
+    "fields": [
+      ["key","StringU8"],
+      ["icon_path","OptionalStringU8"]
+    ]
+  },
   "battle_set_pieces": {
     "version": 0,
     "fields": [

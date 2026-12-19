@@ -3,9 +3,12 @@ import path from 'node:path';
 import {decode, encode, index} from './data.mjs';
 import {encodeLocalisation} from './bonus-effects.mjs';
 import {interceptionHomes} from './interception-homes.mjs';
+import {interceptionText} from './interception-text.mjs';
 
 const script = 'script/battle/quest_battles/codex_epr/interception.lua';
 const factor = 'codex_epr_interception';
+const objective = 'codex_epr_interception_defeat_escort';
+const orders = 'Выберите армию Иврессе и бесплатно телепортируйте её к месту перехвата. Победа отправит лорда в постоянную камеру и откроет его бонусы.';
 const prince = 'wh3_main_dae_daemon_prince';
 const infantry = ['melee_infantry', 'monstrous_infantry'];
 const ranged = ['missile_infantry', 'missile_cavalry', 'warmachine'];
@@ -37,6 +40,7 @@ export function writeInterceptions(game, asset, catalog, data, battleScript) {
     output.get(table).push(row);
   };
   const missions = read('missions');
+  const missionImages = new Set(missions.map(row => row.ui_image));
   const pieces = read('battle_set_pieces');
   const armies = read('battle_set_piece_armies');
   const characters = read('battle_set_piece_armies_characters');
@@ -54,7 +58,8 @@ export function writeInterceptions(game, asset, catalog, data, battleScript) {
     [`pooled_resource_factors_display_name_negative_${factor}`,'Розыск легендарных лордов'],
     [`pooled_resource_factors_display_name_positive_${factor}`,'Возврат припасов за розыск'],
     ['codex_epr_interception_title','Перехват'],
-    ['codex_epr_interception_description','Стражи выследили беглого лорда. Выберите армию Иврессе и бесплатно телепортируйте её к месту перехвата. Победа отправит лорда в постоянную камеру Атель Тамары.'],
+    ['codex_epr_interception_description',orders],
+    [`scripted_objectives_localised_text_${objective}`,'Разгромите отряд беглого лорда.'],
   ];
   const definitions = {};
   const questFactions = [...data.factions.values()].filter(row => row.is_quest_faction && /_qb\d*$/.test(row.key));
@@ -63,6 +68,14 @@ export function writeInterceptions(game, asset, catalog, data, battleScript) {
     const home = interceptionHomes[record.key];
     if (!home) continue;
     const [faction,startpos,x,y] = home;
+    const text = interceptionText[record.key];
+    assert(text?.length===3 && text.every(value => value.trim()), `Missing quest briefing for ${record.key}`);
+    const [title,briefing,report] = text;
+    const fields = {
+      localised_title:`Перехват · ${title}`,
+      localised_description:`${briefing}\n\n${orders}`,
+      localised_mission_completed_text:report,
+    };
     const owner = data.factions.get(faction);
     assert(owner && !owner.is_quest_faction, `Invalid interception home for ${record.key}`);
     const leader = characters.find(row => row.character_name === record.unit && row.agent_type === 'general') ??
@@ -70,6 +83,7 @@ export function writeInterceptions(game, asset, catalog, data, battleScript) {
       (record.key === prince ? princeDetails : null);
     assert(leader, `Missing battle general ${record.key}`);
     const key = `codex_epr_intercept_${startpos}`;
+    for (const [field,value] of Object.entries(fields)) locales.push([`missions_${field}_${key}`,value]);
     const enemy = key+'_enemy';
     const general = key+'_lord';
     const isEligibleUnit = row => row && !row.is_naval && !row.is_renown &&
@@ -90,9 +104,9 @@ export function writeInterceptions(game, asset, catalog, data, battleScript) {
     });
     add('missions',{
       ...quest, key, set_piece_battle:key, location_x:x, location_y:y, quest_character:null,
-      localised_title:`{{tr:codex_epr_interception_title}} · {{tr:${record.name_key}}}`,
-      localised_description:'{{tr:codex_epr_interception_description}}', localised_mission_completed_text:'',
-      can_be_manually_cancelled:false,
+      ...fields, can_be_manually_cancelled:false,
+      ui_image:[`${record.race.match(/_sc_([a-z]+)_/)?.[1]}/generic`, 'hef/generic']
+        .find(image => missionImages.has(image)) ?? quest.ui_image,
     });
     add('battle_set_piece_armies',{...player,army_name:key+'_player'});
     add('battle_set_piece_armies',{
@@ -123,6 +137,7 @@ export function writeInterceptions(game, asset, catalog, data, battleScript) {
       subtypes:subtypes.filter(subtype => data.agent_subtypes.has(subtype))};
   }
   add('pooled_resource_factors',{key:factor,is_hidden:false});
+  add('scripted_objectives',{key:objective,icon_path:null});
   add('pooled_resource_factor_junctions',{
     ...read('pooled_resource_factor_junctions').find(row => row.unique_id === 'wardens_supply_missions'),
     unique_id:factor,factor,

@@ -5,10 +5,11 @@ import {readFileSync} from 'node:fs';
 import {readEntry} from '../mod-tools/pack.mjs';
 import {decode,index} from './data.mjs';
 import {lordRewards} from './lord-bonus-data.mjs';
+import {interceptionText} from './interception-text.mjs';
 const root=new URL('./',import.meta.url);
 const file=new URL('eltharion_eternal_prison.pack',root);
 const manifest=JSON.parse(readFileSync(new URL('.build-cache/manifest.json',root)));
-assert.equal(manifest.version,'0.1.0-test.21');
+assert.equal(manifest.version,'0.1.0-test.22');
 assert(!manifest.entries.some(n=>n.endsWith('\\tabs.twui.xml')),'top navigation tabs must be absent');
 assert(!manifest.entries.some(n=>n.endsWith('\\open.twui.xml')),'standalone launcher must be absent');
 assert(!manifest.entries.includes('ui\\campaign ui\\dungeon_of_athel_tamarha.twui.xml'),'native prison layout must not be overwritten');
@@ -46,13 +47,42 @@ const generals=interceptionTable('battle_set_piece_armies_characters');
 const armyGenerals=interceptionTable('battle_set_piece_armies_characters_junctions');
 const escorts=interceptionTable('battle_set_piece_armies_units');
 const armyEscorts=interceptionTable('battle_set_piece_armies_units_junctions');
+const objective=interceptionTable('scripted_objectives')[0];
+const questLoc=readEntry(file,'text\\db\\codex_epr_interception.loc');
+const questText=new Map();
+let locOffset=14;
+function readLocField(){
+    const length=questLoc.readUInt16LE(locOffset);
+    locOffset+=2;
+    const value=questLoc.toString('utf16le',locOffset,locOffset+length*2);
+    locOffset+=length*2;
+    return value;
+}
+for(let i=0;i<questLoc.readUInt32LE(10);i++){
+    const key=readLocField();
+    assert(!questText.has(key));
+    questText.set(key,readLocField());
+    locOffset++; // tooltip flag
+}
+assert.equal(locOffset,questLoc.length);
+assert(questText.get(`scripted_objectives_localised_text_${objective.key}`));
+assert.deepEqual(Object.keys(interceptionText).sort(),Object.keys(manifest.interceptions).sort());
 assert.equal(missions.length,112);
 assert.equal(new Set(missions.map(r=>r.key)).size,missions.length);
+for(const field of ['localised_title','localised_description','localised_mission_completed_text']){
+    assert.equal(new Set(missions.map(r=>r[field])).size,missions.length,`Repeated quest field ${field}`);
+    for(const mission of missions){
+        assert(mission[field] && questText.get(`missions_${field}_${mission.key}`)===mission[field],`Missing ${field} for ${mission.key}`);
+    }
+}
 assert.equal(manifest.interceptions.wh3_main_sla_nkari.faction,'wh3_main_sla_seducers_of_slaanesh');
 for (const [subtype,record] of Object.entries(manifest.interceptions)) {
     const mission=missions.find(r=>r.key===record.mission);
     assert(mission?.mission_type==='FIGHT_SET_PIECE_BATTLE' && mission.quest_mission &&
         mission.quest_character===null && !mission.can_be_manually_cancelled && mission.location_x>0 && mission.location_y>0);
+    const [title,briefing,report]=interceptionText[subtype];
+    assert(mission.localised_title.endsWith(title) && mission.localised_description.startsWith(briefing));
+    assert.equal(mission.localised_mission_completed_text,report);
     const battle=battles.find(r=>r.battle_name===mission.set_piece_battle);
     assert(battle?.teleport_cost===0 && !battle.can_autoresolve_in_campaign);
     const battleArmyNames=new Set(battleArmies.filter(r=>r.battle_name===battle.battle_name).map(r=>r.army_name));
@@ -67,7 +97,8 @@ for (const [subtype,record] of Object.entries(manifest.interceptions)) {
     const units=armyEscorts.filter(r=>r.army_name===enemy.army_name);
     assert(units.every(r=>escorts.some(e=>e.unit_name===r.unit_name)));
     assert.equal(units.reduce((sum,r)=>sum+r.number_of_unit,0),10);
-    assert(readEntry(file,battle.battle_script.replaceAll('/','\\')).length>20);
+    const battleScript=readEntry(file,battle.battle_script.replaceAll('/','\\')).toString('utf8');
+    assert(battleScript.includes(objective.key) && battleScript.includes('complete_objective_on_message'));
 }
 assert(interceptionTable('pooled_resource_factor_junctions').some(r=>r.resource==='wardens_supply' && r.factor==='codex_epr_interception'));
 assert(!packaged.some(entry=>/\\(?:bonus_hud|bonus_popup|hud_campaign_resource_bar_default)\.twui\.xml$/.test(entry.name)));
