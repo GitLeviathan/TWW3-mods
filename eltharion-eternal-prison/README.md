@@ -1,4 +1,4 @@
-# Элтарион: вечная тюрьма — 0.1.0-test.23
+# Элтарион: вечная тюрьма — test.23
 
 ## Обновление test.23 — 90% захвата при авторасчёте
 
@@ -170,7 +170,7 @@ python eltharion-eternal-prison/verify.py --package
 
 Для Python требуется Lupa с Lua 5.1; путь задаётся `TWW3_LUPA_PATH`. Локальный runtime расположен в `D:/ChatGPT/TWW3/tools/python-runtime/python.exe`, библиотека — в `D:/ChatGPT/TWW3/tools/lua313`.
 
-Схема нужных DB-версий находится в `db-schema.json`. Сборка прекращается при несовпадении версии базовых таблиц. Фрагменты сторонних модов с неподдерживаемой версией отмечаются в предупреждениях. Манифест с SHA-256, составом каталога и активными модами записывается в `.build-cache/manifest.json`; пакеты и кеш не входят в Git.
+Схема нужных DB-версий находится в `db-schema.json`. Сборка прекращается при несовпадении версии базовых таблиц. Фрагменты сторонних модов с неподдерживаемой версией отмечаются в предупреждениях. Манифест с номером сборки в формате `test.N`, SHA-256, составом каталога и активными модами записывается в `.build-cache/manifest.json`. Пакеты и кеш остаются локальными.
 
 Источники API: [действия тюрьмы, блокировка найма и ранение](https://chadvandy.github.io/tw_modding_resources/WH3/campaign/episodic_scripting.html), [интерфейсы персонажей и события](https://chadvandy.github.io/tw_modding_resources/WH3/scripting_doc.html). Базовое действие тюрьмы и признаки лордов сверены с установленным `db.pack`.
 Вложение разделов использует проверенный параметр parent у [core:get_or_create_component](https://chadvandy.github.io/tw_modding_resources/WH3/campaign/core.html#function:core:get_or_create_component). Исходная `dungeon_of_athel_tamarha.twui.xml` читается только для проверки структуры и не заменяется пакетом. При несовместимой структуре окна мод не создаёт запасное плавающее окно.
