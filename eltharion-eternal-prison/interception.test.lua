@@ -105,8 +105,12 @@ local function family(owner,subtype,cqi)
     return member,details
 end
 local state,search=boot()
+assert(not search.can_search(key))
 assert(not search.start(key) and stock==8)
 home.dead,talons.dead=true,true
+stock=4
+assert(search.can_search(key) and search.status(key)=="supplies")
+stock=8
 native[key]=true
 assert(not search.start(key) and stock==8)
 native[key]=nil
@@ -116,6 +120,7 @@ paid=true
 assert(search.start(key) and stock==3 and collection.occupied(state)==1)
 assert(search.status(key)=="tracking" and state.search.due==12)
 assert(search.status(second)=="busy" and not search.start(second))
+assert(search.can_search(second),"An active search must not hide other eligible lords")
 assert(not collection.reserve(state,{key=second,race="dark_elves"}))
 turn=11
 fire("FactionTurnStart",context(mission));tick()
@@ -148,6 +153,7 @@ fire("MissionSucceeded",context(mission))
 fire("MissionSucceeded",context(mission))
 assert(collection.count(state)==1 and collection.occupied(state)==1 and locks==1 and stock==3)
 assert(state.prisoners[key].faction=="seducers" and state.prisoners[key].startpos==definitions[key].startpos)
+assert(not search.can_search(key))
 
 state,search=boot()
 stock=8

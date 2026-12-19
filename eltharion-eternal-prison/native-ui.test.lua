@@ -63,7 +63,7 @@ local core={get_ui_root=function()return root end,
         local panel=component(id,parent,is_tabs and 120 or compact and 980 or 1100,is_tabs and 120 or compact and 552 or 672)
         if is_tabs then component('epr_section_collection',panel)
         else
-            for _,part in ipairs({'title','capacity','back','buy','confirm_buy','cancel_buy','race_previous','race','race_next','all','captured','native','bonuses','progress','page','previous','next','feedback','disclosure','selected_name','selected_race','selected_status','selected_rule','selected_bonus','transfer','bonus_title','bonus_current','bonus_reward','bonus_filter','empty_roster','selected_race_count'})do component('epr_'..part,panel)end
+            for _,part in ipairs({'title','capacity','back','buy','confirm_buy','cancel_buy','race_previous','race','race_next','all','captured','native','search','bonuses','progress','page','previous','next','feedback','disclosure','selected_name','selected_race','selected_status','selected_rule','selected_bonus','transfer','bonus_title','bonus_current','bonus_reward','bonus_filter','empty_roster','selected_race_count'})do component('epr_'..part,panel)end
             component('epr_selected_portrait',component('epr_selected_portrait_mask',panel))
             for i=1,8 do
                 for _,part in ipairs({'card','name','status','race_pick'})do component('epr_'..part..i,panel)end
@@ -88,8 +88,9 @@ local function native_window(id)
 end
 local transferred
 local controller={status='',busy={},native_prisoners=function()return {a={}}end,transfer=function(key)transferred=key;return true end}
-local search_state,started
+local search_state,started,eligible
 local search={status=function(key)if key=="b" then return search_state,2 end end,
+    can_search=function()return eligible==true end,
     start=function(key)started=key end}
 local ui=U.new(cm,core,c,state,cat,controller,function()end,B,bonuses,nil,search)
 ui.install();eq(created,0);ui.click('epr_buy');eq(paid,0)
@@ -138,6 +139,23 @@ search_state='ready';ui.render()
 eq(page.children.epr_selected_status.text,'Перехват доступен в журнале заданий.')
 eq(page.children.epr_transfer.enabled,false)
 assert(page.children.epr_transfer.tip:find('армию Иврессе',1,true))
+eligible=true
+local before=paid
+ui.click('epr_search')
+eq(page.children.epr_search.text,'Розыск');eq(page.children.epr_search:CurrentState(),'selected')
+eq(ui.race,'');eq(ui.selected,'b');eq(page.children.epr_progress.text,'Целей: 1')
+eq(page.children.epr_status1.text,'Цель розыска')
+local native_prisoners=controller.native_prisoners
+controller.native_prisoners=function()return {}end
+state.search={key='b',phase='ready'}
+ui.render()
+eq(page.children.epr_name1.text,'B');eq(page.children.epr_status1.text,'Перехват')
+eq(page.children.epr_name2.text,'A');eq(page.children.epr_progress.text,'Целей: 2')
+state.search=nil;eligible=false;controller.native_prisoners=native_prisoners
+ui.render()
+eq(page.children.epr_empty_roster.visible,true);eq(page.children.epr_progress.text,'Целей: 0')
+eq(paid,before);eq(started,'b')
+ui.click('epr_all')
 search_state=nil
 ui.click('epr_race_pick3');eq(ui.race,'r1');eq(ui.selected,'a')
 ui.click('epr_captured');eq(page.children.epr_empty_roster.visible,true);eq(page.children.epr_portrait1_mask.visible,false)

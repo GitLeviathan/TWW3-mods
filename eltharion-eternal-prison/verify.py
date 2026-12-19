@@ -64,7 +64,15 @@ if "--package" in sys.argv:
                         assert clip_art.get('imagepath').endswith('athel_tamarha_portrait_mask.png')
                         child = local_tree.find(f'./epr_{portrait}_mask/epr_{portrait}')
                         assert child is not None and child.get('this') == by_id[f'epr_{portrait}'].get('this')
-                    for key in ('all', 'captured', 'native', 'bonuses', 'transfer', 'previous', 'next', 'buy', 'confirm_buy', 'cancel_buy'):
+                    nav = ('all', 'captured', 'native', 'search', 'bonuses')
+                    spans = []
+                    for key in nav:
+                        element = by_id[f'epr_{key}']
+                        x, y = map(float, element.get('offset').split(','))
+                        spans.append((x, x + int(element.find('./states/active').get('width')), y))
+                    assert all(current[1] < following[0] and current[2] == following[2]
+                               for current, following in zip(spans, spans[1:])), 'Navigation tabs overlap or are misaligned'
+                    for key in (*nav, 'transfer', 'previous', 'next', 'buy', 'confirm_buy', 'cancel_buy'):
                         for state in by_id[f'epr_{key}'].find('states'):
                             label = state.find('component_text')
                             art = state.find('./imagemetrics/image')

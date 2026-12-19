@@ -121,17 +121,27 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
                 and desired_layout(host)==layout_kind then return host end
         end
     end
-    function self.rows()
-        local native=controller.native_prisoners()
+    function self.rows(native)
+        native=native or controller.native_prisoners()
+        local searching=state.search and state.search.key
+        local show_search=self.tab=="search"
         local rows={}
         for key,record in pairs(catalog)do
             if (self.race=="" or self.race==record.race)
                 and (self.tab=="all" or self.tab=="captured" and state.prisoners[key]
-                    or self.tab=="native" and native[key] and not state.prisoners[key]) then
+                    or self.tab=="native" and native[key] and not state.prisoners[key]
+                    or show_search and search and not native[key] and (key==searching or search.can_search(key))) then
                 rows[#rows+1]=record
             end
         end
-        table.sort(rows,function(a,b)return name(a)==name(b) and a.key<b.key or name(a)<name(b)end)
+        table.sort(rows,function(a,b)
+            if show_search and searching then
+                if a.key==searching then return b.key~=searching end
+                if b.key==searching then return false end
+            end
+            local left,right=name(a),name(b)
+            return left==right and a.key<b.key or left<right
+        end)
         return rows
     end
     function self.render()
@@ -150,6 +160,7 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
         button("all","Все лорды"..count,true,self.tab=="all")
         button("captured","Постоянные узники"..count,true,self.tab=="captured")
         button("native","Обычная тюрьма",true,self.tab=="native")
+        button("search","Розыск",search~=nil,self.tab=="search")
         button("bonuses","Бонусы",true,show_bonuses)
         text("title","Легендарные узники")
         local treasury=cm:get_faction("wh2_main_hef_yvresse"):treasury()
@@ -166,10 +177,10 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
             bonus.render(control,text,button)
             return
         end
-        local rows=self.rows()
+        local native=controller.native_prisoners()
+        local rows=self.rows(native)
         local last=math.max(1,math.ceil(#rows/per_page))
         self.page=math.min(self.page,last)
-        local native=controller.native_prisoners()
         local active=player_turn()
         if not races_sorted then
             local names={}
@@ -211,14 +222,17 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
         button("next","Далее",self.page<last)
         text("feedback",purchase_quote and string.format("Сейчас камер %d, после покупки будет %d. Остаток в казне %d монет.",
             state.chambers,state.chambers+1,math.max(0,treasury-purchase_quote)) or controller.status or "")
-        if self.race~="" then
+        if self.tab=="search" then
+            text("progress","Целей: "..#rows)
+        elseif self.race~="" then
             local k,n,complete=collection.progress(state,catalog,self.race)
             text("progress",string.format("Поймано: %d / %d%s",k,n,complete and " · Собрана!" or ""))
         else
             text("progress","Поймано: "..caught.." / "..total)
         end
         visible("empty_roster",#rows==0)
-        text("empty_roster",self.tab=="all" and "В этой коллекции пока нет лордов." or "Здесь пока нет узников.")
+        text("empty_roster",self.tab=="search" and "Здесь пока нет целей для розыска."
+            or self.tab=="all" and "В этой коллекции пока нет лордов." or "Здесь пока нет узников.")
         page_rows={}
         local selected_on_page=false
         for i=1,per_page do
@@ -241,8 +255,9 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
                 end
                 text("status"..i,state.prisoners[row.key] and "В вечном заточении" or controller.busy[row.key] and "Переводится…"
                     or state.pending[row.key] and "Перевод не завершён" or native[row.key] and "В обычной тюрьме"
-                    or state.search and state.search.key==row.key and (state.search.phase=="ready" and "Перехват" or "В розыске")
-                    or "Ещё не пойман")
+                    or state.search and state.search.key==row.key and
+                        (state.search.phase=="ready" and "Перехват" or state.search.phase=="retry" and "Повтор через ход" or "В розыске")
+                    or self.tab=="search" and "Цель розыска" or "Ещё не пойман")
                 local portrait=control("portrait"..i)
                 if portrait then portrait:SetImagePath(row.portrait or silhouette)end
             end
@@ -446,6 +461,8 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
             self.tab="bonuses"
             purchase_quote=nil
             bonus.select(action=="selected_bonus" and catalog[self.selected].race or nil)
+        elseif action=="search" and search and self.tab~="search" then
+            self.tab,self.page,self.race,self.race_page,self.selected="search",1,"",1,state.search and state.search.key
         elseif action=="all" or action=="captured" or action=="native" then
             self.tab,self.page=action,1
         elseif self.tab=="bonuses" then

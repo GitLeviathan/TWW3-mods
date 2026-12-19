@@ -82,11 +82,14 @@ function M.new(cm,core,collection,state,catalog,definitions,adapter,controller,c
         local stock=warden():pooled_resource_manager():resource(resource)
         return valid(stock) and stock:value() or 0
     end
+    function self.can_search(key)
+        return not state.prisoners[key] and not state.pending[key] and not unavailable(key)
+    end
     function self.status(key)
         if state.search and state.search.key==key then
             return state.search.phase,math.max(0,state.search.due-cm:turn_number())
         end
-        if state.prisoners[key] or state.pending[key] or unavailable(key) then return end
+        if not self.can_search(key) then return end
         if state.search then return "busy" end
         if collection.occupied(state)>=state.chambers then return "full" end
         if supplies()<M.cost then return "supplies" end
@@ -113,8 +116,7 @@ function M.new(cm,core,collection,state,catalog,definitions,adapter,controller,c
     end
     local function target_available()
         local search=state.search
-        return search and not unavailable(search.key) and not state.prisoners[search.key]
-            and not state.pending[search.key] and not controller.native_prisoners()[search.key]
+        return search and self.can_search(search.key) and not controller.native_prisoners()[search.key]
     end
     function self.start(key)
         if not warden():is_factions_turn() then return false end
