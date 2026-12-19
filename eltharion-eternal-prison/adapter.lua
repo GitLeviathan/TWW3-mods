@@ -13,8 +13,9 @@ local function canonical(key)
 end
 
 function M.new(cm,core,collection,state,catalog,changed)
-    local self={state=state,catalog=catalog,status="",busy={},wounding={}}
+    local self={state=state,catalog=catalog,status="",busy={}}
     local tracked_battle
+    local lock_turn,locked_characters
     changed=changed or function()end
     local function log(message)
         if out then out("ELTHARION_PRISON|"..message) end
@@ -24,6 +25,18 @@ function M.new(cm,core,collection,state,catalog,changed)
         changed()
     end
     local function warden()return cm:get_faction(M.faction)end
+    local function lock_recruitment(startpos,faction_key)
+        if not startpos or startpos=="" or not faction_key or faction_key=="" then return end
+        local turn=cm:turn_number()
+        if lock_turn~=turn then
+            lock_turn=turn
+            locked_characters={}
+        end
+        local key=faction_key..":"..startpos
+        if locked_characters[key] then return end
+        locked_characters[key]=true
+        cm:lock_starting_character_recruitment(startpos,faction_key)
+    end
     local function native_contains(fm_cqi)
         local faction=warden()
         if not valid(faction) then return nil end
@@ -74,38 +87,34 @@ function M.new(cm,core,collection,state,catalog,changed)
         if not record then return end
         local details=character:character_details()
         local faction=character:faction()
-        local startpos=details:start_pos_key()
-        if valid(faction) and type(startpos)=="string" and startpos~="" then
-            cm:lock_starting_character_recruitment(startpos,faction:name())
-        end
         local fm=character:family_member()
-        local previous_fm,previous_cqi=record.fm,record.cqi
         if valid(fm) then record.fm=fm:command_queue_index() end
         record.cqi=character:command_queue_index()
-        local new_identity=previous_fm~=record.fm or previous_cqi~=record.cqi
-        if not self.wounding[key] and (not record.secured or new_identity or not character:is_wounded()) then
-            -- A recreated character can already be briefly wounded. Its old
-            -- incarnation's secured flag must not skip the long hold. An own
-            -- wound can also recreate the CQI, so suppress the resulting event
-            -- chain until the post-wound identity has been recorded.
-            self.wounding[key]=true
+
+        if valid(faction) then lock_recruitment(details:start_pos_key(),faction:name()) end
+        local turn=cm:turn_number()
+        if record.wound_turn==turn or (record.secured and character:is_wounded()) then return end
+
+        -- A wound can recreate the character after the scripted callback has
+        -- completed. Remember the attempt by prisoner and turn, independent of CQI.
+        record.wound_turn=turn
+        local cqi=record.cqi
+        local ok,problem=pcall(function()cm:wound_character("character_cqi:"..cqi,M.turns)end)
+        if not ok then
+            record.secured=false
+            log("wound_error|"..key.."|"..tostring(problem))
+        else
             record.secured=true
-            local ok,problem=pcall(function()cm:wound_character("character_cqi:"..record.cqi,M.turns)end)
-            if not ok then
-                self.wounding[key]=nil;record.secured=false
-                log("wound_error|"..key.."|"..tostring(problem));return
-            end
-            cm:callback(function()
-                self.wounding[key]=nil
-                local current_fm=record.fm and cm:get_family_member_by_cqi(record.fm)
-                if valid(current_fm)then
-                    local current=current_fm:character()
-                    if valid(current) and key_of(current)==key then record.cqi=current:command_queue_index()end
-                end
-                notify()
-            end,0.2)
-            log("protected|"..key.."|cqi="..record.cqi)
+            log("protected|"..key.."|cqi="..cqi)
         end
+        cm:callback(function()
+            local current_fm=record.fm and cm:get_family_member_by_cqi(record.fm)
+            if valid(current_fm) then
+                local current=current_fm:character()
+                if key_of(current)==key then record.cqi=current:command_queue_index() end
+            end
+            notify()
+        end,0.2)
     end
     local function find_record_character(record)
         if not record.fm then return nil end
@@ -118,9 +127,7 @@ function M.new(cm,core,collection,state,catalog,changed)
     local function protect_record(record)
         -- Reapply the known starting-character lock even if the original
         -- character/faction has disappeared. Never delete its collection record.
-        if record.startpos and record.startpos~="" and record.faction and record.faction~="" then
-            cm:lock_starting_character_recruitment(record.startpos,record.faction)
-        end
+        lock_recruitment(record.startpos,record.faction)
         local character=find_record_character(record)
         if character then self.protect(character) end
     end
@@ -302,7 +309,9 @@ function M.new(cm,core,collection,state,catalog,changed)
                 if key and state.prisoners[key] then
                     -- The event may occur while the engine is still creating
                     -- the character. Resolve its stable FM after the event.
-                    local id=character:family_member():command_queue_index()
+                    local member=character:family_member()
+                    if not valid(member) then return end
+                    local id=member:command_queue_index()
                     cm:callback(function()
                         local fm=cm:get_family_member_by_cqi(id)
                         if valid(fm) then self.protect(fm:character()) end
@@ -313,8 +322,9 @@ function M.new(cm,core,collection,state,catalog,changed)
         core:add_listener("codex_ep_pool","ScriptEventNewCharacterEnteredRecruitmentPool",true,safe(function(ctx)
             local details=ctx:character_details()
             local record=state.prisoners[canonical(details:character_subtype_key())]
-            if record and details:start_pos_key()~="" then
-                cm:lock_starting_character_recruitment(details:start_pos_key(),details:faction():name())
+            if record then
+                local faction=details:faction()
+                if valid(faction) then lock_recruitment(details:start_pos_key(),faction:name()) end
             end
         end),true)
         core:add_listener("codex_ep_turn","FactionTurnStart",true,safe(function(ctx)

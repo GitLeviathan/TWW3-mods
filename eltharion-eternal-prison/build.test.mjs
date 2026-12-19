@@ -8,7 +8,7 @@ import {lordRewards} from './lord-bonus-data.mjs';
 const root=new URL('./',import.meta.url);
 const file=new URL('eltharion_eternal_prison.pack',root);
 const manifest=JSON.parse(readFileSync(new URL('.build-cache/manifest.json',root)));
-assert.equal(manifest.version,'0.1.0-test.16');
+assert.equal(manifest.version,'0.1.0-test.17');
 assert(!manifest.entries.some(n=>n.endsWith('\\tabs.twui.xml')),'top navigation tabs must be absent');
 assert(!manifest.entries.some(n=>n.endsWith('\\open.twui.xml')),'standalone launcher must be absent');
 assert(!manifest.entries.includes('ui\\campaign ui\\dungeon_of_athel_tamarha.twui.xml'),'native prison layout must not be overwritten');

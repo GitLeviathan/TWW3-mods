@@ -10,6 +10,7 @@ end
 local function fixture(mode)
     local world,held,callbacks,events,locks,wounds={},{},{},{},{},{}
     local now=0
+    local turn=9
     local inside_creation=false
     local current_cqi=41
     local battle={auto=true,fought=true,withdrawn=false,attacker=true,won=true,free=true,roll=50,rolls=0,captures=0}
@@ -30,7 +31,7 @@ local function fixture(mode)
         command_queue_index=function()return 17 end,character_details=function()return details end}
     world[1],held[1]=char,fm
     local cm={get_faction=function(_,key) return key=='wh2_main_hef_yvresse' and warden or faction end,
-        turn_number=function()return 9 end,callback=function(_,f,delay)
+        turn_number=function()return turn end,callback=function(_,f,delay)
             if (delay or 0)<=0 then f()else callbacks[#callbacks+1]={fn=f,at=now+delay}end
         end,
         get_family_member_by_cqi=function(_,id)if id==17 then return fm end end,
@@ -62,6 +63,12 @@ local function fixture(mode)
             if mode=='recreate_on_wound' then
                 current_cqi=current_cqi+1
                 events.CharacterCreated[2]({character=function()return char end})
+            elseif mode=='delayed_recreation' then
+                callbacks[#callbacks+1]={at=now+0.3,fn=function()
+                    current_cqi=current_cqi+1
+                    wounded=false
+                    events.CharacterCreated[2]({character=function()return char end})
+                end}
             end
         end,
         model=function()return {pending_battle=function()return {
@@ -82,9 +89,18 @@ local function fixture(mode)
     return {control=controller,state=state,char=char,fm=fm,details=details,held=held,
         world=world,flush=flush,locks=locks,wounds=wounds,events=events,faction=faction,battle=battle,
         imprison=function()cm:faction_imprison_character(warden,char)end,
+        next_turn=function()turn=turn+1 end,
         fire_creation=function()inside_creation=true;events.CharacterCreated[2]({character=function()return char end});inside_creation=false end}
 end
 local f=fixture()
+local looping=fixture('delayed_recreation')
+eq(looping.control.transfer('malekith'),true);looping.flush()
+eq(c.count(looping.state),1);eq(#looping.wounds,1);eq(#looping.locks,1)
+eq(looping.state.prisoners.malekith.cqi,42)
+eq(c.new(looping.state).prisoners.malekith.wound_turn,9)
+looping.next_turn();looping.control.reconcile();looping.flush()
+eq(#looping.wounds,2);eq(#looping.locks,2)
+
 eq(f.control.transfer('malekith'),true);f.flush()
 eq(c.count(f.state),1);eq(#f.held,0)
 eq(f.state.prisoners.malekith.fm,17)
@@ -101,6 +117,7 @@ f.fm.is_null_interface=function()return false end
 f.char.command_queue_index=function()return 99 end
 f.char.is_wounded=function()return false end
 f.world[1]=f.char
+f.next_turn()
 f.control.protect(f.char)
 eq(f.wounds[#f.wounds][1],'character_cqi:99')
 f=fixture('wounded');f.control.transfer('malekith');f.flush()
@@ -155,11 +172,13 @@ eq(#f.held,1) -- The release must run after the ImprisonmentEvent has returned.
 f.flush();eq(c.count(f.state),1)
 f=fixture();f.control.install_listeners();f.control.transfer('malekith');f.flush()
 f.char.command_queue_index=function()return 123 end;f.char.is_wounded=function()return false end
+f.next_turn()
 f.fire_creation();f.flush()
 eq(f.wounds[#f.wounds][1],'character_cqi:123')
 f=fixture();f.control.transfer('malekith');f.flush()
 f.char.command_queue_index=function()return 199 end;f.char.is_wounded=function()return true end
-f.control.protect(f.char);f.flush();eq(f.wounds[#f.wounds][1],'character_cqi:199')
+f.next_turn()
+f.control.protect(f.char);f.flush();eq(#f.wounds,1);eq(f.state.prisoners.malekith.cqi,199)
 f=fixture('recreate_on_wound');f.control.transfer('malekith');f.flush();eq(#f.wounds,1)
 print('adapter: transfer confirmation, custody, respawn, capacity and exclusions PASS')
 
