@@ -1,7 +1,7 @@
 -- The native prison UI assumes the stock action list. Use its RELEASE action.
 local M={faction="wh2_main_hef_yvresse",action="wh2_dlc15_prison_action_indoctrinate",turns=1000000}
--- With the stock 50% roll, an 80% retry after a miss gives a combined 90%.
-local autoresolve_retry_chance=80
+-- Once a target passes the campaign checks, the supplemental roll always passes.
+local autoresolve_retry_chance=100
 local transfer_timeout=2
 local available_cage="wh2_dlc15_bundle_wardens_cage"
 local autoresolve_listener="codex_ep_autoresolve_complete"
@@ -333,6 +333,22 @@ function M.new(cm,core,collection,state,catalog,changed)
             core:add_listener(autoresolve_listener,"BattleCompleted",true,safe(function()
                 complete_autoresolve(battle)
             end),false)
+        end),true)
+        core:add_listener("codex_ep_autoresolve_timing","CharacterCompletedBattle",true,safe(function(ctx)
+            local battle=tracked_battle
+            if not battle or battle.finished or battle.checked_early then return end
+            local result=ctx:pending_battle()
+            local commander=ctx:character()
+            if not valid(result) or not result:is_auto_resolved() or not valid(commander)
+                or not commander:won_battle() or commander:faction():name()~=M.faction then return end
+            battle.checked_early=true
+            -- Observe the first confirmed win while the engine is applying
+            -- battle results. Actual imprisonment still runs at BattleCompleted.
+            for _,target in ipairs(battle.targets)do
+                local enemy=cm:get_character_by_fm_cqi(target.fm)
+                local presence=not valid(enemy) and "missing" or enemy:is_wounded() and "wounded" or "present"
+                log("autoresolve|early_target|"..target.key.."|fm="..target.fm.."|"..presence)
+            end
         end),true)
         core:add_listener("codex_ep_autoresolve_rejected","ImprisonmentRejectionEvent",function(ctx)
             return tracked_battle and tracked_battle.request and ctx:faction():name()==M.faction

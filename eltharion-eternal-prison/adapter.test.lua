@@ -107,6 +107,16 @@ local function fixture(mode)
     return {control=controller,state=state,char=char,fm=fm,details=details,held=held,
         world=world,flush=flush,locks=locks,wounds=wounds,events=events,faction=faction,battle=battle,
         imprison=function()cm:faction_imprison_character(warden,char)end,
+        early_autoresolve=function()
+            events.CharacterCompletedBattle[2]({
+                pending_battle=function()return cm:model():pending_battle()end,
+                character=function()return {
+                    is_null_interface=function()return false end,
+                    won_battle=function()return battle.won end,
+                    faction=function()return warden end,
+                }end,
+            })
+        end,
         next_turn=function()turn=turn+1 end,
         fire_creation=function()inside_creation=true;events.CharacterCreated[2]({character=function()return char end});inside_creation=false end}
 end
@@ -213,17 +223,24 @@ local function complete(fixture)
     if attempt then attempt[2]()end
 end
 f=autoresolve()
-f.battle.roll=80
+f.battle.roll=100
 complete(f);complete(f)
 eq(f.battle.captures,1) -- The engine can remove the character before campaign timers fire.
 f.battle.target_exists=false
 f.flush()
 eq(f.battle.rolls,1);eq(f.battle.captures,1);eq(c.count(f.state),1)
 f=autoresolve()
-f.battle.roll=81
+local previous_out=out
+local early_logs={}
+out=function(message)early_logs[#early_logs+1]=message end
+f.early_autoresolve();f.early_autoresolve()
+eq(#early_logs,1);assert(early_logs[1]:find("early_target|malekith|fm=17|present",1,true))
+eq(f.battle.rolls,0);eq(f.battle.captures,0)
+out=previous_out
+f.battle.target_exists=false
 complete(f);f.flush()
-eq(f.battle.rolls,1);eq(f.battle.captures,0)
-assert(f.control.status:find('Бросок захвата не прошёл',1,true))
+eq(f.battle.rolls,0);eq(f.battle.captures,0)
+assert(f.control.status:find('Лорд недоступен',1,true))
 for _,field in ipairs({'auto','fought','attacker','won','withdrawn'})do
     f=autoresolve(function(setup)setup.battle[field]=field=='withdrawn'end)
     complete(f);f.flush()
@@ -246,7 +263,7 @@ local function ordinary_commander(setup)
     setup.details.character_subtype_key=function()return 'wh_main_vmp_master_necromancer'end
 end
 f=autoresolve(ordinary_commander)
-f.battle.roll=80
+f.battle.roll=100
 complete(f);f.flush()
 eq(f.battle.rolls,1);eq(f.battle.captures,1);eq(#f.held,1);eq(c.count(f.state),0)
 assert(f.control.status:find('Лорд пленён',1,true))
