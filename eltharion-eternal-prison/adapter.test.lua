@@ -241,9 +241,26 @@ f.imprison()
 complete(f)
 f.flush()
 eq(f.battle.rolls,0);eq(f.battle.captures,1);eq(c.count(f.state),1)
-f=autoresolve(function(setup)setup.details.is_unique=function()return false end end)
+local function ordinary_commander(setup)
+    setup.details.is_unique=function()return false end
+    setup.details.character_subtype_key=function()return 'wh_main_vmp_master_necromancer'end
+end
+f=autoresolve(ordinary_commander)
+f.battle.roll=80
+complete(f);f.flush()
+eq(f.battle.rolls,1);eq(f.battle.captures,1);eq(#f.held,1);eq(c.count(f.state),0)
+assert(f.control.status:find('Лорд пленён',1,true))
+f=autoresolve(function(setup)
+    setup.details.character_type=function()return false end
+end)
 complete(f);f.flush()
 eq(f.battle.rolls,0);eq(f.battle.captures,0)
+f=autoresolve(ordinary_commander)
+f.battle.target_exists=false;f.battle.owner_dead=true
+complete(f);f.flush()
+eq(f.battle.rolls,0);eq(f.battle.captures,0)
+assert(f.control.status:find('Фракция лорда погибла до пленения',1,true))
+assert(not f.control.status:find('Розыск',1,true))
 f=autoresolve()
 f.battle.target_exists=false
 complete(f);f.flush()

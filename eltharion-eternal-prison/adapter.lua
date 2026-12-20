@@ -53,6 +53,11 @@ function M.new(cm,core,collection,state,catalog,changed)
     local function key_of(character)
         if valid(character) then return canonical(character:character_details():character_subtype_key()) end
     end
+    local function general_key(character)
+        if not valid(character) then return end
+        local details=character:character_details()
+        if details:character_type("general") then return canonical(details:character_subtype_key()) end
+    end
     function self.native_prisoners()
         local result={}
         local faction=warden()
@@ -248,17 +253,22 @@ function M.new(cm,core,collection,state,catalog,changed)
                 or not cm:pending_battle_cache_faction_is_attacker(M.faction) then return end
             if battle.captured then report("native_capture");return end
             local night=result:night_battle()
-            local seen,fallen_faction=false,false
+            local seen,fallen_faction,searchable=false,false,false
             local faction=warden()
             if not valid(faction) then return end
             for _,target in ipairs(battle.targets)do
                 if not night or target.index==1 then
                     seen=true
+                    local historical_owner=cm:get_faction(target.faction)
+                    if valid(historical_owner) and historical_owner:is_dead() then
+                        fallen_faction=true
+                        searchable=searchable or target.legendary
+                    end
                     local enemy=cm:get_character_by_fm_cqi(target.fm)
-                    local owner=self.eligible(enemy) and enemy:faction()
-                    if valid(owner) and owner:is_dead() then fallen_faction=true end
+                    local is_target=general_key(enemy)==target.key
+                    local owner=is_target and enemy:faction()
                     if valid(owner) and owner:name()~=M.faction and not owner:is_dead()
-                        and key_of(enemy)==target.key and not state.prisoners[target.key] and not state.pending[target.key]
+                        and not state.prisoners[target.key] and not state.pending[target.key]
                         and not native_contains(target.fm) then
                         local prisoners=cm:model():prison_system():get_faction_prisoners(faction)
                         -- An empty native prison always has its first cell. For
@@ -286,7 +296,8 @@ function M.new(cm,core,collection,state,catalog,changed)
                 end
             end
             if fallen_faction then
-                report("faction_destroyed","Фракция лорда погибла. Его можно искать через вкладку «Розыск».")
+                report("faction_destroyed",searchable and "Фракция лорда погибла. Проверьте вкладку «Розыск»."
+                    or "Фракция лорда погибла до пленения.")
             elseif seen then
                 report("target_unavailable","Лорд недоступен для пленения после боя.")
             end
@@ -300,15 +311,22 @@ function M.new(cm,core,collection,state,catalog,changed)
                 local fm=cm:pending_battle_cache_get_defender_fm_cqi(i)
                 if type(fm)=="number" and fm>0 then
                     local enemy=cm:get_character_by_fm_cqi(fm)
-                    if self.eligible(enemy) then
-                        local key=key_of(enemy)
-                        if not state.prisoners[key] and not state.pending[key] then
-                            battle.targets[#battle.targets+1]={index=i,fm=fm,key=key}
+                    local key=general_key(enemy)
+                    if key and not state.prisoners[key] and not state.pending[key] then
+                        local owner=enemy:faction()
+                        if valid(owner) and owner:name()~=M.faction then
+                            battle.targets[#battle.targets+1]={
+                                index=i,fm=fm,key=key,faction=owner:name(),legendary=self.eligible(enemy),
+                            }
                         end
                     end
                 end
             end
             if #battle.targets==0 then return end
+            table.sort(battle.targets,function(a,b)
+                if a.legendary~=b.legendary then return a.legendary end
+                return a.index<b.index
+            end)
             tracked_battle=battle
             -- Register after the native listener, and use the same event while
             -- the beaten general can still be resolved by family member.
@@ -353,7 +371,9 @@ function M.new(cm,core,collection,state,catalog,changed)
             if not valid(member) then return end
             if tracked_battle then
                 local target=tracked_battle.request
-                if target and target.fm==member:command_queue_index() then report("captured|"..target.key)end
+                if target and target.fm==member:command_queue_index() then
+                    report("captured|"..target.key,"Лорд пленён.")
+                end
                 tracked_battle.captured=true
             end
             local character=member:character()
