@@ -10,6 +10,7 @@ local function list(items)
 end
 local saved,first,created,listeners,applied,summary,applied_force
 local callbacks,armies,held={},{},{}
+local grimgor_victory=false
 local function force(id,subtype)
     local army={subtype=subtype}
     function army:has_general()return self.subtype~=nil end
@@ -45,6 +46,10 @@ local function boot(multiplayer,faction)
         get_saved_value=function()return saved end,
         set_saved_value=function(_,key,value)assert(key=='codex_eltharion_eternal_prison_v1');saved=value end,
         get_faction=function()return yvresse end,
+        pending_battle_cache_faction_won_battle_against_unit=function(_,key,unit)
+            assert(key=='wh2_main_hef_yvresse' and unit=='wh_main_grn_cha_grimgor_ironhide')
+            return grimgor_victory
+        end,
         get_family_member_by_cqi=function()return {is_null_interface=function()return true end}end,
         create_new_custom_effect_bundle=function(_,key)
             return {key=key,is_null_interface=function()return false end,set_duration=function()end,
@@ -77,8 +82,8 @@ local function boot(multiplayer,faction)
     }
     core={add_listener=function(_,name,event,condition,callback)
             listeners[name]=event
-            callbacks[name]=function()
-                if condition==true or condition() then callback() end
+            callbacks[name]=function(context)
+                if condition==true or condition(context) then callback(context) end
             end
         end,
         get_or_create_component=function()created=created+1;return object end,
@@ -165,6 +170,32 @@ local zhatan='wh3_dlc23_chd_zhatan'
 saved.prisoners[zhatan]={race=saved.catalog[zhatan].race}
 boot(false,'wh2_main_hef_yvresse')
 assert(applied.codex_epr_mw_spire_recruit[2]==-8)
+local grimgor='wh_main_grn_grimgor_ironhide'
+local reflection='codex_epr_mw_faith_charge_reflection'
+local defence='codex_epr_mw_faith_charge_defense'
+local function battle(fought)
+    callbacks.codex_epr_grimgor_victory({model=function()
+        return {pending_battle=function()return {has_been_fought=function()return fought end}end}
+    end})
+end
+assert(listeners.codex_epr_grimgor_victory=='BattleCompleted')
+battle(true)
+grimgor_victory=true
+battle(false)
+assert(not saved.grimgor_defeated and not applied[reflection] and not applied[defence])
+battle(true)
+assert(saved.grimgor_defeated and not saved.prisoners[grimgor])
+assert(applied[reflection][1]=='faction_to_force_own' and applied[reflection][2]==1)
+assert(applied[defence][1]=='faction_to_force_own' and applied[defence][2]==1)
+local attack_before_capture=applied.codex_epr_mw_faith_attack and applied.codex_epr_mw_faith_attack[2] or 0
+boot(false,'wh2_main_hef_yvresse')
+assert(saved.grimgor_defeated and applied[reflection][2]==1 and applied[defence][2]==1)
+saved.grimgor_defeated=nil
+saved.prisoners[grimgor]={race=saved.catalog[grimgor].race}
+boot(false,'wh2_main_hef_yvresse')
+assert(saved.grimgor_defeated and applied[reflection][2]==1 and applied[defence][2]==1)
+assert(applied.codex_epr_mw_faith_attack[2]==attack_before_capture+5)
+assert(not applied.codex_epr_mw_wh2_dlc15_lord_passive_best_of_da_best)
 boot(true,'wh2_main_hef_yvresse');assert(created==0)
 boot(false,'wh2_main_hef_eataine');assert(created==0)
 print('campaign: packaged loader, persistent reload and faction/multiplayer scope PASS')

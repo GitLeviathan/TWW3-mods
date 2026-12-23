@@ -48,7 +48,10 @@ export const lordRewards = {
   wh_main_grn_azhag_the_slaughterer: {"unit":"faith","stat":"weapon","value":5,"label":"+5% к силе оружия"},
   wh_dlc06_grn_wurrzag_da_great_prophet: {"unit":"faith","stat":"physical","value":5,"label":"+5 п.п. к сопротивлению физическому урону"},
   wh3_dlc26_grn_gorbad_ironclaw: {"unit":"spire","stat":"morale","value":3,"label":"+3 к дисциплине"},
-  wh_main_grn_grimgor_ironhide: {"unit":"faith","stat":"attack","value":5,"label":"+5 к атаке в ближнем бою","special":{"unit":"faith","ability":"wh2_dlc15_lord_passive_best_of_da_best","label":"Лучшие из лучших"}},
+  wh_main_grn_grimgor_ironhide: {"unit":"faith","stat":"attack","value":5,"label":"+5 к атаке в ближнем бою","victoryAttributes":[
+    {"attribute":"charge_reflection","label":"Отражение натиска"},
+    {"attribute":"charge_defense","label":"Превосходная защита от натиска"},
+  ]},
   wh2_dlc15_grn_grom_the_paunch: {"unit":"faith","stat":"recruit","value":-8,"label":"−8% к стоимости найма"},
   wh_dlc06_grn_skarsnik: {"unit":"skyhawks","stat":"ammo","value":9,"label":"+9% к боезапасу"},
   wh_main_emp_balthasar_gelt: {"unit":"astaril","stat":"missile_ap","value":8,"label":"+8% к бронебойному урону при стрельбе"},

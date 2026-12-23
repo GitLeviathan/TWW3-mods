@@ -9,7 +9,7 @@ import {interceptionText} from './interception-text.mjs';
 const root=new URL('./',import.meta.url);
 const file=new URL('eltharion_eternal_prison.pack',root);
 const manifest=JSON.parse(readFileSync(new URL('.build-cache/manifest.json',root)));
-assert.equal(manifest.version,'test.27');
+assert.equal(manifest.version,'test.28');
 assert(!manifest.entries.some(n=>n.endsWith('\\tabs.twui.xml')),'top navigation tabs must be absent');
 assert(!manifest.entries.some(n=>n.endsWith('\\open.twui.xml')),'standalone launcher must be absent');
 assert(!manifest.entries.includes('ui\\campaign ui\\dungeon_of_athel_tamarha.twui.xml'),'native prison layout must not be overwritten');
@@ -145,18 +145,22 @@ assert.equal(lordRewards.wh2_dlc10_hef_alith_anar.value,15);
 assert.equal(lordRewards.wh3_dlc23_chd_zhatan.value,-8);
 assert(stat.some(r=>r.effect==='codex_epr_mw_all_experience'&&r.unit_set==='wh2_dlc15_mistwalkers'&&r.bonus_value_id==='xp_gain_rate_mod'));
 const abilities=rewards('unit_set_unit_ability_junctions').filter(r=>r.key.startsWith('codex_epr_mw_'));
-assert.equal(abilities.length,15);
-assert.equal(new Set(abilities.map(r=>r.unit_ability)).size,15);
+assert.equal(abilities.length,14);
+assert.equal(new Set(abilities.map(r=>r.unit_ability)).size,14);
+assert(!abilities.some(r=>r.unit_ability==='wh2_dlc15_lord_passive_best_of_da_best'));
 const targetSets=new Set(abilities.map(r=>r.unit_set));
 assert.equal(targetSets.size,5);
 for(const set of targetSets) {
-    assert.equal(abilities.filter(r=>r.unit_set===set).length,3);
+    assert.equal(abilities.filter(r=>r.unit_set===set).length,set==='codex_epr_mw_faith'?2:3);
     const records=rewards('unit_set_to_unit_junctions').filter(r=>r.unit_set===set);
     assert.equal(records.length,1);
     assert.match(records[0].unit_record,/^wh2_dlc15_hef_inf_mistwalkers_/);
 }
 assert(rewards('unit_set_unit_attribute_junctions').some(r=>
     r.key==='codex_epr_mw_faith_stalk'&&r.unit_set==='codex_epr_mw_faith'&&r.unit_attribute==='stalk'));
+assert.deepEqual(rewards('unit_set_unit_attribute_junctions')
+    .filter(r=>r.unit_set==='codex_epr_mw_faith'&&r.key.startsWith('codex_epr_mw_faith_charge_'))
+    .map(r=>r.unit_attribute).sort(),['charge_defense','charge_reflection']);
 assert.deepEqual(rewards('effect_bundles_to_effects_junctions').filter(r=>r.effect_bundle_key==='codex_epr_eltharion_vanguard'),[{
     effect_bundle_key:'codex_epr_eltharion_vanguard',
     effect_key:'wh2_dlc16_effect_force_enable_attribute_guerrilla_deployment_all',
