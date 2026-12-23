@@ -83,7 +83,7 @@ function M.new(cm,core,collection,state,catalog,definitions,adapter,controller,c
         return valid(stock) and stock:value() or 0
     end
     function self.can_search(key)
-        return not state.prisoners[key] and not state.pending[key] and not unavailable(key)
+        return not collection.collected(state,key) and not state.pending[key] and not unavailable(key)
     end
     function self.status(key)
         if state.search and state.search.key==key then

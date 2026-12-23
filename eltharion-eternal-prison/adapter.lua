@@ -158,7 +158,7 @@ function M.new(cm,core,collection,state,catalog,changed)
         end
     end
     function self.transfer(key)
-        if self.busy[key] or state.prisoners[key] then return false,"duplicate" end
+        if self.busy[key] or collection.collected(state,key) then return false,"duplicate" end
         local target=self.native_prisoners()[key]
         if not target or not self.eligible(target.character) then
             notify("Этот лорд недоступен для перевода из обычной тюрьмы.")
@@ -268,7 +268,7 @@ function M.new(cm,core,collection,state,catalog,changed)
                     local is_target=general_key(enemy)==target.key
                     local owner=is_target and enemy:faction()
                     if valid(owner) and owner:name()~=M.faction and not owner:is_dead()
-                        and not state.prisoners[target.key] and not state.pending[target.key]
+                        and not collection.collected(state,target.key) and not state.pending[target.key]
                         and not native_contains(target.fm) then
                         local prisoners=cm:model():prison_system():get_faction_prisoners(faction)
                         -- An empty native prison always has its first cell. For
@@ -312,7 +312,7 @@ function M.new(cm,core,collection,state,catalog,changed)
                 if type(fm)=="number" and fm>0 then
                     local enemy=cm:get_character_by_fm_cqi(fm)
                     local key=general_key(enemy)
-                    if key and not state.prisoners[key] and not state.pending[key] then
+                    if key and not collection.collected(state,key) and not state.pending[key] then
                         local owner=enemy:faction()
                         if valid(owner) and owner:name()~=M.faction then
                             battle.targets[#battle.targets+1]={
@@ -397,7 +397,7 @@ function M.new(cm,core,collection,state,catalog,changed)
                 local key=key_of(character)
                 cm:callback(safe(function()
                     -- Let the native capture action finish before requesting RELEASE.
-                    if not state.prisoners[key] then self.transfer(key) end
+                    if not collection.collected(state,key) then self.transfer(key) end
                 end),0.1)
             end
             notify()

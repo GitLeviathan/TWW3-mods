@@ -29,16 +29,19 @@ local function size(values)
     return count
 end
 
-function M.count(state) return size(state.prisoners) end
-function M.occupied(state) return M.count(state)+size(state.pending)+(state.search and 1 or 0) end
+function M.collected(state,key) return state.prisoners[key] or state.serving[key] end
+function M.count(state) return size(state.prisoners)+size(state.serving) end
+function M.occupied(state) return size(state.prisoners)+size(state.pending)+(state.search and 1 or 0) end
 
 function M.new(saved)
     if type(saved)=="table" and type(saved.version)=="number" and saved.version>1 then
         return nil,"unsupported_version"
     end
-    local state={version=1,chambers=1,prisoners={},pending={},catalog={},reward_victories={},reward_winds={},search_pool={}}
+    local state={version=1,chambers=1,free_chambers=0,prisoners={},serving={},pending={},catalog={},
+        reward_victories={},reward_winds={},search_pool={}}
     if type(saved)~="table" then return state end
     if integer(saved.chambers,1) then state.chambers=saved.chambers end
+    if integer(saved.free_chambers,0) then state.free_chambers=math.min(saved.free_chambers,state.chambers-1) end
     if integer(saved.reward_influence_turn,0) then state.reward_influence_turn=saved.reward_influence_turn end
     for cqi,queued in pairs(type(saved.reward_victories)=="table" and saved.reward_victories or {})do
         if integer(cqi,1) and queued==true then state.reward_victories[cqi]=true end
@@ -46,11 +49,11 @@ function M.new(saved)
     for cqi,value in pairs(type(saved.reward_winds)=="table" and saved.reward_winds or {})do
         if integer(cqi,1) and integer(value,1) then state.reward_winds[cqi]=value end
     end
-    for _,group in ipairs({"prisoners","pending","catalog"}) do
+    for _,group in ipairs({"prisoners","serving","pending","catalog"}) do
         if type(saved[group])=="table" then
             for key,record in pairs(saved[group]) do
                 local clean=copy_record(record,key)
-                if clean and not (group=="pending" and state.prisoners[key]) then state[group][key]=clean end
+                if clean and (group=="catalog" or not M.collected(state,key)) then state[group][key]=clean end
             end
         end
     end
@@ -67,7 +70,17 @@ function M.new(saved)
     return state
 end
 
-function M.next_price(state) return 500*state.chambers end
+function M.next_price(state) return 500*(state.chambers-state.free_chambers) end
+
+function M.add_confederated(state,record)
+    if M.collected(state,record.key) or state.pending[record.key] then return false end
+    local clean=copy_record(record,record.key)
+    if not clean then return false end
+    state.serving[clean.key]=clean
+    state.chambers=state.chambers+1
+    state.free_chambers=state.free_chambers+1
+    return true
+end
 
 function M.buy(state,treasury,debit)
     local price=M.next_price(state)
@@ -81,7 +94,7 @@ end
 function M.reserve(state,record)
     local clean=copy_record(record,type(record)=="table" and record.key or nil)
     if not clean then return false,"invalid" end
-    if state.prisoners[clean.key] or state.pending[clean.key] or state.search and state.search.key==clean.key then
+    if M.collected(state,clean.key) or state.pending[clean.key] or state.search and state.search.key==clean.key then
         return false,"duplicate"
     end
     if M.occupied(state)>=state.chambers then return false,"full" end
@@ -90,7 +103,7 @@ function M.reserve(state,record)
 end
 
 function M.commit(state,key)
-    if not state.pending[key] or state.prisoners[key] then return false end
+    if not state.pending[key] or M.collected(state,key) then return false end
     state.prisoners[key],state.pending[key]=state.pending[key],nil
     return true
 end
@@ -99,7 +112,7 @@ function M.abort(state,key) state.pending[key]=nil end
 
 function M.commit_interception(state,record)
     if not state.search or state.search.phase~="ready" or state.search.key~=record.key
-        or state.prisoners[record.key] or state.pending[record.key] then return false end
+        or M.collected(state,record.key) or state.pending[record.key] then return false end
     local clean=copy_record(record,record.key)
     if not clean then return false end
     state.prisoners[clean.key],state.search=clean,nil
@@ -111,7 +124,7 @@ function M.progress(state,catalog,race)
     for key,record in pairs(catalog) do
         if key~=self_key and record.race==race then
             total=total+1
-            if state.prisoners[key] then captured=captured+1 end
+            if M.collected(state,key) then captured=captured+1 end
         end
     end
     return captured,total,total>0 and captured==total

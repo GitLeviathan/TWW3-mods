@@ -47,7 +47,9 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
     local function reward_lines(key, with_targets)
         local reward=personal[key]
         if not reward then return "" end
+        if state.serving[key] and not with_targets then return "Личная награда приостановлена" end
         local status=state.prisoners[key] and "Открыто" or "За постоянное заточение"
+        if state.serving[key] then status="Личная награда приостановлена" end
         local lines={reward.label..(reward.pending and " (в разработке)" or "")}
         if with_targets then lines[1]=reward.target.." · "..lines[1] end
         if reward.special then
@@ -128,8 +130,8 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
         local rows={}
         for key,record in pairs(catalog)do
             if (self.race=="" or self.race==record.race)
-                and (self.tab=="all" or self.tab=="captured" and state.prisoners[key]
-                    or self.tab=="native" and native[key] and not state.prisoners[key]
+                and (self.tab=="all" or self.tab=="captured" and collection.collected(state,key)
+                    or self.tab=="native" and native[key] and not collection.collected(state,key)
                     or show_search and search and not native[key] and (key==searching or search.can_search(key))) then
                 rows[#rows+1]=record
             end
@@ -154,11 +156,11 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
         local total,caught=0,0
         for key in pairs(catalog)do
             total=total+1
-            if state.prisoners[key] then caught=caught+1 end
+            if collection.collected(state,key) then caught=caught+1 end
         end
         local count = string.format("  %d / %d", caught, total)
         button("all","Все лорды"..count,true,self.tab=="all")
-        button("captured","Постоянные узники"..count,true,self.tab=="captured")
+        button("captured","Коллекция"..count,true,self.tab=="captured")
         button("native","Обычная тюрьма",true,self.tab=="native")
         button("search","Розыск",search~=nil,self.tab=="search")
         button("bonuses","Бонусы",true,show_bonuses)
@@ -226,12 +228,13 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
             text("progress","Целей: "..#rows)
         elseif self.race~="" then
             local k,n,complete=collection.progress(state,catalog,self.race)
-            text("progress",string.format("Поймано: %d / %d%s",k,n,complete and " · Собрана!" or ""))
+            text("progress",string.format("Собрано: %d / %d%s",k,n,complete and " · Собрана!" or ""))
         else
-            text("progress","Поймано: "..caught.." / "..total)
+            text("progress","Собрано: "..caught.." / "..total)
         end
         visible("empty_roster",#rows==0)
         text("empty_roster",self.tab=="search" and "Здесь пока нет целей для розыска."
+            or self.tab=="captured" and "Коллекция пока пуста."
             or self.tab=="all" and "В этой коллекции пока нет лордов." or "Здесь пока нет узников.")
         page_rows={}
         local selected_on_page=false
@@ -253,7 +256,8 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
                     local summary=reward_lines(row.key,true)
                     card:SetTooltipText(name(row)..(summary~="" and "\n"..summary or ""),true)
                 end
-                text("status"..i,state.prisoners[row.key] and "В вечном заточении" or controller.busy[row.key] and "Переводится…"
+                text("status"..i,state.prisoners[row.key] and "В вечном заточении" or state.serving[row.key] and "На службе"
+                    or controller.busy[row.key] and "Переводится…"
                     or state.pending[row.key] and "Перевод не завершён" or native[row.key] and "В обычной тюрьме"
                     or state.search and state.search.key==row.key and
                         (state.search.phase=="ready" and "Перехват" or state.search.phase=="retry" and "Повтор через ход" or "В розыске")
@@ -263,15 +267,17 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
             end
         end
         local selected=self.selected and catalog[self.selected]
+        local serving=selected and state.serving[selected.key]
         local transferring=selected and controller.busy[selected.key]
         local retry=selected and state.pending[selected.key]
-        local can_transfer=selected and native[selected.key] and not state.prisoners[selected.key] and not transferring
+        local can_transfer=selected and native[selected.key] and not collection.collected(state,selected.key) and not transferring
             and (retry~=nil or occupied<state.chambers)
         local search_status,remaining
         if search and selected and not native[selected.key] then search_status,remaining=search.status(selected.key) end
         text("selected_name",selected and name(selected) or "Выберите легендарного лорда")
         text("selected_race",selected and race_name(selected.race) or "")
         text("selected_status",selected and (state.prisoners[selected.key] and "Постоянный узник"
+            or serving and "На службе у Иврессе"
             or native[selected.key] and "Доступен перевод из обычной тюрьмы"
             or search_status=="tracking" and ("До перехвата · "..remaining.." х.")
             or search_text[search_status] or "Лорд ещё не пойман") or "")
@@ -286,6 +292,7 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
         local search_button=search_status and (search_status=="ready" and "Перехват"
             or search_status=="tracking" and "В розыске" or search_status=="retry" and "Перехват отложен"
             or "Начать розыск · 5 припасов")
+        visible("transfer",not serving)
         button("transfer",search_button or (transferring and "Переводим…" or retry and "Повторить перевод" or "В постоянную камеру"),
             active and (can_transfer or search_status=="available") or false)
         local transfer=control("transfer")

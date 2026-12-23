@@ -36,6 +36,11 @@ cm:add_first_tick_callback(function()
     rewards=race_bonuses.new(cm,core,collection,state,catalog,bonus_definitions,adapter.faction,changed,personal_definitions)
     rewards.install()
     search.install()
+    confederation.install(cm,core,collection,state,catalog,interception_definitions,adapter,function(count)
+        if state.search and state.serving[state.search.key] then search.update() end
+        controller.status="Конфедерация · На службе: +"..count.." · Камеры: +"..count
+        changed()
+    end)
     changed()
-    out("ELTHARION_PRISON|ready|test.26|captured="..collection.count(state).."|chambers="..state.chambers)
+    out("ELTHARION_PRISON|ready|test.27|collected="..collection.count(state).."|chambers="..state.chambers)
 end)
