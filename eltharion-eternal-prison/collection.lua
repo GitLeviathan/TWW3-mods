@@ -43,7 +43,6 @@ function M.new(saved)
     if integer(saved.chambers,1) then state.chambers=saved.chambers end
     if integer(saved.free_chambers,0) then state.free_chambers=math.min(saved.free_chambers,state.chambers-1) end
     if integer(saved.reward_influence_turn,0) then state.reward_influence_turn=saved.reward_influence_turn end
-    if saved.grimgor_defeated==true then state.grimgor_defeated=true end
     for cqi,queued in pairs(type(saved.reward_victories)=="table" and saved.reward_victories or {})do
         if integer(cqi,1) and queued==true then state.reward_victories[cqi]=true end
     end

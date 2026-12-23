@@ -231,7 +231,7 @@ export function writeBonusEffects(game, asset, definitions, mainUnits, landUnits
   const personal = {};
   const personalModifiers = new Map();
   for (const [lord,reward] of Object.entries(lordRewards)) {
-    const {unit,stat:modifier,value,label,special,victoryAttributes} = reward;
+    const {unit,stat:modifier,value,label,special,attributes:rewardAttributes} = reward;
     const id = `mw_${unit}_${modifier}`;
     const unitSet = mistwalkers[unit];
     assert(unitSet,unit);
@@ -248,11 +248,11 @@ export function writeBonusEffects(game, asset, definitions, mainUnits, landUnits
       result.effects.push(ability(`mw_${special.ability}`,special.ability,specialSet));
       result.special = {label:special.label,target:names[special.unit]};
     }
-    if (victoryAttributes) {
-      result.victory = {
-        labels:victoryAttributes.map(({label})=>label),
-        effects:victoryAttributes.map(({attribute})=>attributes(`mw_${unit}_${attribute}`,attribute,unitSet)),
-      };
+    if (rewardAttributes) {
+      result.attributes = rewardAttributes.map(({label})=>label);
+      for (const {attribute} of rewardAttributes) {
+        result.effects.push(attributes(`mw_${unit}_${attribute}`,attribute,unitSet));
+      }
     }
   }
   personal.wh3_dlc24_tze_the_changeling.army = 'Передовое развёртывание';

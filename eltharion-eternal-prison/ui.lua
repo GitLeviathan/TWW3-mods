@@ -56,10 +56,9 @@ function M.new(cm,core,collection,state,catalog,controller,changed,bonus_factory
             lines[#lines+1]=(with_targets and reward.special.target.." · " or "").."«"..reward.special.label.."»"
         end
         if reward.army then lines[#lines+1]="Армия Эльтариона · «"..reward.army.."»" end
-        if reward.victory then
-            if not with_targets then return table.concat(reward.victory.labels,"\n") end
-            lines[#lines+1]=state.grimgor_defeated and "Открыто за победу над Гримгором" or "За победу над Гримгором"
-            for _,label in ipairs(reward.victory.labels)do lines[#lines+1]="«"..label.."»" end
+        if reward.attributes then
+            if not with_targets then return table.concat(reward.attributes,"\n") end
+            for _,label in ipairs(reward.attributes)do lines[#lines+1]="«"..label.."»" end
         end
         return (with_targets and status.."\n" or "")..table.concat(lines,"\n")
     end

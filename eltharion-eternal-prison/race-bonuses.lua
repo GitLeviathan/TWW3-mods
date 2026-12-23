@@ -8,8 +8,6 @@ local winds_effect = "wh3_main_effect_winds_of_magic_pool_cap"
 local vanguard_bundle = "codex_epr_eltharion_vanguard"
 local changeling = "wh3_dlc24_tze_the_changeling"
 local eltharion = "wh2_dlc15_hef_eltharion"
-local grimgor = "wh_main_grn_grimgor_ironhide"
-local grimgor_unit = "wh_main_grn_cha_grimgor_ironhide"
 
 local function valid(interface)
     return interface and not interface:is_null_interface()
@@ -179,13 +177,6 @@ function M.new(cm, core, collection, state, catalog, definitions, faction_key, c
                 for _, effect in ipairs(reward.effects) do add(effect, effect.value) end
             end
         end
-        local grimgor_reward = personal[grimgor]
-        if grimgor_reward and grimgor_reward.victory then
-            if state.prisoners[grimgor] then state.grimgor_defeated = true end
-            if state.grimgor_defeated then
-                for _, effect in ipairs(grimgor_reward.victory.effects) do add(effect, effect.value) end
-            end
-        end
         local parts = {}
         table.sort(keys)
         for i, id in ipairs(keys) do parts[i] = id .. "=" .. effects[id].value end
@@ -293,15 +284,6 @@ function M.new(cm, core, collection, state, catalog, definitions, faction_key, c
                 local force = context:character():military_force()
                 victory_queue[force:command_queue_index()] = true
                 changed()
-            end), true)
-        core:add_listener("codex_epr_grimgor_victory", "BattleCompleted",
-            function() return not state.grimgor_defeated end,
-            guard(function(context)
-                if context:model():pending_battle():has_been_fought()
-                    and cm:pending_battle_cache_faction_won_battle_against_unit(faction_key, grimgor_unit) then
-                    state.grimgor_defeated = true
-                    changed()
-                end
             end), true)
         core:add_listener("codex_epr_reward_created", "CharacterCreated",
             function(context) return winds_percent > 0 and context:character():faction():name() == faction_key end,

@@ -48,7 +48,7 @@ export const lordRewards = {
   wh_main_grn_azhag_the_slaughterer: {"unit":"faith","stat":"weapon","value":5,"label":"+5% к силе оружия"},
   wh_dlc06_grn_wurrzag_da_great_prophet: {"unit":"faith","stat":"physical","value":5,"label":"+5 п.п. к сопротивлению физическому урону"},
   wh3_dlc26_grn_gorbad_ironclaw: {"unit":"spire","stat":"morale","value":3,"label":"+3 к дисциплине"},
-  wh_main_grn_grimgor_ironhide: {"unit":"faith","stat":"attack","value":5,"label":"+5 к атаке в ближнем бою","victoryAttributes":[
+  wh_main_grn_grimgor_ironhide: {"unit":"faith","stat":"attack","value":5,"label":"+5 к атаке в ближнем бою","attributes":[
     {"attribute":"charge_reflection","label":"Отражение натиска"},
     {"attribute":"charge_defense","label":"Превосходная защита от натиска"},
   ]},
