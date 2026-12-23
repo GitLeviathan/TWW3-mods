@@ -14,7 +14,7 @@ local function fixture(mode)
     local inside_creation=false
     local current_cqi=41
     local battle={auto=true,fought=true,withdrawn=false,attacker=true,won=true,free=true,roll=50,rolls=0,captures=0,
-        target_exists=true,owner_dead=false}
+        target_exists=true,owner_dead=false,supplies=0}
     local faction={name=function()return 'enemy'end,is_null_interface=function()return false end,
         is_dead=function()return battle.owner_dead end,
         character_list=function()return list(world)end,subculture=function()return 'dark_elves'end}
@@ -24,7 +24,8 @@ local function fixture(mode)
     local char,fm,details
     details={character_type=function(_,t)return t=='general'end,is_unique=function()return true end,
         character_subtype_key=function()return 'malekith'end,start_pos_key=function()return '100'end,
-        get_forename=function()return 'Malekith'end,get_surname=function()return ''end}
+        get_forename=function()return 'Malekith'end,get_surname=function()return ''end,
+        is_null_interface=function()return false end,faction=function()return faction end}
     local wounded=mode=='wounded'
     char={is_null_interface=function()return false end,character_details=function()return details end,
         command_queue_index=function()return current_cqi end,faction=function()return faction end,
@@ -42,6 +43,11 @@ local function fixture(mode)
         pending_battle_cache_num_defenders=function()return 1 end,
         pending_battle_cache_get_defender_fm_cqi=function(_,i)eq(i,1);return 17 end,
         random_number=function(_,max)eq(max,100);battle.rolls=battle.rolls+1;return battle.roll end,
+        faction_add_pooled_resource=function(_,owner,resource,factor,count)
+            eq(owner,A.faction);eq(resource,'wardens_supply');eq(factor,'codex_epr_lost_prisoner')
+            battle.supplies=battle.supplies+count
+            return true
+        end,
         faction_imprison_character=function(_,f,target)
             eq(f,warden);eq(target,char);eq(#held,0)
             if battle.reject then
@@ -248,7 +254,11 @@ for _,field in ipairs({'auto','fought','attacker','won','withdrawn'})do
 end
 f=autoresolve(function(setup)
     setup.battle.free=false
-    setup.held[1]={is_null_interface=function()return false end,command_queue_index=function()return 55 end}
+    setup.held[1]={
+        is_null_interface=function()return false end,
+        command_queue_index=function()return 55 end,
+        character_details=function()return nil end,
+    }
 end)
 complete(f);f.flush()
 eq(f.battle.rolls,0);eq(f.battle.captures,0)
@@ -276,6 +286,7 @@ f=autoresolve(ordinary_commander)
 f.battle.target_exists=false;f.battle.owner_dead=true
 complete(f);f.flush()
 eq(f.battle.rolls,0);eq(f.battle.captures,0)
+eq(f.battle.supplies,0)
 assert(f.control.status:find('Фракция лорда погибла до пленения',1,true))
 assert(not f.control.status:find('Розыск',1,true))
 f=autoresolve()
@@ -288,7 +299,54 @@ f.battle.reject="dead"
 complete(f);f.flush()
 eq(f.battle.rolls,1);eq(f.battle.captures,0)
 assert(f.control.status:find('после гибели фракции',1,true))
+f.battle.owner_dead=true
+f.events.FactionDeath[2]({faction=function()return f.faction end})
+f.flush();eq(f.battle.supplies,0)
 f=autoresolve(function(setup)setup.battle.free=false end)
 complete(f);f.flush()
 eq(f.battle.rolls,1);eq(f.battle.captures,1)
 print('adapter: autoresolve timing, capture eligibility, capacity, failures and native deduplication PASS')
+
+local function defeat_faction(setup)
+    setup.battle.owner_dead=true
+    setup.events.FactionDeath[2]({faction=function()return setup.faction end})
+end
+f=autoresolve(ordinary_commander)
+complete(f)
+eq(c.new(f.state).prison_captures[17],'enemy')
+defeat_faction(f);defeat_faction(f)
+f.held[1]=nil
+f.flush();f.control.reconcile()
+eq(f.battle.supplies,1);eq(f.state.prison_captures[17],nil)
+
+-- A manual capture uses the same native confirmation, with no pending autoresolve.
+f=fixture();ordinary_commander(f)
+f.held[1]=nil;f.imprison()
+f.battle.owner_dead=true;f.held[1]=nil
+f.events.BattleCompleted[2]()
+f.flush();eq(f.battle.supplies,1)
+
+-- A prisoner held when upgrading an existing save is a confirmed capture.
+f=fixture();ordinary_commander(f)
+f.control.reconcile()
+eq(f.state.prison_captures[17],'enemy')
+defeat_faction(f);f.held[1]=nil
+f.flush();eq(f.battle.supplies,1)
+
+-- A terminal prison action can occur during the death event cascade.
+f=fixture();ordinary_commander(f)
+f.held[1]=nil;f.imprison()
+defeat_faction(f)
+f.held[1]=nil
+f.events.PrisonActionTakenEvent[2]({
+    faction=function()return {name=function()return A.faction end}end,
+    action_key=function()return 'wh2_dlc15_prison_action_execute'end,
+    prisoner_family_member=function()return f.fm end,
+})
+f.flush();eq(f.battle.supplies,0)
+
+f=fixture();f.held[1]=nil;f.imprison();f.flush()
+eq(c.count(f.state),1)
+defeat_faction(f);f.flush()
+eq(f.battle.supplies,0);eq(c.count(f.state),1)
+print('adapter: lost confirmed prisoners, manual/autoresolve capture and no duplicate supplies PASS')

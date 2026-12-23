@@ -264,6 +264,12 @@ export function writeBonusEffects(game, asset, definitions, mainUnits, landUnits
     ['effect_bundles_localised_description_codex_epr_reward_summary',
       'Расовые награды за постоянных узников. Подробности во вкладке «Бонусы» в Атель Тамаре.'],
   ];
+  const lostPrisonerFactor=prefix+'lost_prisoner';
+  const wardenSupply=read('pooled_resource_factor_junctions').find(row=>row.unique_id==='wardens_supply_missions');
+  assert(wardenSupply?.resource==='wardens_supply');
+  row('pooled_resource_factors',{key:lostPrisonerFactor,is_hidden:false});
+  row('pooled_resource_factor_junctions',{...wardenSupply,unique_id:lostPrisonerFactor,factor:lostPrisonerFactor});
+  tooltips.push([`pooled_resource_factors_display_name_positive_${lostPrisonerFactor}`,'Пленники погибших фракций']);
   // The HUD shows the game's native global-effect tooltip. Its display-only
   // effects summarise the rewards, including those applied through Lua.
   for (const [race,data] of Object.entries(definitions)) {

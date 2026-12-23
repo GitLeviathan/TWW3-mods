@@ -5,6 +5,7 @@ local autoresolve_retry_chance=100
 local transfer_timeout=2
 local available_cage="wh2_dlc15_bundle_wardens_cage"
 local autoresolve_listener="codex_ep_autoresolve_complete"
+local lost_prisoner_factor="codex_epr_lost_prisoner"
 local function valid(value) return value and not value:is_null_interface() end
 local function canonical(key)
     if key then key=key:gsub("^vco_","")end
@@ -49,6 +50,52 @@ function M.new(cm,core,collection,state,catalog,changed)
             if valid(fm) and fm:command_queue_index()==fm_cqi then return true end
         end
         return false
+    end
+    local function remember_capture(member)
+        local details=member:character_details()
+        local owner=valid(details) and details:faction()
+        local id=member:command_queue_index()
+        local owner_key=valid(owner) and owner:name()
+        if not owner_key and tracked_battle then
+            for _,target in ipairs(tracked_battle.targets)do
+                if target.fm==id then owner_key=target.faction;break end
+            end
+        end
+        if owner_key and owner_key~=M.faction then state.prison_captures[id]=owner_key end
+    end
+    local function prison_captures()
+        if not state.prison_captures then
+            -- In older saves the native prison is the record of confirmed captures.
+            state.prison_captures={}
+            local faction=warden()
+            if valid(faction) then
+                local list=cm:model():prison_system():get_faction_prisoners(faction)
+                for i=0,list:num_items()-1 do
+                    local member=list:item_at(i)
+                    if valid(member) then remember_capture(member) end
+                end
+            end
+        end
+        return state.prison_captures
+    end
+    local function collect_lost_prisoner_supplies(dead_faction, prune)
+        local captures=prison_captures()
+        local lost={}
+        for id,faction_key in pairs(captures)do
+            local owner=cm:get_faction(faction_key)
+            if faction_key==dead_faction or (valid(owner) and owner:is_dead()) then
+                lost[#lost+1]=id
+            elseif prune and native_contains(id)==false then
+                captures[id]=nil
+            end
+        end
+        if #lost==0 then return end
+        if cm:faction_add_pooled_resource(M.faction,"wardens_supply",lost_prisoner_factor,#lost)==false then
+            log("lost_prisoner_supplies_failed")
+            return
+        end
+        for _,id in ipairs(lost)do captures[id]=nil end
+        notify("Узники потеряны из-за гибели фракции · Припасы Атель Тамары +"..#lost)
     end
     local function key_of(character)
         if valid(character) then return canonical(character:character_details():character_subtype_key()) end
@@ -204,6 +251,7 @@ function M.new(cm,core,collection,state,catalog,changed)
         end
     end
     function self.reconcile(faction)
+        collect_lost_prisoner_supplies(nil,faction~=nil)
         local pending={}
         for key in pairs(state.pending) do pending[#pending+1]=key end
         for _,key in ipairs(pending) do if not self.busy[key] then finish(key) end end
@@ -365,26 +413,38 @@ function M.new(cm,core,collection,state,catalog,changed)
             end
         end),true)
         core:add_listener("codex_ep_transfer_action","PrisonActionTakenEvent",function(ctx)
-            return ctx:faction():name()==M.faction and ctx:action_key()==M.action
+            return ctx:faction():name()==M.faction
         end,safe(function(ctx)
             local fm=ctx:prisoner_family_member()
             if not valid(fm)then return end
             local id=fm:command_queue_index()
-            for key,record in pairs(state.pending)do
-                if self.busy[key] and record.fm==id then
-                    record.action_seen=true
-                    log("transfer_acknowledged|"..key.."|fm="..id)
-                    notify()
-                    cm:callback(function()if state.pending[key]==record then finish(key)end end,0.1)
-                    break
+            local action=ctx:action_key()
+            local cleared=false
+            if action==M.action or action=="wh2_dlc15_prison_action_execute" then
+                local captures=prison_captures()
+                cleared=captures[id]~=nil
+                captures[id]=nil
+            end
+            if action==M.action then
+                for key,record in pairs(state.pending)do
+                    if self.busy[key] and record.fm==id then
+                        record.action_seen=true
+                        log("transfer_acknowledged|"..key.."|fm="..id)
+                        notify()
+                        cm:callback(function()if state.pending[key]==record then finish(key)end end,0.1)
+                        return
+                    end
                 end
             end
+            if cleared then notify() end
         end),true)
         core:add_listener("codex_ep_capture","ImprisonmentEvent",function(ctx)
             return ctx:faction():name()==M.faction
         end,safe(function(ctx)
             local member=ctx:prisoner_family_member()
             if not valid(member) then return end
+            prison_captures()
+            remember_capture(member)
             if tracked_battle then
                 local target=tracked_battle.request
                 if target and target.fm==member:command_queue_index() then
@@ -401,6 +461,18 @@ function M.new(cm,core,collection,state,catalog,changed)
                 end),0.1)
             end
             notify()
+        end),true)
+        core:add_listener("codex_ep_lost_prisoners","FactionDeath",true,safe(function(ctx)
+            local faction=ctx:faction()
+            if not valid(faction) then return end
+            local key=faction:name()
+            -- A prison action may finish during the same event cascade.
+            cm:callback(safe(function()collect_lost_prisoner_supplies(key)end),0.5)
+        end),true)
+        core:add_listener("codex_ep_lost_prisoners_occupation","GarrisonOccupiedEvent",function(ctx)
+            return ctx:character():faction():name()==M.faction
+        end,safe(function()
+            cm:callback(safe(function()collect_lost_prisoner_supplies()end),0.5)
         end),true)
         for _,event in ipairs({"CharacterCreated","CharacterRecruited","CharacterFactionChangeEvent","CharacterTurnStart","CharacterConvalescedOrKilled"}) do
             core:add_listener("codex_ep_"..event,event,true,safe(function(ctx)
